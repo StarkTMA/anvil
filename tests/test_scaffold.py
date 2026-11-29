@@ -90,9 +90,15 @@ def test_text_files():
     assert "anvilconfig.json" in esbuild and "tsconfig" in esbuild
 
 
-def test_github_release_workflow():
-    workflow = scaffold.github_release_workflow("test_project")
-    assert workflow.startswith("name: Release test_project\n")
+def test_github_workflows():
+    files = {
+        path.as_posix(): text
+        for path, text in scaffold.github_workflows("test_project").items()
+    }
+    workflow = "\n".join(files.values())
+    assert files[".github/workflows/release.yml"].startswith(
+        "name: Release test_project\n"
+    )
     assert '"mcanvil==$ANVIL_VERSION"' in workflow
     assert '.get("anvil_version")' in workflow
     assert f'or "{__version__}"' in workflow

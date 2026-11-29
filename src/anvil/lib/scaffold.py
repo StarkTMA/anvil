@@ -2,7 +2,7 @@
 esbuild, VS Code and GitHub workflow files, the Python entry point and `.gitignore`. JSON
 files are returned as dicts, the others as text."""
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from anvil.__version__ import __version__
 from anvil.lib.lib import PREVIEW_COM_MOJANG, RELEASE_COM_MOJANG
@@ -10,13 +10,14 @@ from anvil.lib.lib import PREVIEW_COM_MOJANG, RELEASE_COM_MOJANG
 __all__ = [
     "code_workspace",
     "esbuild_js",
-    "github_release_workflow",
+    "github_workflows",
     "gitignore",
     "main_py",
     "package_json",
     "ts_constants",
     "tsconfig",
     "vscode_launch",
+    "write_github_workflows",
 ]
 
 
@@ -168,27 +169,42 @@ def esbuild_js() -> str:
     return _ESBUILD
 
 
-def github_release_workflow(project_name: str) -> str:
-    """The GitHub Actions workflow, `.github/workflows/release.yml`, that builds and
-    releases the project when its version changes.
+def github_workflows(project_name: str) -> dict[PurePosixPath, str]:
+    """The GitHub Actions files that build and release the project when its version
+    changes, by their path in the project.
 
-    The workflow installs exactly the Anvil version recorded in `anvilconfig.json`
-    (`anvil.anvil_version`), so the release build uses the same Anvil as the last
-    local build. The version of Anvil that wrote the workflow is the fallback when the
-    option is missing.
+    `release.yml` runs one focused workflow per job: `anvil-version.yml` detects a new
+    version, `anvil-package.yml` builds the brarchive `.mcaddon` or `.mcworld`,
+    `anvil-marketplace-zip.yml` builds the Marketplace zip with loose packs, and
+    `anvil-publish.yml` creates the release. The package and the zip build at the same
+    time on separate runners. A zip that fails to build, or a world without a world
+    preset, only leaves the zip out of the release. The `anvil-setup` action they share
+    installs exactly the Anvil version recorded in `anvilconfig.json`
+    (`anvil.anvil_version`), with the version of Anvil that wrote it as the fallback.
 
     Args:
-        project_name (str): The project name, shown in the workflow name.
+        project_name (str): The project name, shown in the release workflow name.
     """
-    return (
-        f"name: Release {project_name}\n"
-        + _WORKFLOW_SETUP
-        + "          ANVIL_VERSION=$(python -c 'import json; "
-        + 'print(json.load(open("anvilconfig.json", encoding="utf-8"))'
-        + f'.get("anvil", {{}}).get("anvil_version") or "{__version__}")\')\n'
-        + '          python -m pip install "mcanvil==$ANVIL_VERSION"\n'
-        + _WORKFLOW_RELEASE
-    )
+    workflows = PurePosixPath(".github", "workflows")
+    return {
+        workflows
+        / "release.yml": _WORKFLOW_RELEASE.replace("__PROJECT_NAME__", project_name),
+        workflows / "anvil-version.yml": _WORKFLOW_VERSION,
+        workflows / "anvil-package.yml": _WORKFLOW_PACKAGE,
+        workflows / "anvil-marketplace-zip.yml": _WORKFLOW_MARKETPLACE_ZIP,
+        workflows / "anvil-publish.yml": _WORKFLOW_PUBLISH,
+        PurePosixPath(".github", "actions", "anvil-setup", "action.yml"): (
+            _ACTION_SETUP.replace("__ANVIL_VERSION__", __version__)
+        ),
+    }
+
+
+def write_github_workflows(project_name: str) -> None:
+    """Writes the files of `github_workflows` into the project, replacing older ones."""
+    from anvil.lib.lib import AnvilIO
+
+    for path, content in github_workflows(project_name).items():
+        AnvilIO.file(path.name, content, Path(path.parent), "w")
 
 
 # region Texts
@@ -323,78 +339,85 @@ for (const f of result.outputFiles ?? []) {
 }
 """
 
-_WORKFLOW_SETUP = """\
+_WORKFLOW_RELEASE = r"""name: Release __PROJECT_NAME__
 
 on:
   push:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  PYTHONUTF8: "1"
+jobs:
+  version:
+    uses: ./.github/workflows/anvil-version.yml
+
+  package:
+    needs: version
+    if: needs.version.outputs.should_release == 'true'
+    uses: ./.github/workflows/anvil-package.yml
+    with:
+      target: ${{ needs.version.outputs.target }}
+
+  marketplace_zip:
+    needs: version
+    if: needs.version.outputs.should_release == 'true'
+    uses: ./.github/workflows/anvil-marketplace-zip.yml
+
+  publish:
+    needs: [version, package, marketplace_zip]
+    if: always() && needs.version.outputs.should_release == 'true' && needs.package.result == 'success'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/anvil-publish.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      project_name: ${{ needs.version.outputs.project_name }}
+      target: ${{ needs.version.outputs.target }}
+      zip_status: ${{ needs.marketplace_zip.outputs.status || 'failed' }}
+"""
+
+_WORKFLOW_VERSION = r"""name: Anvil version
+
+# Reads the release version and target from anvilconfig.json. A release is made only
+# when the tag for this version does not exist yet.
+on:
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.detect.outputs.version }}
+      target:
+        value: ${{ jobs.detect.outputs.target }}
+      project_name:
+        value: ${{ jobs.detect.outputs.project_name }}
+      should_release:
+        value: ${{ jobs.detect.outputs.should_release }}
 
 jobs:
-  release:
+  detect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      target: ${{ steps.version.outputs.target }}
+      project_name: ${{ steps.version.outputs.project_name }}
+      should_release: ${{ steps.version.outputs.should_release }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.15"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-
-      - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-"""
-
-_WORKFLOW_RELEASE = """\
-          if [ -f requirements.txt ]; then
-            python -m pip install -r requirements.txt
-          fi
-          if [ -f package.json ]; then
-            npm install
-          fi
-
-      - name: Enable local export
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          path = Path("anvilconfig.json")
-          config = json.loads(path.read_text(encoding="utf-8"))
-          config.setdefault("build", {})["local_export"] = True
-          path.write_text(json.dumps(config, indent=4), encoding="utf-8")
-          PY
 
       - name: Detect version bump
         id: version
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import json, os, urllib.request, urllib.error
           from pathlib import Path
 
@@ -410,7 +433,6 @@ _WORKFLOW_RELEASE = """\
           if target not in ("addon", "world"):
               raise SystemExit(f"Unsupported package target: {target!r}")
 
-          # A release is made only when the tag for this version does not exist yet.
           # Any API failure other than "not found" fails the job instead of guessing.
           repo = os.environ["GITHUB_REPOSITORY"]
           request = urllib.request.Request(
@@ -428,63 +450,253 @@ _WORKFLOW_RELEASE = """\
                   raise
               should_release = True
 
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\\n") as f:
-              f.write(f"version={version}\\ntarget={target}\\nproject_name={project_name}\\nshould_release={'true' if should_release else 'false'}\\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
+              f.write(f"version={version}\ntarget={target}\nproject_name={project_name}\nshould_release={'true' if should_release else 'false'}\n")
           PY
+"""
 
-      - name: Build and package
-        if: steps.version.outputs.should_release == 'true'
+_WORKFLOW_PACKAGE = r"""name: Anvil package
+
+# Builds the release package with brarchive packs: a .mcaddon for an addon, a .mcworld
+# for a world. The release is not made when this fails.
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Anvil
+        uses: ./.github/actions/anvil-setup
+
+      - name: Build release package
         env:
-          TARGET: ${{ steps.version.outputs.target }}
+          TARGET: ${{ inputs.target }}
         run: |
           set -eo pipefail
-          FLAGS="build"
-          [ "$TARGET" == "addon" ] && FLAGS="$FLAGS --mcaddon"
-          [ "$TARGET" == "world" ] && FLAGS="$FLAGS --mcworld"
-          FLAGS="$FLAGS --zip --tech-notes"
+          mkdir -p dist
+          if [ "$TARGET" == "addon" ]; then
+            anvil build --brarchive --mcaddon --tech-notes
+            mv output/*.mcaddon dist/
+          else
+            anvil build --brarchive --mcworld --tech-notes
+            mv output/*.mcworld dist/
+          fi
+          if [ -f output/technical_notes.pdf ]; then
+            mv output/technical_notes.pdf dist/
+          fi
 
-          anvil $FLAGS
+      - name: Upload release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-package
+          path: dist/
+          if-no-files-found: error
+"""
 
-      - name: Collect artifacts
-        if: steps.version.outputs.should_release == 'true'
+_WORKFLOW_MARKETPLACE_ZIP = r"""name: Anvil Marketplace zip
+
+# Builds the Marketplace zip, always with loose packs. A world without a world preset
+# makes no zip, and a failed build, such as missing marketing art, only leaves the zip
+# out of the release. `status` is built, skipped or failed.
+on:
+  workflow_call:
+    outputs:
+      status:
+        value: ${{ jobs.zip.outputs.status }}
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      status: ${{ steps.collect.outputs.status }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Anvil
+        uses: ./.github/actions/anvil-setup
+
+      - name: Build Marketplace zip
+        id: build
+        continue-on-error: true
+        run: anvil build --no-brarchive --zip
+
+      - name: Collect Marketplace zip
+        id: collect
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          mkdir -p dist
+          status=failed
+          if [ "$BUILD_OUTCOME" == "success" ]; then
+            status=skipped
+            for file in output/*.zip; do
+              if [ -f "$file" ]; then
+                mv "$file" dist/
+                status=built
+              fi
+            done
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Marketplace zip
+        if: steps.collect.outputs.status == 'built'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-marketplace-zip
+          path: dist/
+          if-no-files-found: error
+"""
+
+_WORKFLOW_PUBLISH = r"""name: Anvil publish
+
+# Creates the GitHub release with the package and, when it was built, the zip.
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      project_name:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      zip_status:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Collect release files
         id: artifacts
         env:
-          TARGET: ${{ steps.version.outputs.target }}
+          TARGET: ${{ inputs.target }}
+          ZIP_STATUS: ${{ inputs.zip_status }}
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import os, subprocess
           from pathlib import Path
 
-          target = os.environ["TARGET"]
-          required = ".mcaddon" if target == "addon" else ".mcworld"
+          required = ".mcaddon" if os.environ["TARGET"] == "addon" else ".mcworld"
           files = sorted(
               p.as_posix()
-              for p in Path("output").glob("*")
+              for p in Path("dist").glob("*")
               if p.is_file() and p.suffix in [".mcaddon", ".mcworld", ".zip", ".pdf"]
           )
           if not any(f.endswith(required) for f in files):
-              raise SystemExit(f"Build did not produce a {required} file in output/: {files}")
+              raise SystemExit(f"The release package has no {required} file: {files}")
+          if os.environ["ZIP_STATUS"] == "failed":
+              print("::warning::The Marketplace zip failed to build; the release has no .zip.")
+          elif os.environ["ZIP_STATUS"] == "skipped":
+              print("::notice::No Marketplace zip was made (a world needs a world preset).")
 
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\\n") as f:
-              f.write("files<<EOF\\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
+              f.write("files<<EOF\n")
               for file in files:
-                  f.write(f"{file}\\n")
-              f.write("EOF\\n")
+                  f.write(f"{file}\n")
+              f.write("EOF\n")
 
           notes = subprocess.check_output(["git", "log", "-1", "--pretty=%B"]).decode()
           Path("release-notes.md").write_text(notes, encoding="utf-8")
           PY
 
       - name: Create GitHub release
-        if: steps.version.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: v${{ inputs.version }}
           target_commitish: ${{ github.sha }}
-          name: ${{ steps.version.outputs.project_name }} v${{ steps.version.outputs.version }}
+          name: ${{ inputs.project_name }} v${{ inputs.version }}
           body_path: release-notes.md
           fail_on_unmatched_files: true
           files: ${{ steps.artifacts.outputs.files }}
+"""
+
+_ACTION_SETUP = r"""name: Set up Anvil
+description: Installs Python, Node.js, the project's Anvil version and its dependencies, and exports the packs into output/.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.15"
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+
+    - name: Install Anvil and dependencies
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        ANVIL_VERSION=$(python -c 'import json; print(json.load(open("anvilconfig.json", encoding="utf-8")).get("anvil", {}).get("anvil_version") or "__ANVIL_VERSION__")')
+        python -m pip install "mcanvil==$ANVIL_VERSION"
+        if [ -f requirements.txt ]; then
+          python -m pip install -r requirements.txt
+        fi
+        if [ -f package.json ]; then
+          npm install
+        fi
+
+    - name: Enable local export
+      shell: bash
+      run: |
+        python - <<'PY'
+        import json
+        from pathlib import Path
+
+        path = Path("anvilconfig.json")
+        config = json.loads(path.read_text(encoding="utf-8"))
+        config.setdefault("build", {})["local_export"] = True
+        path.write_text(json.dumps(config, indent=4), encoding="utf-8")
+        PY
 """
 
 # endregion

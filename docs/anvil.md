@@ -86,15 +86,14 @@ Place new modules in `assets/python/` and inherit from core classes (`Entity`, `
 
 ## Packaging Targets
 
-Use `Anvil.compile(zip=True)` or call `anvil build --zip` and set `target` in `anvilconfig.json`.
+Call `anvil build --zip` and set `target` in `anvilconfig.json`.
 
 | Target  | Output                               |
 | ------- | ------------------------------------ |
 | `addon` | Marketplace‑ready addon ZIP.         |
 | `world` | Marketplace‑ready world template ZIP |
 
-Use `Anvil.compile(mcaddon=True)` or call `anvil build --mcaddon` to get a ready‑to‑use `.mcaddon` file.
-Use `Anvil.compile(mcworld=True)` or call `anvil build --mcworld` to get a ready‑to‑use `.mcworld` file.
+Call `anvil build --mcaddon` to get a ready‑to‑use `.mcaddon` file, and `anvil build --mcworld` for a `.mcworld` file. Add `--tech-notes` for the technical notes PDF.
 
 Icon/Marketing requirements differ per target; Anvil refuses to package until mandatory art exists.
 

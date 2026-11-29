@@ -83,6 +83,12 @@ class ConfigOption(StrEnum):
     BRARCHIVE = "brarchive"
     ADD_STAMP = "add_stamp"
     LOCAL_EXPORT = "local_export"
+    MCADDON = "mcaddon"
+    MCWORLD = "mcworld"
+    ZIP = "zip"
+    TECH_NOTES = "tech_notes"
+    ADDON_TAG = "addon_tag"
+    OVERLAY = "overlay"
 
 
 class Pack(StrEnum):
@@ -353,6 +359,12 @@ class AnvilConfig:
         ConfigOption.LOCAL_EXPORT,
         factory=lambda: sys.platform != "win32",
     )
+    _MCADDON: bool = _option(ConfigSection.BUILD, ConfigOption.MCADDON, False)
+    _MCWORLD: bool = _option(ConfigSection.BUILD, ConfigOption.MCWORLD, False)
+    _ZIP: bool = _option(ConfigSection.BUILD, ConfigOption.ZIP, False)
+    _TECH_NOTES: bool = _option(ConfigSection.BUILD, ConfigOption.TECH_NOTES, False)
+    _ADDON_TAG: bool = _option(ConfigSection.BUILD, ConfigOption.ADDON_TAG, False)
+    _OVERLAY: bool = _option(ConfigSection.BUILD, ConfigOption.OVERLAY, False)
 
     _LAST_CHECK: str = _option(
         ConfigSection.ANVIL, ConfigOption.LAST_CHECK, factory=_now
@@ -496,7 +508,9 @@ def load_project() -> AnvilConfig:
         if name not in file._config.get(section, {}):
             file.add_option(section, name, getattr(config, option.name))
 
-    if config._BRARCHIVE or "--brarchive" in sys.argv:
+    if "--no-brarchive" in sys.argv:
+        config._BRARCHIVE = False
+    elif config._BRARCHIVE or "--brarchive" in sys.argv:
         config._BRARCHIVE = True
         config._MINIFY = True
         config._ADD_STAMP = False

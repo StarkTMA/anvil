@@ -64,6 +64,12 @@ How the project is built and exported. Debug output is turned on with the `--deb
 | `brarchive`        | `bool` | Whether to bake the built packs into `__brarchive/` archives, the way Minecraft's own packs are stored. Turns on `minify` and turns off `add_stamp`. Needs Minecraft 1.26.40 or newer. | `false` | None | Yes |
 | `add_stamp`        | `bool` | Whether to add the Anvil header to generated files.                        | `true`            | None        | Yes            |
 | `local_export`     | `bool` | Whether to export compiled behavior and resource packs to the local `output/com.mojang` folder. Defaults to `false` on Windows and `true` on non-Windows. | `false` (Windows) / `true` (non-Windows) | None | Yes |
+| `mcaddon`          | `bool` | Whether every build packages a `.mcaddon`, as with `--mcaddon`.            | `false`           | None        | Yes            |
+| `mcworld`          | `bool` | Whether every build packages a `.mcworld`, as with `--mcworld`.            | `false`           | None        | Yes            |
+| `zip`              | `bool` | Whether every build packages the Marketplace zip, as with `--zip`.         | `false`           | None        | Yes            |
+| `tech_notes`       | `bool` | Whether every build writes the technical notes PDF, as with `--tech-notes`. | `false`          | None        | Yes            |
+| `addon_tag`        | `bool` | Whether to layer the Add-On tag over the processed key art in the Marketplace zip (the store thumbnail and the marketing key art). `marketing/keyart.png` is never changed. | `false` | None | Yes |
+| `overlay`          | `bool` | Whether to paste `marketing/overlay.png` over the key art: the store thumbnail, the marketing key art and the world icon. The overlay must be exactly the size of `keyart.png`. | `false` | None | Yes |
 
 ### `[ANVIL]`
 
@@ -111,7 +117,13 @@ What Anvil records on its own. You don't need to edit it.
 		"minify": false,
 		"brarchive": false,
 		"add_stamp": true,
-		"local_export": false
+		"local_export": false,
+		"mcaddon": false,
+		"mcworld": false,
+		"zip": false,
+		"tech_notes": false,
+		"addon_tag": false,
+		"overlay": false
 	},
 	"anvil": {
 		"last_check": "2024-01-16 19:06:58",
