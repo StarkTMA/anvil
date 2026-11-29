@@ -76,7 +76,7 @@ This command will:
 
 - Create a folder named `awesome_project` in your working directory.
 - Set up the initial project structure, including JSON and Python files.
-- Generate `.github/workflows/release.yml` so version bumps in `anvilconfig.json` can build archives and publish a GitHub release.
+- With `--workflow`, generate the GitHub workflows in `.github/` so version bumps in `anvilconfig.json` build the archives and publish a GitHub release. `anvil build --workflow` adds or refreshes them later.
 
 ### Project Structure
 
@@ -84,9 +84,15 @@ Once you create your project, the structure will look like this:
 
 ```
 awesome_project/
-├── .github/
+├── .github/              (with --workflow)
+│   ├── actions/
+│   │   └── anvil-setup/
 │   └── workflows/
-│       └── release.yml
+│       ├── release.yml
+│       ├── anvil-version.yml
+│       ├── anvil-package.yml
+│       ├── anvil-marketplace-zip.yml
+│       └── anvil-publish.yml
 ├── assets/
 │   ├── bbmodels/
 │   ├── particles/
@@ -100,7 +106,6 @@ awesome_project/
 │   └── python/
 ├── world/
 ├── .gitignore
-├── CHANGELOG.md
 ├── anvilconfig.json
 ├── esbuild.js
 ├── package.json
