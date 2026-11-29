@@ -61,7 +61,7 @@ from anvil.lib.lib import process_subcommand
     is_flag=True,
     default=False,
     show_default=True,
-    help="Update the project's GitHub workflow file with the latest build command.",
+    help="Write or refresh the project's GitHub release workflows.",
 )
 @click.option(
     "--minify",
@@ -76,6 +76,13 @@ from anvil.lib.lib import process_subcommand
     default=False,
     show_default=True,
     help="Bake the packs into .brarchive files, like Minecraft's own packs. Turns on --minify and leaves out the Anvil stamps.",
+)
+@click.option(
+    "--no-brarchive",
+    is_flag=True,
+    default=False,
+    show_default=True,
+    help="Leave the packs loose even when the project config turns brarchive on.",
 )
 @click.option(
     "--clean",
@@ -102,9 +109,15 @@ def build(
     workflow: bool,
     minify: bool,
     brarchive: bool,
+    no_brarchive: bool,
     clean: bool,
     debug: bool,
 ) -> None:
+    if brarchive and no_brarchive:
+        raise click.UsageError(
+            "--brarchive and --no-brarchive cannot be used together."
+        )
+
     if not CONFIG_FILE.exists():
         click.echo(
             click.style(
@@ -146,6 +159,8 @@ def build(
         command.append("--minify")
     if brarchive:
         command.append("--brarchive")
+    if no_brarchive:
+        command.append("--no-brarchive")
     if clean:
         command.append("--clean")
     if debug:

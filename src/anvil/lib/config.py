@@ -496,7 +496,9 @@ def load_project() -> AnvilConfig:
         if name not in file._config.get(section, {}):
             file.add_option(section, name, getattr(config, option.name))
 
-    if config._BRARCHIVE or "--brarchive" in sys.argv:
+    if "--no-brarchive" in sys.argv:
+        config._BRARCHIVE = False
+    elif config._BRARCHIVE or "--brarchive" in sys.argv:
         config._BRARCHIVE = True
         config._MINIFY = True
         config._ADD_STAMP = False
