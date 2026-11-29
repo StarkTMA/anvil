@@ -88,6 +88,12 @@ def handle_configuration(
         ConfigOption.LOCAL_EXPORT,
         sys.platform != "win32",
     )
+    config.add_option(ConfigSection.BUILD, ConfigOption.MCADDON, False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.MCWORLD, False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.ZIP, False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.TECH_NOTES, False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.ADDON_TAG, False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.OVERLAY, False)
 
     config.add_option(
         ConfigSection.ANVIL,

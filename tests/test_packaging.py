@@ -1,6 +1,7 @@
 """Tests for release packaging: in-memory Marketplace art, safe zip writes, and the
 `--no-brarchive` override."""
 
+import base64
 import io
 import sys
 import zipfile
@@ -90,6 +91,82 @@ def test_process_art_stays_in_memory(tmp_path, monkeypatch):
         assert img.size == (800, 450)
 
 
+def _tag_png() -> str:
+    """A tag that covers the top-left quarter in pure green, transparent elsewhere."""
+    tag = Image.new("RGBA", (4, 4), (0, 0, 0, 0))
+    for x in range(2):
+        for y in range(2):
+            tag.putpixel((x, y), (0, 255, 0, 255))
+    buffer = io.BytesIO()
+    tag.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_addon_tag_layers_processed_keyart_only(tmp_path, monkeypatch, enabled):
+    monkeypatch.chdir(tmp_path)
+    _marketing(tmp_path)
+    source = (tmp_path / "marketing" / "keyart.png").read_bytes()
+    monkeypatch.setattr(core, "ADDON_TAG_BASE64", _tag_png())
+
+    with config.override(
+        _TARGET="addon", NAMESPACE="test_t", _LOCAL_EXPORT=True, _ADDON_TAG=enabled
+    ):
+        art = core.process_art(config.CONFIG)
+
+    for name, size in (
+        ("Store Art/test_Thumbnail_0.jpg", (800, 450)),
+        ("Marketing Art/test_MarketingKeyArt.jpg", (1920, 1080)),
+    ):
+        with Image.open(io.BytesIO(art[PurePosixPath(name)])) as img:
+            assert img.size == size
+            r, g, b = img.convert("RGB").getpixel((10, 10))
+            assert (g > 200 and r < 60) is enabled
+            r, g, b = img.convert("RGB").getpixel((size[0] - 10, size[1] - 10))
+            assert r > 200 and g < 60
+    with Image.open(
+        io.BytesIO(art[PurePosixPath("Store Art/test_screenshot_0.jpg")])
+    ) as img:
+        r, g, b = img.convert("RGB").getpixel((10, 10))
+        assert b > 200 and g < 60
+    assert (tmp_path / "marketing" / "keyart.png").read_bytes() == source
+
+
+def test_addon_tag_without_image_is_skipped(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(core, "ADDON_TAG_BASE64", "")
+    with config.override(_ADDON_TAG=True):
+        assert core.addon_tag(config.CONFIG) is None
+
+
+@pytest.mark.parametrize(
+    ("option", "flag"),
+    [
+        ("_MCADDON", "--mcaddon"),
+        ("_MCWORLD", "--mcworld"),
+        ("_ZIP", "--zip"),
+        ("_TECH_NOTES", "--tech-notes"),
+    ],
+)
+@pytest.mark.parametrize("source", ["config", "flag", "neither"])
+def test_compile_packages_from_config_or_flag(monkeypatch, option, flag, source):
+    calls = []
+    monkeypatch.setattr(core, "compile_objects", lambda *a, **k: None)
+    monkeypatch.setattr(core, "mcaddon_core", lambda c: calls.append("--mcaddon"))
+    monkeypatch.setattr(core, "mcworld_core", lambda c: calls.append("--mcworld"))
+    monkeypatch.setattr(core, "package_zip_core", lambda *a: calls.append("--zip"))
+    monkeypatch.setattr(sys, "argv", ["main.py"] + ([flag] if source == "flag" else []))
+
+    with config.override(**{option: source == "config"}):
+        report = config.CONFIG.Report
+        monkeypatch.setattr(
+            report, "generate_report", lambda: calls.append("--tech-notes")
+        )
+        core.ANVIL.compile()
+
+    assert calls == ([] if source == "neither" else [flag])
+
+
 def test_process_art_world_writes_world_icon(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _marketing(tmp_path)
@@ -118,14 +195,15 @@ def test_process_art_lists_every_missing_file(tmp_path, monkeypatch):
     (tmp_path / "marketing").mkdir()
     Image.new("RGB", (64, 64)).save(tmp_path / "marketing" / "0.png")
 
-    with pytest.raises(core.MarketingArtError) as error:
-        core.process_art(config.CONFIG, apply_overlay=True)
+    with config.override(_OVERLAY=True):
+        with pytest.raises(core.MarketingArtError) as error:
+            core.process_art(config.CONFIG)
 
     message = str(error.value)
     assert str((tmp_path / "marketing").resolve()) in message
     for name in (
         "keyart.png",
-        "keyart_overlay.png",
+        "overlay.png",
         "1.png, 2.png, 3.png, 4.png",
         "partner_art.png",
         "pack_icon.png",
@@ -133,6 +211,47 @@ def test_process_art_lists_every_missing_file(tmp_path, monkeypatch):
         assert f"  - {name}:" in message
     assert "0.png:" not in message.replace("0.png to", "")
     assert "build without --zip" in message
+
+
+def test_process_art_reports_overlay_size_mismatch(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _marketing(tmp_path)
+    Image.new("RGBA", (32, 32)).save(tmp_path / "marketing" / "overlay.png")
+
+    with config.override(_OVERLAY=True):
+        with pytest.raises(core.MarketingArtError) as error:
+            core.process_art(config.CONFIG)
+
+    assert "  - overlay.png: is 32x32" in str(error.value)
+    assert "keyart.png (64x64)" in str(error.value)
+
+
+def test_process_art_applies_overlay_and_tag_in_order(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _marketing(tmp_path)
+    # A full-size blue overlay, then the green tag on the top-left quarter.
+    Image.new("RGBA", (64, 64), (0, 0, 255, 255)).save(
+        tmp_path / "marketing" / "overlay.png"
+    )
+    monkeypatch.setattr(core, "ADDON_TAG_BASE64", _tag_png())
+
+    with config.override(
+        _TARGET="addon",
+        NAMESPACE="test_t",
+        _LOCAL_EXPORT=True,
+        _OVERLAY=True,
+        _ADDON_TAG=True,
+    ):
+        art = core.process_art(config.CONFIG)
+
+    with Image.open(
+        io.BytesIO(art[PurePosixPath("Store Art/test_Thumbnail_0.jpg")])
+    ) as img:
+        rgb = img.convert("RGB")
+        r, g, b = rgb.getpixel((10, 10))
+        assert g > 200 and b < 60
+        r, g, b = rgb.getpixel((790, 440))
+        assert b > 200 and r < 60
 
 
 def test_package_zip_core_exits_cleanly_on_missing_art(tmp_path, monkeypatch, capsys):
