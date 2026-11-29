@@ -321,47 +321,97 @@ class AnvilArchive:
         )
 
     @classmethod
-    def from_mapping(cls, zip_name: Path, dir_list: dict[Path, PurePosixPath]) -> None:
+    def from_mapping(
+        cls,
+        zip_name: Path,
+        dir_list: dict[Path, PurePosixPath],
+        entries: dict[PurePosixPath, bytes | tuple[Path, str]] | None = None,
+        exclude_dirs: frozenset[str] = frozenset(),
+    ) -> None:
         """
         Create a ZIP archive containing multiple directories and files.
+
+        The archive is written next to `zip_name` under a temporary name and only takes
+        its final name once complete, so a failed packaging never leaves a partial
+        archive behind.
 
         Args:
             zip_name (Path): The ZIP archive to write.
             dir_list (dict[Path, PurePosixPath]): The folders and files to add, each mapped to
                 the folder it goes in inside the archive.
+            entries (dict[PurePosixPath, bytes | tuple[Path, str]], optional): Files that
+                are not on disk, by their path inside the archive: content held in memory,
+                or an `(archive, member)` pair copied straight out of another ZIP archive.
+            exclude_dirs (frozenset[str], optional): Names of folders left out, with
+                their content, wherever they are in the added folders.
 
         Note:
             The target directories represent the structure inside the ZIP archive.
         """
+        zip_name = Path(zip_name)
+        partial = zip_name.with_name(f"{zip_name.name}.part")
+        try:
+            with zipfile.ZipFile(
+                partial,
+                "w",
+                compression=zipfile.ZIP_DEFLATED,
+                compresslevel=cls._FAST_COMPRESS_LEVEL,
+            ) as zipf:
+                for source, target in dir_list.items():
+                    if source.is_dir():
+                        source_root = source.resolve()
+                        for root, dirs, files in source_root.walk():
+                            dirs[:] = [d for d in dirs if d not in exclude_dirs]
+                            for file_name in files:
+                                file_path = root / file_name
+                                relative_path = file_path.relative_to(source_root)
+                                archive_path = target / relative_path.as_posix()
+                                cls.write_entry(zipf, file_path, archive_path)
+                    else:
+                        cls.write_entry(zipf, source, target / source.name)
 
-        with zipfile.ZipFile(
-            zip_name,
-            "w",
-            compression=zipfile.ZIP_DEFLATED,
-            compresslevel=cls._FAST_COMPRESS_LEVEL,
-        ) as zipf:
-            for source, target in dir_list.items():
-                if source.is_dir():
-                    source_root = source.resolve()
-                    for root, _, files in source_root.walk():
-                        for file_name in files:
-                            file_path = root / file_name
-                            relative_path = file_path.relative_to(source_root)
-                            archive_path = target / relative_path.as_posix()
-                            cls.write_entry(zipf, file_path, archive_path)
-                else:
-                    cls.write_entry(zipf, source, target / source.name)
+                sources: dict[Path, zipfile.ZipFile] = {}
+                try:
+                    for archive_path, data in (entries or {}).items():
+                        if isinstance(data, bytes):
+                            zipf.writestr(
+                                archive_path.as_posix(),
+                                data,
+                                compress_type=zipfile.ZIP_DEFLATED,
+                                compresslevel=cls._FAST_COMPRESS_LEVEL,
+                            )
+                            continue
+                        archive, member = data
+                        if archive not in sources:
+                            sources[archive] = zipfile.ZipFile(archive)
+                        with (
+                            sources[archive].open(member) as src,
+                            zipf.open(
+                                archive_path.as_posix(), "w", force_zip64=True
+                            ) as dst,
+                        ):
+                            shutil.copyfileobj(src, dst)
+                finally:
+                    for source_zip in sources.values():
+                        source_zip.close()
+            partial.replace(zip_name)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
 
     @classmethod
-    def marketplace_zip(cls):
+    def marketplace_zip(cls, art: dict[PurePosixPath, bytes] | None = None):
+        """Packages the project into the Marketplace `.zip`.
+
+        Args:
+            art (dict[PurePosixPath, bytes], optional): The store and marketing art, by
+                their path inside the archive, held in memory and written straight into it.
+        """
         from anvil.lib.config import CONFIG, ConfigPackageTarget
 
         Directory.create(OUTPUT)
 
-        content_structure = {
-            OUTPUT / "Store Art": PurePosixPath("Store Art"),
-            OUTPUT / "Marketing Art": PurePosixPath("Marketing Art"),
-        }
+        content_structure: dict[Path, PurePosixPath] = {}
 
         if CONFIG._TARGET == ConfigPackageTarget.ADDON:
             ZIP_RP_PATH = PurePosixPath(
@@ -378,52 +428,119 @@ class AnvilArchive:
             )
 
         else:
+            world_root = PurePosixPath("Content", "world_template")
             content_structure.update(
                 {
-                    CONFIG.RP_PATH: PurePosixPath(
-                        "Content",
-                        "world_template",
-                        "resource_packs",
-                        f"RP_{CONFIG._PASCAL_PROJECT_NAME}",
-                    ),
-                    CONFIG.BP_PATH: PurePosixPath(
-                        "Content",
-                        "world_template",
-                        "behavior_packs",
-                        f"BP_{CONFIG._PASCAL_PROJECT_NAME}",
-                    ),
-                    CONFIG._WORLD_PATH
-                    / "texts": PurePosixPath("Content", "world_template", "texts"),
-                    CONFIG._WORLD_PATH
-                    / "level.dat": PurePosixPath("Content", "world_template"),
-                    CONFIG._WORLD_PATH
-                    / "levelname.txt": PurePosixPath("Content", "world_template"),
-                    CONFIG._WORLD_PATH
-                    / "manifest.json": PurePosixPath("Content", "world_template"),
-                    CONFIG._WORLD_PATH
-                    / "world_icon.jpeg": PurePosixPath("Content", "world_template"),
-                    CONFIG._WORLD_PATH
-                    / "world_behavior_packs.json": PurePosixPath(
-                        "Content", "world_template"
-                    ),
-                    CONFIG._WORLD_PATH
-                    / "world_resource_packs.json": PurePosixPath(
-                        "Content", "world_template"
-                    ),
+                    CONFIG.RP_PATH: world_root
+                    / "resource_packs"
+                    / f"RP_{CONFIG._PASCAL_PROJECT_NAME}",
+                    CONFIG.BP_PATH: world_root
+                    / "behavior_packs"
+                    / f"BP_{CONFIG._PASCAL_PROJECT_NAME}",
                 }
             )
-            if not CONFIG._RANDOM_SEED:
-                content_structure.update(
-                    {
-                        CONFIG._WORLD_PATH
-                        / "db": PurePosixPath("Content", "world_template", "db"),
-                    }
-                )
+            world_files, world_entries = cls.world_content(
+                world_root, include_db=not CONFIG._RANDOM_SEED
+            )
+            content_structure.update(world_files)
+            art = {**world_entries, **(art or {})}
 
+        # The Marketplace zip only ever holds loose packs.
         AnvilArchive.from_mapping(
             OUTPUT / f"{CONFIG.PROJECT_NAME}.zip",
             content_structure,
+            art,
+            exclude_dirs=frozenset({"__brarchive"}),
         )
+
+    _WORLD_GENERATED = (
+        "manifest.json",
+        "world_behavior_packs.json",
+        "world_resource_packs.json",
+    )
+    """World files Anvil writes on every build."""
+
+    _WORLD_DATA = ("level.dat", "levelname.txt")
+    """World files that come from a real world, with its `db/` folder."""
+
+    preset_name: str | None = None
+    """The world preset chosen with `compile(extract_world=...)`. Defaults to the
+    project name."""
+
+    @classmethod
+    def world_preset(cls) -> Path | None:
+        """The world preset of the project, `world/<name>.mcworld`, if there is one.
+
+        The name is the one given to `compile(extract_world=...)`, or the project name.
+        """
+        from anvil.lib.config import CONFIG
+
+        preset = Path("world") / f"{cls.preset_name or CONFIG.PROJECT_NAME}.mcworld"
+        return preset if preset.is_file() else None
+
+    @classmethod
+    def world_content(
+        cls, root: PurePosixPath, include_db: bool = True
+    ) -> tuple[dict[Path, PurePosixPath], dict[PurePosixPath, tuple[Path, str]]]:
+        """The files of the packaged world, other than its packs, placed under `root`.
+
+        The manifest, the world pack lists, the texts and the world icon are the ones
+        this build wrote to the development world. The world itself (`level.dat`,
+        `levelname.txt` and `db/`) is copied straight out of the world preset
+        (`world_preset`), so local and CI builds package the same world. A world in
+        `com.mojang` is never packaged. The preset's world icon is used when the build
+        made none.
+
+        Args:
+            root (PurePosixPath): The folder of the world inside the archive.
+            include_db (bool, optional): Whether to include the `db/` folder.
+
+        Returns:
+            The files on disk, as for `from_mapping`, and the entries copied from the
+            preset.
+
+        Raises:
+            FileNotFoundError: The project has no world preset.
+            ValueError: The preset has no `level.dat`.
+        """
+        from anvil.lib.config import CONFIG
+
+        world = CONFIG._WORLD_PATH
+        files: dict[Path, PurePosixPath] = {world / "texts": root / "texts"}
+        files.update({world / name: root for name in cls._WORLD_GENERATED})
+        entries: dict[PurePosixPath, tuple[Path, str]] = {}
+
+        preset = cls.world_preset()
+        if preset is None:
+            name = cls.preset_name or CONFIG.PROJECT_NAME
+            raise FileNotFoundError(
+                f"No world to package. Export the world from Minecraft to world/{name}.mcworld."
+            )
+
+        with zipfile.ZipFile(preset) as zf:
+            members = [name for name in zf.namelist() if not name.endswith("/")]
+        level = next(
+            (name for name in members if PurePosixPath(name).name == "level.dat"),
+            None,
+        )
+        if level is None or len(PurePosixPath(level).parts) > 2:
+            raise ValueError(f"The world preset {preset} has no level.dat.")
+        # Exported worlds sit at the archive root, some inside a single folder.
+        prefix = PurePosixPath(level).parent.as_posix()
+        prefix = "" if prefix == "." else f"{prefix}/"
+
+        wanted = set(cls._WORLD_DATA)
+        if not (world / "world_icon.jpeg").is_file():
+            wanted.add("world_icon.jpeg")
+        else:
+            files[world / "world_icon.jpeg"] = root
+        for name in members:
+            if not name.startswith(prefix):
+                continue
+            rel = PurePosixPath(name[len(prefix) :])
+            if rel.as_posix() in wanted or (include_db and rel.parts[0] == "db"):
+                entries[root / rel] = (preset, name)
+        return files, entries
 
     @classmethod
     def mcworld(cls):
@@ -438,19 +555,14 @@ class AnvilArchive:
             CONFIG.BP_PATH: PurePosixPath(
                 "behavior_packs", f"BP_{CONFIG.PROJECT_NAME}"
             ),
-            CONFIG._WORLD_PATH / "texts": PurePosixPath("texts"),
-            CONFIG._WORLD_PATH / "db": PurePosixPath("db"),
-            CONFIG._WORLD_PATH / "level.dat": PurePosixPath(),
-            CONFIG._WORLD_PATH / "levelname.txt": PurePosixPath(),
-            CONFIG._WORLD_PATH / "manifest.json": PurePosixPath(),
-            CONFIG._WORLD_PATH / "world_icon.jpeg": PurePosixPath(),
-            CONFIG._WORLD_PATH / "world_behavior_packs.json": PurePosixPath(),
-            CONFIG._WORLD_PATH / "world_resource_packs.json": PurePosixPath(),
         }
+        world_files, world_entries = cls.world_content(PurePosixPath())
+        content_structure.update(world_files)
 
         AnvilArchive.from_mapping(
             OUTPUT / f"{CONFIG.PROJECT_NAME}.mcworld",
             content_structure,
+            world_entries,
         )
 
     @classmethod

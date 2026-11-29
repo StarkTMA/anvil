@@ -122,3 +122,92 @@ def test_texture_layer_blending():
                 )
 
                 assert pm_a == pm_e, f"Mismatch at ({x}, {y}): {pm_a} != {pm_e}"
+
+
+def _bbmodel(outliner: list, groups: list[dict], elements: list[dict], **extra) -> dict:
+    return {
+        "meta": {"format_version": "5.0", "model_format": "bedrock"},
+        "model_identifier": "test_model",
+        "resolution": {"width": 16, "height": 16},
+        "visible_box": [1, 1, 0],
+        "elements": elements,
+        "groups": groups,
+        "outliner": outliner,
+        "textures": [],
+        **extra,
+    }
+
+
+def _cube(uuid: str) -> dict:
+    return {
+        "uuid": uuid,
+        "name": uuid,
+        "type": "cube",
+        "from": [0, 0, 0],
+        "to": [1, 1, 1],
+    }
+
+
+def _group(uuid: str, name: str) -> dict:
+    return {"uuid": uuid, "name": name, "origin": [0, 0, 0]}
+
+
+def _bones(geometry) -> list[tuple[str, str | None, int]]:
+    return [(bone.name, bone.parent, len(bone.cubes)) for bone in geometry.bones]
+
+
+def test_geometry_starts_from_every_top_level_bone():
+    from anvil.lib.blockbench import _ModelManager
+
+    bbmodel = _bbmodel(
+        outliner=[
+            {
+                "uuid": "g_body",
+                "children": ["c1", {"uuid": "g_arm", "children": ["c2"]}],
+            },
+            {"uuid": "g_head", "children": ["c3"]},
+        ],
+        groups=[
+            _group("g_body", "body"),
+            _group("g_arm", "arm"),
+            _group("g_head", "head"),
+        ],
+        elements=[_cube("c1"), _cube("c2"), _cube("c3")],
+    )
+    geometry = _ModelManager("test_model", "actors", bbmodel).geometry()
+    assert _bones(geometry) == [
+        ("body", None, 1),
+        ("arm", "body", 1),
+        ("head", None, 1),
+    ]
+    assert geometry.find("root") is None
+
+
+def test_geometry_with_a_single_root_bone():
+    from anvil.lib.blockbench import _ModelManager
+
+    bbmodel = _bbmodel(
+        outliner=[
+            {
+                "uuid": "g_root",
+                "children": ["c1", {"uuid": "g_lid", "children": ["c2"]}],
+            }
+        ],
+        groups=[_group("g_root", "root"), _group("g_lid", "lid")],
+        elements=[_cube("c1"), _cube("c2")],
+    )
+    geometry = _ModelManager("test_model", "actors", bbmodel).geometry()
+    assert _bones(geometry) == [("root", None, 1), ("lid", "root", 1)]
+
+
+def test_geometry_accepts_null_collections():
+    from anvil.lib.blockbench import _ModelManager
+
+    bbmodel = _bbmodel(
+        outliner=[{"uuid": "g_core", "children": ["c1"]}],
+        groups=[_group("g_core", "core")],
+        elements=[_cube("c1")],
+        collections=None,
+    )
+    geometry = _ModelManager("test_model", "blocks", bbmodel).geometry()
+    assert _bones(geometry) == [("core", None, 1)]

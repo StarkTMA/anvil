@@ -20,9 +20,9 @@ This page documents the commands registered in `src/anvil/cli.py` and the behavi
 Scaffolds a new project and writes the base configuration, pack folders, and starter files. `init` is the primary command name; `create` is available as a direct alias.
 
 ```bash
-anvil init <namespace> <project_name> [--preview] [--scriptapi] [--addon] [--vscode]
+anvil init <namespace> <project_name> [--preview] [--scriptapi] [--addon] [--vscode] [--workflow]
 # or
-anvil create <namespace> <project_name> [--preview] [--scriptapi] [--addon] [--vscode]
+anvil create <namespace> <project_name> [--preview] [--scriptapi] [--addon] [--vscode] [--workflow]
 ```
 
 ### Arguments
@@ -40,6 +40,7 @@ anvil create <namespace> <project_name> [--preview] [--scriptapi] [--addon] [--v
 | `--scriptapi` | Add Script API support, generate JavaScript scaffolding, and install the Script API npm dependencies. |
 | `--addon`     | Mark the project as an addon and apply addon-specific restrictions.                                   |
 | `--vscode`    | Generate a VS Code workspace and launch it after scaffolding.                                         |
+| `--workflow`  | Add the GitHub workflows that build and release the project. They are not added by default.           |
 
 ### Removed / Deprecated Options
 
@@ -56,7 +57,8 @@ The following flags were previously available on the initialization CLI command 
 - `anvilconfig.json` with the project metadata and build settings.
 - A starter `scripts/python/main.py` entry point.
 - The project directories under `assets/`, `scripts/`, `world/`, `marketing/`, and `output/`.
-- `.gitignore`, `CHANGELOG.md`, and `.github/workflows/release.yml`.
+- `.gitignore`.
+- When `--workflow` is enabled, the release workflows: `.github/workflows/release.yml`, which runs `anvil-version.yml`, `anvil-package.yml`, `anvil-marketplace-zip.yml` and `anvil-publish.yml`, and the `.github/actions/anvil-setup` action they share.
 - When `--scriptapi` is enabled, `package.json`, `tsconfig.json`, `esbuild.js`, `scripts/javascript/constants.ts`, and `scripts/javascript/main.ts` are also created.
 - When `--vscode` is enabled, the project gets a `.code-workspace` file and a `.vscode/launch.json` file for debugging.
 
@@ -71,7 +73,7 @@ The following flags were previously available on the initialization CLI command 
 Builds or exports the configured project entry point from `anvilconfig.json` with the current Python interpreter. Use `anvil build` in examples.
 
 ```bash
-anvil build [--js-only] [--noarch] [--nocompile] [--mcaddon] [--mcworld] [--zip] [--tech-notes] [--workflow] [--brarchive]
+anvil build [--js-only] [--noarch] [--nocompile] [--mcaddon] [--mcworld] [--zip] [--tech-notes] [--workflow] [--brarchive | --no-brarchive]
 ```
 
 ### Behavior
@@ -91,8 +93,9 @@ anvil build [--js-only] [--noarch] [--nocompile] [--mcaddon] [--mcworld] [--zip]
 | `--mcworld`    | Forward a request to build a Minecraft world package.                         |
 | `--zip`        | Forward a request to build a ZIP archive.                                     |
 | `--tech-notes` | Forward a request to generate technical notes.                                |
-| `--workflow`   | Forward a request to refresh the GitHub workflow.                             |
+| `--workflow`   | Write or refresh the GitHub release workflows.                                |
 | `--brarchive`  | Bake the packs into `__brarchive/` archives, like Minecraft's own packs. Turns on `--minify` and leaves out the Anvil stamps. |
+| `--no-brarchive` | Leave the packs loose even when `brarchive` is on in `anvilconfig.json`. Used for the Marketplace zip. |
 
 ### Notes
 

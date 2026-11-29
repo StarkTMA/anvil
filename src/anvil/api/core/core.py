@@ -5,7 +5,7 @@ import shutil
 import sys
 import uuid
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import click
 from PIL import Image
@@ -51,25 +51,41 @@ from anvil.lib.translator import AnvilTranslator
 
 def resize(
     image: Image.Image,
-    name: str,
-    output: str,
     size,
     quality=95,
     dpi=72,
-    overlay: Image.Image = None,
-):
+    overlay: Image.Image | list[Image.Image] | None = None,
+    save_to: Path | None = None,
+) -> bytes:
+    """Resizes an image, with `overlay` pasted on top, and returns it encoded.
+
+    Args:
+        overlay (Image | list[Image], optional): Transparent images stretched over the
+            resized image, in order.
+        save_to (Path, optional): A file to also write the image to. Its extension picks
+            the format. Without it, the image is JPEG and stays in memory.
+    """
     resized = image.resize(size)
+    overlays = overlay if isinstance(overlay, list) else [overlay]
+    for layer in overlays:
+        if layer is not None:
+            layer = layer.convert("RGBA").resize(size)
+            resized.paste(layer, mask=layer)
 
-    if overlay:
-        overlay = overlay.resize(size)
-        resized.paste(overlay, mask=overlay.split()[3])
+    image_format = "JPEG"
+    if save_to is not None:
+        image_format = Image.registered_extensions()[Path(save_to).suffix.lower()]
 
-    Directory.create(output)
+    buffer = io.BytesIO()
     resized.convert("RGB").save(
-        Path(output) / name,
-        dpi=(dpi, dpi),
-        quality=quality,
+        buffer, format=image_format, dpi=(dpi, dpi), quality=quality
     )
+    data = buffer.getvalue()
+
+    if save_to is not None:
+        Directory.create(Path(save_to).parent)
+        Path(save_to).write_bytes(data)
+    return data
 
 
 def development_pack_size(path: str | Path) -> int:
@@ -137,6 +153,9 @@ def output_development_pack_sizes(config: AnvilConfig) -> None:
 def extract_world_pack(extract_world: str | None = None):
     if not isinstance(extract_world, str):
         return
+
+    # The same world is the preset the .mcworld and the zip are packaged from.
+    AnvilArchive.preset_name = extract_world
 
     world_file = Path("world") / f"{extract_world}.mcworld"
     if not world_file.exists():
@@ -240,13 +259,13 @@ def addon_object_exception(object: JsonFile, e: Exception):
     click.echo(click.style(f"\r{'='*60}", fg="red"), err=True)
 
 
-def pack_art(apply_overlay: bool = False):
+def pack_art():
     source = Path("marketing")
     pack_icon_size = (256, 256)
     if (source / "pack_icon.png").exists():
         original = Image.open(source / "pack_icon.png")
-        resize(original, "pack_icon.png", CONFIG.BP_PATH, pack_icon_size)
-        resize(original, "pack_icon.png", CONFIG.RP_PATH, pack_icon_size)
+        resize(original, pack_icon_size, save_to=CONFIG.BP_PATH / "pack_icon.png")
+        resize(original, pack_icon_size, save_to=CONFIG.RP_PATH / "pack_icon.png")
 
     else:
         click.echo(
@@ -259,26 +278,26 @@ def pack_art(apply_overlay: bool = False):
         placeholder_bytes = base64.b64decode(placeholder_base64)
         placeholder_image = Image.open(io.BytesIO(placeholder_bytes))
 
-        resize(placeholder_image, "pack_icon.png", CONFIG.BP_PATH, pack_icon_size)
-        resize(placeholder_image, "pack_icon.png", CONFIG.RP_PATH, pack_icon_size)
+        resize(
+            placeholder_image, pack_icon_size, save_to=CONFIG.BP_PATH / "pack_icon.png"
+        )
+        resize(
+            placeholder_image, pack_icon_size, save_to=CONFIG.RP_PATH / "pack_icon.png"
+        )
 
     if CONFIG._TARGET == ConfigPackageTarget.WORLD:
         if (source / "keyart.png").exists():
             original = Image.open(source / "keyart.png").convert("RGB")
-            overlay = None
-
-            if apply_overlay and (source / "keyart_overlay.png").exists():
-                overlay = Image.open(source / "keyart_overlay.png")
+            overlay = keyart_overlay(CONFIG, original)
 
             store_screenshot_size = (800, 450)
             resize(
                 original,
-                "world_icon.jpeg",
-                CONFIG._WORLD_PATH,
                 store_screenshot_size,
                 95,
                 72,
                 overlay,
+                save_to=CONFIG._WORLD_PATH / "world_icon.jpeg",
             )
         else:
             click.echo(
@@ -289,13 +308,119 @@ def pack_art(apply_overlay: bool = False):
             )
 
 
+ADDON_TAG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAB4AAAAQ4CAYAAADo08FDAAAACXBIWXMAAAsTAAALEwEAmpwYAAAK/mlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgNy4xLWMwMDAgNzkuN2E3YTIzNiwgMjAyMS8wOC8xMi0wMDoyNToyMCAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpwaG90b3Nob3A9Imh0dHA6Ly9ucy5hZG9iZS5jb20vcGhvdG9zaG9wLzEuMC8iIHhtbG5zOmRjPSJodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0RXZ0PSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VFdmVudCMiIHhtbG5zOnN0UmVmPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VSZWYjIiB4bWxuczp0aWZmPSJodHRwOi8vbnMuYWRvYmUuY29tL3RpZmYvMS4wLyIgeG1sbnM6ZXhpZj0iaHR0cDovL25zLmFkb2JlLmNvbS9leGlmLzEuMC8iIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDIzLjQgKFdpbmRvd3MpIiB4bXA6Q3JlYXRlRGF0ZT0iMjAyNC0wMS0xOFQxMjoyNjoyNi0wODowMCIgeG1wOk1ldGFkYXRhRGF0ZT0iMjAyNC0wNC0xNlQxMDowMTowMi0wNzowMCIgeG1wOk1vZGlmeURhdGU9IjIwMjQtMDQtMTZUMTA6MDE6MDItMDc6MDAiIHBob3Rvc2hvcDpDb2xvck1vZGU9IjMiIGRjOmZvcm1hdD0iaW1hZ2UvcG5nIiB4bXBNTTpJbnN0YW5jZUlEPSJ4bXAuaWlkOjg3OTY4YTA0LTY3OGMtNmM0My1hMWFjLTBiMGUzNGUzNWQyNCIgeG1wTU06RG9jdW1lbnRJRD0iYWRvYmU6ZG9jaWQ6cGhvdG9zaG9wOjA0NWFmNDI0LTAzZGItMmY0YS1iYTE2LTg4OWZjMjI4MDQyZCIgeG1wTU06T3JpZ2luYWxEb2N1bWVudElEPSJ4bXAuZGlkOmNkMTVhMGQwLTEwMDEtYTc0ZC1iYjA4LWFjNTAxZDAxM2ZiYiIgdGlmZjpPcmllbnRhdGlvbj0iMSIgdGlmZjpYUmVzb2x1dGlvbj0iNzIwMDAwLzEwMDAwIiB0aWZmOllSZXNvbHV0aW9uPSI3MjAwMDAvMTAwMDAiIHRpZmY6UmVzb2x1dGlvblVuaXQ9IjIiIGV4aWY6Q29sb3JTcGFjZT0iNjU1MzUiIGV4aWY6UGl4ZWxYRGltZW5zaW9uPSIxOTIwIiBleGlmOlBpeGVsWURpbWVuc2lvbj0iMTA4MCI+IDxwaG90b3Nob3A6VGV4dExheWVycz4gPHJkZjpCYWc+IDxyZGY6bGkgcGhvdG9zaG9wOkxheWVyTmFtZT0iQWRkLU9uIiBwaG90b3Nob3A6TGF5ZXJUZXh0PSJBZGQtT24iLz4gPC9yZGY6QmFnPiA8L3Bob3Rvc2hvcDpUZXh0TGF5ZXJzPiA8eG1wTU06SGlzdG9yeT4gPHJkZjpTZXE+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJjcmVhdGVkIiBzdEV2dDppbnN0YW5jZUlEPSJ4bXAuaWlkOmNkMTVhMGQwLTEwMDEtYTc0ZC1iYjA4LWFjNTAxZDAxM2ZiYiIgc3RFdnQ6d2hlbj0iMjAyNC0wMS0xOFQxMjoyNjoyNi0wODowMCIgc3RFdnQ6c29mdHdhcmVBZ2VudD0iQWRvYmUgUGhvdG9zaG9wIDIzLjQgKFdpbmRvd3MpIi8+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJzYXZlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDoyNzUxZjA1MS01OTBjLTNlNGItYmYxZS1hOTRlYzdlMjUxYzMiIHN0RXZ0OndoZW49IjIwMjQtMDEtMjRUMTU6MTI6NTEtMDg6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCAyMi41IChXaW5kb3dzKSIgc3RFdnQ6Y2hhbmdlZD0iLyIvPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0ic2F2ZWQiIHN0RXZ0Omluc3RhbmNlSUQ9InhtcC5paWQ6NmEyZWEyNDItODZiOS0wOTQyLTk3YmYtMTkwMWUxNzU2ZTdlIiBzdEV2dDp3aGVuPSIyMDI0LTA0LTE2VDEwOjAxOjAyLTA3OjAwIiBzdEV2dDpzb2Z0d2FyZUFnZW50PSJBZG9iZSBQaG90b3Nob3AgMjIuNSAoV2luZG93cykiIHN0RXZ0OmNoYW5nZWQ9Ii8iLz4gPHJkZjpsaSBzdEV2dDphY3Rpb249ImNvbnZlcnRlZCIgc3RFdnQ6cGFyYW1ldGVycz0iZnJvbSBhcHBsaWNhdGlvbi92bmQuYWRvYmUucGhvdG9zaG9wIHRvIGltYWdlL3BuZyIvPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0iZGVyaXZlZCIgc3RFdnQ6cGFyYW1ldGVycz0iY29udmVydGVkIGZyb20gYXBwbGljYXRpb24vdm5kLmFkb2JlLnBob3Rvc2hvcCB0byBpbWFnZS9wbmciLz4gPHJkZjpsaSBzdEV2dDphY3Rpb249InNhdmVkIiBzdEV2dDppbnN0YW5jZUlEPSJ4bXAuaWlkOjg3OTY4YTA0LTY3OGMtNmM0My1hMWFjLTBiMGUzNGUzNWQyNCIgc3RFdnQ6d2hlbj0iMjAyNC0wNC0xNlQxMDowMTowMi0wNzowMCIgc3RFdnQ6c29mdHdhcmVBZ2VudD0iQWRvYmUgUGhvdG9zaG9wIDIyLjUgKFdpbmRvd3MpIiBzdEV2dDpjaGFuZ2VkPSIvIi8+IDwvcmRmOlNlcT4gPC94bXBNTTpIaXN0b3J5PiA8eG1wTU06RGVyaXZlZEZyb20gc3RSZWY6aW5zdGFuY2VJRD0ieG1wLmlpZDo2YTJlYTI0Mi04NmI5LTA5NDItOTdiZi0xOTAxZTE3NTZlN2UiIHN0UmVmOmRvY3VtZW50SUQ9ImFkb2JlOmRvY2lkOnBob3Rvc2hvcDowYzUyMzhhMC04OTlmLTQxNDYtOGZkZC0wZTkxNjM3N2Q5NDEiIHN0UmVmOm9yaWdpbmFsRG9jdW1lbnRJRD0ieG1wLmRpZDpjZDE1YTBkMC0xMDAxLWE3NGQtYmIwOC1hYzUwMWQwMTNmYmIiLz4gPC9yZGY6RGVzY3JpcHRpb24+IDwvcmRmOlJERj4gPC94OnhtcG1ldGE+IDw/eHBhY2tldCBlbmQ9InIiPz4c/TjjAAArzElEQVR4nO3cMWtk9RrA4bOXEQSJ7I03VcDiXnCrSApJJ5guIKTRfAtT7jdIt3Vq2xRiIQRbaytBWZjFNeUKYyEuBFyQWFheFt3J2ZyZ3zzPB3h5J//MnGF+nHPv5uZmAAAAAAAAAGD9/WvqBQAAAAAAAAAYhwAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAECEAAwAAAAAAAEQIwAAAAAAAAAARAjAAAAAAAABAhAAMAAAAAAAAEDEbnnx6M/USAADAK3jvi3tTrwAAAADAanIHMAAAAAAAAECEAAwAAAAAAAAQIQADAAAAAAAARAjAAAAAAAAAABECMAAAAAAAAECEAAwAAAAAAAAQIQADAAAAAAAARAjAAAAAAAAAABECMAAAAAAAAECEAAwAAAAAAAAQIQADAAAAAAAARAjAAAAAAAAAABECMAAAAAAAAECEAAwAAAAAAAAQIQADAAAAAAAARAjAAAAAAAAAABECMAAAAAAAAECEAAwAAAAAAAAQIQADAAAAAAAARMzGHvjg4+/GHgkAAGttfrk/9QoAAAAAbAh3AAMAAAAAAABECMAAAAAAAAAAEQIwAAAAAAAAQIQADAAAAAAAABAhAAMAAAAAAABECMAAAAAAAAAAEQIwAAAAAAAAQIQADAAAAAAAABAhAAMAAAAAAABECMAAAAAAAAAAEQIwAAAAAAAAQIQADAAAAAAAABAhAAMAAAAAAABECMAAAAAAAAAAEQIwAAAAAAAAQIQADAAAAAAAABAhAAMAAAAAAABECMAAAAAAAAAAEQIwAAAAAAAAQIQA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"
+"""The Add-On tag, a transparent PNG as base64, that `build.addon_tag` layers over the
+processed key art: the store thumbnail and the marketing key art. It is stretched to
+each image's size, and `marketing/keyart.png` itself is never changed."""
+
+
+def addon_tag(config: AnvilConfig) -> Image.Image | None:
+    """The Add-On tag image, when `build.addon_tag` is on in `anvilconfig.json`."""
+    if not config._ADDON_TAG:
+        return None
+    if not ADDON_TAG_BASE64:
+        click.echo(
+            click.style(
+                "\r[INFO]: addon_tag is on, but no Add-On tag image is set. The key art is left untagged.",
+                fg="yellow",
+            )
+        )
+        return None
+    return Image.open(io.BytesIO(base64.b64decode(ADDON_TAG_BASE64)))
+
+
+class MarketingArtError(FileNotFoundError):
+    """Marketing art the build needs is missing from `marketing/`, or is wrong."""
+
+
+def keyart_overlay(config: AnvilConfig, keyart: Image.Image) -> Image.Image | None:
+    """`marketing/overlay.png`, when `build.overlay` is on in `anvilconfig.json`.
+
+    Raises:
+        MarketingArtError: The overlay is missing, or is not exactly the size of the
+            key art.
+    """
+    if not config._OVERLAY:
+        return None
+    path = Path("marketing") / "overlay.png"
+    if not path.exists():
+        raise MarketingArtError(
+            f"overlay is on in anvilconfig.json, but {path.resolve()} does not exist."
+        )
+    overlay = Image.open(path)
+    if overlay.size != keyart.size:
+        raise MarketingArtError(
+            f"overlay.png is {overlay.size[0]}x{overlay.size[1]}, but it must be exactly "
+            f"the size of keyart.png ({keyart.size[0]}x{keyart.size[1]})."
+        )
+    return overlay
+
+
+def missing_marketing_art(config: AnvilConfig) -> list[str]:
+    """The marketing art the Marketplace zip needs that is missing from `marketing/`, or
+    is wrong, one line for each file or group of files, saying what it is used for."""
+    source = Path("marketing")
+    missing = []
+    if not (source / "keyart.png").exists():
+        missing.append(
+            "keyart.png: the key art, 16:9 at 1920x1080 or larger. It makes the store "
+            "thumbnail and the marketing key art."
+        )
+    if config._OVERLAY:
+        if not (source / "overlay.png").exists():
+            missing.append(
+                "overlay.png: the transparent overlay pasted on the key art, exactly the "
+                "size of keyart.png. Needed because overlay is on."
+            )
+        elif (source / "keyart.png").exists():
+            with (
+                Image.open(source / "overlay.png") as overlay,
+                Image.open(source / "keyart.png") as keyart,
+            ):
+                if overlay.size != keyart.size:
+                    missing.append(
+                        f"overlay.png: is {overlay.size[0]}x{overlay.size[1]}, but it must "
+                        f"be exactly the size of keyart.png ({keyart.size[0]}x{keyart.size[1]})."
+                    )
+    screenshots = [f"{i}.png" for i in range(5) if not (source / f"{i}.png").exists()]
+    if screenshots:
+        missing.append(
+            f"{', '.join(screenshots)}: screenshots, 16:9 at 1920x1080 or larger. "
+            "0.png to 4.png are required, 5.png to 8.png are optional."
+        )
+    if not (source / "partner_art.png").exists():
+        missing.append("partner_art.png: the partner art, 16:9 at 1920x1080 or larger.")
+    if not (source / "pack_icon.png").exists():
+        missing.append("pack_icon.png: the pack icon, square at 256x256 or larger.")
+    return missing
+
+
 def process_art(
     config: AnvilConfig,
-    apply_overlay: bool = False,
     zip: bool = True,
-):
-    """Process marketing art for packaging."""
+) -> dict[PurePosixPath, bytes]:
+    """Renders the store and marketing art of the Marketplace zip.
+
+    The art is kept in memory and returned, so it goes straight into the zip without
+    being written to the output folder first. The world icon of a world project is still
+    written to the world, which it is part of.
+
+    Returns:
+        dict[PurePosixPath, bytes]: The art, by its path inside the zip.
+    """
     import click
+
+    art: dict[PurePosixPath, bytes] = {}
+    if not zip:
+        return art
+
+    missing = missing_marketing_art(config)
+    if missing:
+        raise MarketingArtError(
+            f"Cannot build the Marketplace zip: marketing art is missing from {Path('marketing').resolve()}\n"
+            + "".join(f"  - {line}\n" for line in missing)
+            + "Fix the files, or build without --zip."
+        )
 
     click.echo(click.style("\r[INFO]: Processing Art...", fg="cyan"))
 
@@ -304,151 +429,116 @@ def process_art(
     marketing_screenshot_size = (1920, 1080)
 
     source = Path("marketing")
-    output_store = OUTPUT / "Store Art"
-    output_marketing = OUTPUT / "Marketing Art"
+    store = PurePosixPath("Store Art")
+    marketing = PurePosixPath("Marketing Art")
 
-    if zip:
-        Directory.create(output_store)
-        Directory.create(output_marketing)
+    original = Image.open(source / "keyart.png").convert("RGB")
+    overlay = keyart_overlay(config, original)
 
-        if (source / "keyart.png").exists():
-            original = Image.open(source / "keyart.png").convert("RGB")
-            overlay = None
+    if config._TARGET == ConfigPackageTarget.WORLD:
+        resize(
+            original,
+            store_screenshot_size,
+            95,
+            72,
+            overlay,
+            save_to=config._WORLD_PATH / "world_icon.jpeg",
+        )
+    keyart_layers = [overlay, addon_tag(config)]
+    art[store / f"{config.PROJECT_NAME}_Thumbnail_0.jpg"] = resize(
+        original, store_screenshot_size, 95, 72, keyart_layers
+    )
+    art[marketing / f"{config.PROJECT_NAME}_MarketingKeyArt.jpg"] = resize(
+        original, marketing_screenshot_size, 100, 300, keyart_layers
+    )
 
-            if apply_overlay:
-                overlay = Image.open(source / "keyart_overlay.png")
-
-            if config._TARGET == ConfigPackageTarget.WORLD:
-                resize(
-                    original,
-                    "world_icon.jpeg",
-                    config._WORLD_PATH,
-                    store_screenshot_size,
-                    95,
-                    72,
-                    overlay,
-                )
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_Thumbnail_0.jpg",
-                output_store,
-                store_screenshot_size,
-                95,
-                72,
-                overlay,
-            )
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_MarketingKeyArt.jpg",
-                output_marketing,
-                marketing_screenshot_size,
-                100,
-                300,
-                overlay,
+    if (source / "panorama.png").exists():
+        original = Image.open(source / "panorama.png")
+        scale_factor = 450 / original.size[1]
+        if (round(original.size[0] * scale_factor)) > 4000:
+            raise ValueError(
+                f"panorama.png width exceeds 4000 pixels when resized to 450 pixels in height. Please use a smaller image. The recommended original size for this image would be {math.floor(4000 / scale_factor)}x450 pixels."
             )
 
+        art[store / f"{config.PROJECT_NAME}_panorama_0.jpg"] = resize(
+            original,
+            (round(original.size[0] * scale_factor), 450),
+            95,
+            72,
+        )
+
+    else:
+        click.echo(
+            click.style(
+                "\r[INFO]: panorama.png does not exist. It is optional but might have been left out unintentionally.",
+                fg="yellow",
+            )
+        )
+
+    for i in range(9):
+        if not (source / f"{i}.png").exists():
+            break
         else:
-            raise FileNotFoundError(
-                "keyart.png not found in marketing directory. Please ensure the file exists."
+            original = Image.open(source / f"{i}.png")
+            art[store / f"{config.PROJECT_NAME}_screenshot_{i}.jpg"] = resize(
+                original, store_screenshot_size, 95, 72
+            )
+            art[marketing / f"{config.PROJECT_NAME}_MarketingScreenshot_{i}.jpg"] = (
+                resize(original, marketing_screenshot_size, 100, 300)
             )
 
-        if (source / "panorama.png").exists():
-            original = Image.open(source / "panorama.png")
-            scale_factor = 450 / original.size[1]
-            if (round(original.size[0] * scale_factor)) > 4000:
-                raise ValueError(
-                    f"panorama.png width exceeds 4000 pixels when resized to 450 pixels in height. Please use a smaller image. The recommended original size for this image would be {math.floor(4000 / scale_factor)}x450 pixels."
-                )
+    original = Image.open(source / "partner_art.png")
+    art[marketing / f"{config.PROJECT_NAME}_PartnerArt.jpg"] = resize(
+        original, marketing_screenshot_size, 100, 300
+    )
 
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_panorama_0.jpg",
-                output_store,
-                (round(original.size[0] * scale_factor), 450),
-                95,
-                72,
-            )
+    original = Image.open(source / "pack_icon.png")
+    art[store / f"{config.PROJECT_NAME}_packicon_0.jpg"] = resize(
+        original, pack_icon_size
+    )
 
-        else:
-            click.echo(
-                click.style(
-                    "\r[INFO]: panorama.png does not exist. It is optional but might have been left out unintentionally.",
-                    fg="yellow",
-                )
-            )
-
-        for i in range(9):
-            if not (source / f"{i}.png").exists():
-                if i < 5:
-                    raise FileNotFoundError(
-                        f"{i}.png not found in marketing directory. Please ensure the file exists."
-                    )
-                break
-            else:
-                original = Image.open(source / f"{i}.png")
-                resize(
-                    original,
-                    f"{config.PROJECT_NAME}_screenshot_{i}.jpg",
-                    output_store,
-                    store_screenshot_size,
-                    95,
-                    72,
-                )
-                resize(
-                    original,
-                    f"{config.PROJECT_NAME}_MarketingScreenshot_{i}.jpg",
-                    output_marketing,
-                    marketing_screenshot_size,
-                    100,
-                    300,
-                )
-
-        if (source / "partner_art.png").exists():
-            original = Image.open(source / "partner_art.png")
-
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_PartnerArt.jpg",
-                output_marketing,
-                marketing_screenshot_size,
-                100,
-                300,
-            )
-
-        else:
-            raise FileNotFoundError(
-                "partner_art.png not found in marketing directory. Please ensure the file exists."
-            )
-
-        if (source / "pack_icon.png").exists():
-            original = Image.open(source / "pack_icon.png")
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_packicon_0.jpg",
-                output_store,
-                pack_icon_size,
-            )
-        else:
-            raise FileNotFoundError(
-                "pack_icon.png not found in marketing directory. Please ensure the file exists."
-            )
+    return art
 
 
-def package_zip_core(
-    config: AnvilConfig,
-    apply_overlay: bool = False,
-):
-    """Core logic for packaging the project into a zip file for Marketplace."""
+def package_zip_core(config: AnvilConfig):
+    """Core logic for packaging the project into a zip file for Marketplace.
+
+    The zip only ever holds loose packs, so it is skipped in a brarchive build. A world
+    project's zip is skipped when it has no world preset.
+    """
     import click
 
-    process_art(config, apply_overlay)
+    if config._BRARCHIVE:
+        click.echo(
+            click.style(
+                "\r[INFO]: Skipping the Marketplace zip: it never holds brarchive packs. Build it with --no-brarchive.",
+                fg="yellow",
+            )
+        )
+        return
+
+    if (
+        config._TARGET == ConfigPackageTarget.WORLD
+        and AnvilArchive.world_preset() is None
+    ):
+        name = AnvilArchive.preset_name or config.PROJECT_NAME
+        click.echo(
+            click.style(
+                f"\r[INFO]: Skipping the Marketplace zip: no world preset at world/{name}.mcworld.",
+                fg="yellow",
+            )
+        )
+        return
+
+    try:
+        art = process_art(config)
+    except MarketingArtError as error:
+        click.echo(click.style(f"\r[ERROR]: {error}", fg="red"), err=True)
+        sys.exit(1)
 
     click.echo(click.style("\r[INFO]: Packaging ZIP...", fg="cyan"))
 
-    AnvilArchive.marketplace_zip()
-
-    shutil.rmtree(OUTPUT / "Store Art")
-    shutil.rmtree(OUTPUT / "Marketing Art")
+    AnvilArchive.marketplace_zip(art)
 
 
 def mcaddon_core(config):
@@ -476,7 +566,6 @@ def compile_objects(
     js_only: bool = False,
     no_compile: bool = False,
     workflow: bool = False,
-    apply_overlay: bool = False,
 ):
     import click
 
@@ -526,15 +615,10 @@ def compile_objects(
     ServerSoundDefinition().queue()
     anvil.__queue__(AnvilTranslator())
 
-    pack_art(apply_overlay=apply_overlay)
+    pack_art()
 
     if workflow:
-        AnvilIO.file(
-            "release.yml",
-            scaffold.github_release_workflow(CONFIG.PROJECT_NAME),
-            Path(".github", "workflows"),
-            "w",
-        )
+        scaffold.write_github_workflows(CONFIG.PROJECT_NAME)
 
     from anvil.api.core.components import Permutation
 
@@ -639,22 +723,23 @@ class _Anvil:
         self,
         *,
         extract_world: str = None,
-        mcaddon: bool = False,
-        mcworld: bool = False,
-        zip: bool = False,
-        apply_overlay: bool = False,
-        generate_technical_notes: bool = False,
     ) -> None:
-        """Compiles the project."""
+        """Compiles the project.
+
+        Packaging and technical notes follow the `anvil build` flags (`--mcaddon`,
+        `--mcworld`, `--zip`, `--tech-notes`) and the `mcaddon`, `mcworld`, `zip` and
+        `tech_notes` options of `anvilconfig.json`. A flag turns an option on for one
+        build. `overlay` and `addon_tag` are set only in `anvilconfig.json`.
+        """
         js_only = "--js-only" in sys.argv
         no_compile = "--nocompile" in sys.argv
         workflow = "--workflow" in sys.argv
         no_arch = "--noarch" in sys.argv
-        mcaddon = mcaddon or "--mcaddon" in sys.argv
-        mcworld = mcworld or "--mcworld" in sys.argv
-        zip = zip or "--zip" in sys.argv
-        generate_technical_notes = (
-            generate_technical_notes or "--tech-notes" in sys.argv
+        mcaddon = "--mcaddon" in sys.argv or bool(self.config._MCADDON)
+        mcworld = "--mcworld" in sys.argv or bool(self.config._MCWORLD)
+        zip = "--zip" in sys.argv or bool(self.config._ZIP)
+        generate_technical_notes = "--tech-notes" in sys.argv or bool(
+            self.config._TECH_NOTES
         )
         clean_dev = "--clean" in sys.argv
 
@@ -663,14 +748,11 @@ class _Anvil:
                 "Cannot compile javascript into an empty dev packs (with js_only)."
             )
 
-        compile_objects(
-            self,
-            extract_world,
-            js_only,
-            no_compile,
-            workflow,
-            apply_overlay=apply_overlay,
-        )
+        try:
+            compile_objects(self, extract_world, js_only, no_compile, workflow)
+        except MarketingArtError as error:
+            click.echo(click.style(f"\r[ERROR]: {error}", fg="red"), err=True)
+            sys.exit(1)
 
         if generate_technical_notes:
             click.echo(
@@ -688,7 +770,7 @@ class _Anvil:
             mcworld_core(self.config)
 
         if zip:
-            package_zip_core(self.config, apply_overlay)
+            package_zip_core(self.config)
 
     def __queue__(self, object: object):
         """Queues an object to be compiled."""

@@ -76,7 +76,7 @@ This command will:
 
 - Create a folder named `awesome_project` in your working directory.
 - Set up the initial project structure, including JSON and Python files.
-- Generate `.github/workflows/release.yml` so version bumps in `anvilconfig.json` can build archives and publish a GitHub release.
+- With `--workflow`, generate the GitHub workflows in `.github/` so version bumps in `anvilconfig.json` build the archives and publish a GitHub release. `anvil build --workflow` adds or refreshes them later.
 
 ### Project Structure
 
@@ -84,9 +84,15 @@ Once you create your project, the structure will look like this:
 
 ```
 awesome_project/
-├── .github/
+├── .github/              (with --workflow)
+│   ├── actions/
+│   │   └── anvil-setup/
 │   └── workflows/
-│       └── release.yml
+│       ├── release.yml
+│       ├── anvil-version.yml
+│       ├── anvil-package.yml
+│       ├── anvil-marketplace-zip.yml
+│       └── anvil-publish.yml
 ├── assets/
 │   ├── bbmodels/
 │   ├── particles/
@@ -100,7 +106,6 @@ awesome_project/
 │   └── python/
 ├── world/
 ├── .gitignore
-├── CHANGELOG.md
 ├── anvilconfig.json
 ├── esbuild.js
 ├── package.json
@@ -128,25 +133,32 @@ This command will run your python script and generates the necessary files for y
 
 <table>
   <tr>
-    <td width="25%">
-      <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/enchantments-plus/7c27b1c3-40e4-4b70-87f6-ff15ab32daa1">
-        <img src="https://starktma.net/wp-content/uploads/2025/10/keyart.png" alt="Enchantments Plus" width="100%"/>
-      </a>
-    </td>
-    <td width="25%">
-      <a href="https://www.minecraft.net/en-us/marketplace/pdp/honeyfrost/dinosaurs-add--on-2.1/bbc3adf7-b481-47f2-9a3d-749ae5421508">
-        <img src="https://starktma.net/wp-content/uploads/2024/09/dinosaurs_addon.jpg" alt="Dinosaurs" width="100%"/>
-      </a>
-    </td>
-    <td width="25%">
-      <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/sugar-rush/369a21ac-1f36-4629-8d70-59849c5501ec">
-        <img src="https://starktma.net/wp-content/uploads/2023/11/keyart.png" alt="Sugar Rush" width="100%"/>
-      </a>
-    </td>
-    <td width="25%">
+    <td>
       <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/beyond:-platformer/f1ecf12b-1b6f-4794-a8de-24dfb82e6f25">
-        <img src="https://starktma.net/wp-content/uploads/2024/10/beyond_platformer_v2.jpg" alt="Beyond: Platformers" width="100%"/>
+        <img src="https://starktma.net/assets/img/work/beyond-platformer.webp" alt="Beyond: Platformers" width="100%"/>
+      </a>
+    </td>
+    <td>
+      <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/sugar-rush/369a21ac-1f36-4629-8d70-59849c5501ec">
+        <img src="https://starktma.net/assets/img/work/sugar-rush.webp" alt="Sugar Rush" width="100%"/>
+      </a>
+    </td>
+    <td>
+      <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/enchantments-plus/7c27b1c3-40e4-4b70-87f6-ff15ab32daa1">
+        <img src="https://starktma.net/assets/img/work/enchantments-plus.webp" alt="Enchantments Plus" width="100%"/>
+      </a>
+    </td>
+    <td>
+      <a href="https://www.minecraft.net/en-us/marketplace/pdp/honeyfrost/dinosaurs-add--on-2.1/bbc3adf7-b481-47f2-9a3d-749ae5421508">
+        <img src="https://starktma.net/assets/img/work/dinosaurs.webp" alt="Dinosaurs" width="100%"/>
       </a>
     </td>
   </tr>
+  <tr>
+    <td>
+      <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/gravity-expansion/f8ef19d3-dbdc-4e5d-965f-22beca56c5f5">
+        <img src="https://starktma.net/assets/img/work/gravity-expansion.webp" alt="Gravity Expansion" width="100%"/>
+      </a>
+    </td>
+  </tr> 
 </table>
