@@ -529,12 +529,7 @@ def compile_objects(
     pack_art(apply_overlay=apply_overlay)
 
     if workflow:
-        AnvilIO.file(
-            "release.yml",
-            scaffold.github_release_workflow(CONFIG.PROJECT_NAME),
-            Path(".github", "workflows"),
-            "w",
-        )
+        scaffold.write_github_workflows(CONFIG.PROJECT_NAME)
 
     from anvil.api.core.components import Permutation
 

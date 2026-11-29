@@ -246,6 +246,13 @@ def handle_script(
     show_default=True,
     help="Adds support for Visual Studio Code.",
 )
+@click.option(
+    "--workflow",
+    is_flag=True,
+    default=False,
+    show_default=True,
+    help="Adds the GitHub workflows that build and release the project.",
+)
 def init(
     namespace: str,
     project_name: str,
@@ -253,6 +260,7 @@ def init(
     scriptapi: bool = False,
     addon: bool = False,
     vscode: bool = False,
+    workflow: bool = False,
 ) -> None:
     validate_namespace_project_name(namespace, project_name, addon)
     display_name = project_name.title().replace("-", " ").replace("_", " ")
@@ -301,13 +309,8 @@ def init(
 
     AnvilIO.file("main.py", scaffold.main_py(), Path("scripts", "python"), "w")
     AnvilIO.file(".gitignore", scaffold.gitignore(), "", "w")
-    AnvilIO.file(
-        "release.yml",
-        scaffold.github_release_workflow(project_name),
-        Path(".github", "workflows"),
-        "w",
-    )
-    AnvilIO.file("CHANGELOG.md", "", "", "w")
+    if workflow:
+        scaffold.write_github_workflows(project_name)
     if scriptapi:
         handle_script(config, namespace, project_name, DEV_BEH_DIR, WORKING_DIR, vscode)
     if vscode:
