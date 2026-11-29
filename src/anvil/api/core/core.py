@@ -5,7 +5,7 @@ import shutil
 import sys
 import uuid
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import click
 from PIL import Image
@@ -51,25 +51,37 @@ from anvil.lib.translator import AnvilTranslator
 
 def resize(
     image: Image.Image,
-    name: str,
-    output: str,
     size,
     quality=95,
     dpi=72,
     overlay: Image.Image = None,
-):
-    resized = image.resize(size)
+    save_to: Path | None = None,
+) -> bytes:
+    """Resizes an image, with `overlay` pasted on top, and returns it encoded.
 
+    Args:
+        save_to (Path, optional): A file to also write the image to. Its extension picks
+            the format. Without it, the image is JPEG and stays in memory.
+    """
+    resized = image.resize(size)
     if overlay:
         overlay = overlay.resize(size)
         resized.paste(overlay, mask=overlay.split()[3])
 
-    Directory.create(output)
+    image_format = "JPEG"
+    if save_to is not None:
+        image_format = Image.registered_extensions()[Path(save_to).suffix.lower()]
+
+    buffer = io.BytesIO()
     resized.convert("RGB").save(
-        Path(output) / name,
-        dpi=(dpi, dpi),
-        quality=quality,
+        buffer, format=image_format, dpi=(dpi, dpi), quality=quality
     )
+    data = buffer.getvalue()
+
+    if save_to is not None:
+        Directory.create(Path(save_to).parent)
+        Path(save_to).write_bytes(data)
+    return data
 
 
 def development_pack_size(path: str | Path) -> int:
@@ -137,6 +149,9 @@ def output_development_pack_sizes(config: AnvilConfig) -> None:
 def extract_world_pack(extract_world: str | None = None):
     if not isinstance(extract_world, str):
         return
+
+    # The same world is the preset the .mcworld and the zip are packaged from.
+    AnvilArchive.preset_name = extract_world
 
     world_file = Path("world") / f"{extract_world}.mcworld"
     if not world_file.exists():
@@ -245,8 +260,8 @@ def pack_art(apply_overlay: bool = False):
     pack_icon_size = (256, 256)
     if (source / "pack_icon.png").exists():
         original = Image.open(source / "pack_icon.png")
-        resize(original, "pack_icon.png", CONFIG.BP_PATH, pack_icon_size)
-        resize(original, "pack_icon.png", CONFIG.RP_PATH, pack_icon_size)
+        resize(original, pack_icon_size, save_to=CONFIG.BP_PATH / "pack_icon.png")
+        resize(original, pack_icon_size, save_to=CONFIG.RP_PATH / "pack_icon.png")
 
     else:
         click.echo(
@@ -259,8 +274,12 @@ def pack_art(apply_overlay: bool = False):
         placeholder_bytes = base64.b64decode(placeholder_base64)
         placeholder_image = Image.open(io.BytesIO(placeholder_bytes))
 
-        resize(placeholder_image, "pack_icon.png", CONFIG.BP_PATH, pack_icon_size)
-        resize(placeholder_image, "pack_icon.png", CONFIG.RP_PATH, pack_icon_size)
+        resize(
+            placeholder_image, pack_icon_size, save_to=CONFIG.BP_PATH / "pack_icon.png"
+        )
+        resize(
+            placeholder_image, pack_icon_size, save_to=CONFIG.RP_PATH / "pack_icon.png"
+        )
 
     if CONFIG._TARGET == ConfigPackageTarget.WORLD:
         if (source / "keyart.png").exists():
@@ -273,12 +292,11 @@ def pack_art(apply_overlay: bool = False):
             store_screenshot_size = (800, 450)
             resize(
                 original,
-                "world_icon.jpeg",
-                CONFIG._WORLD_PATH,
                 store_screenshot_size,
                 95,
                 72,
                 overlay,
+                save_to=CONFIG._WORLD_PATH / "world_icon.jpeg",
             )
         else:
             click.echo(
@@ -289,13 +307,65 @@ def pack_art(apply_overlay: bool = False):
             )
 
 
+class MarketingArtError(FileNotFoundError):
+    """Marketing art the Marketplace zip needs is missing from `marketing/`."""
+
+
+def missing_marketing_art(apply_overlay: bool = False) -> list[str]:
+    """The marketing art the Marketplace zip needs that is missing from `marketing/`,
+    one line for each file or group of files, saying what it is used for."""
+    source = Path("marketing")
+    missing = []
+    if not (source / "keyart.png").exists():
+        missing.append(
+            "keyart.png: the key art, 16:9 at 1920x1080 or larger. It makes the store "
+            "thumbnail and the marketing key art."
+        )
+    if apply_overlay and not (source / "keyart_overlay.png").exists():
+        missing.append(
+            "keyart_overlay.png: the transparent overlay pasted on the key art, needed "
+            "because apply_overlay is on."
+        )
+    screenshots = [f"{i}.png" for i in range(5) if not (source / f"{i}.png").exists()]
+    if screenshots:
+        missing.append(
+            f"{', '.join(screenshots)}: screenshots, 16:9 at 1920x1080 or larger. "
+            "0.png to 4.png are required, 5.png to 8.png are optional."
+        )
+    if not (source / "partner_art.png").exists():
+        missing.append("partner_art.png: the partner art, 16:9 at 1920x1080 or larger.")
+    if not (source / "pack_icon.png").exists():
+        missing.append("pack_icon.png: the pack icon, square at 256x256 or larger.")
+    return missing
+
+
 def process_art(
     config: AnvilConfig,
     apply_overlay: bool = False,
     zip: bool = True,
-):
-    """Process marketing art for packaging."""
+) -> dict[PurePosixPath, bytes]:
+    """Renders the store and marketing art of the Marketplace zip.
+
+    The art is kept in memory and returned, so it goes straight into the zip without
+    being written to the output folder first. The world icon of a world project is still
+    written to the world, which it is part of.
+
+    Returns:
+        dict[PurePosixPath, bytes]: The art, by its path inside the zip.
+    """
     import click
+
+    art: dict[PurePosixPath, bytes] = {}
+    if not zip:
+        return art
+
+    missing = missing_marketing_art(apply_overlay)
+    if missing:
+        raise MarketingArtError(
+            f"Cannot build the Marketplace zip: marketing art is missing from {Path('marketing').resolve()}\n"
+            + "".join(f"  - {line}\n" for line in missing)
+            + "Add the files, or build without --zip."
+        )
 
     click.echo(click.style("\r[INFO]: Processing Art...", fg="cyan"))
 
@@ -304,151 +374,120 @@ def process_art(
     marketing_screenshot_size = (1920, 1080)
 
     source = Path("marketing")
-    output_store = OUTPUT / "Store Art"
-    output_marketing = OUTPUT / "Marketing Art"
+    store = PurePosixPath("Store Art")
+    marketing = PurePosixPath("Marketing Art")
 
-    if zip:
-        Directory.create(output_store)
-        Directory.create(output_marketing)
+    original = Image.open(source / "keyart.png").convert("RGB")
+    overlay = None
+    if apply_overlay:
+        overlay = Image.open(source / "keyart_overlay.png")
 
-        if (source / "keyart.png").exists():
-            original = Image.open(source / "keyart.png").convert("RGB")
-            overlay = None
+    if config._TARGET == ConfigPackageTarget.WORLD:
+        resize(
+            original,
+            store_screenshot_size,
+            95,
+            72,
+            overlay,
+            save_to=config._WORLD_PATH / "world_icon.jpeg",
+        )
+    art[store / f"{config.PROJECT_NAME}_Thumbnail_0.jpg"] = resize(
+        original, store_screenshot_size, 95, 72, overlay
+    )
+    art[marketing / f"{config.PROJECT_NAME}_MarketingKeyArt.jpg"] = resize(
+        original, marketing_screenshot_size, 100, 300, overlay
+    )
 
-            if apply_overlay:
-                overlay = Image.open(source / "keyart_overlay.png")
-
-            if config._TARGET == ConfigPackageTarget.WORLD:
-                resize(
-                    original,
-                    "world_icon.jpeg",
-                    config._WORLD_PATH,
-                    store_screenshot_size,
-                    95,
-                    72,
-                    overlay,
-                )
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_Thumbnail_0.jpg",
-                output_store,
-                store_screenshot_size,
-                95,
-                72,
-                overlay,
-            )
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_MarketingKeyArt.jpg",
-                output_marketing,
-                marketing_screenshot_size,
-                100,
-                300,
-                overlay,
+    if (source / "panorama.png").exists():
+        original = Image.open(source / "panorama.png")
+        scale_factor = 450 / original.size[1]
+        if (round(original.size[0] * scale_factor)) > 4000:
+            raise ValueError(
+                f"panorama.png width exceeds 4000 pixels when resized to 450 pixels in height. Please use a smaller image. The recommended original size for this image would be {math.floor(4000 / scale_factor)}x450 pixels."
             )
 
+        art[store / f"{config.PROJECT_NAME}_panorama_0.jpg"] = resize(
+            original,
+            (round(original.size[0] * scale_factor), 450),
+            95,
+            72,
+        )
+
+    else:
+        click.echo(
+            click.style(
+                "\r[INFO]: panorama.png does not exist. It is optional but might have been left out unintentionally.",
+                fg="yellow",
+            )
+        )
+
+    for i in range(9):
+        if not (source / f"{i}.png").exists():
+            break
         else:
-            raise FileNotFoundError(
-                "keyart.png not found in marketing directory. Please ensure the file exists."
+            original = Image.open(source / f"{i}.png")
+            art[store / f"{config.PROJECT_NAME}_screenshot_{i}.jpg"] = resize(
+                original, store_screenshot_size, 95, 72
+            )
+            art[marketing / f"{config.PROJECT_NAME}_MarketingScreenshot_{i}.jpg"] = (
+                resize(original, marketing_screenshot_size, 100, 300)
             )
 
-        if (source / "panorama.png").exists():
-            original = Image.open(source / "panorama.png")
-            scale_factor = 450 / original.size[1]
-            if (round(original.size[0] * scale_factor)) > 4000:
-                raise ValueError(
-                    f"panorama.png width exceeds 4000 pixels when resized to 450 pixels in height. Please use a smaller image. The recommended original size for this image would be {math.floor(4000 / scale_factor)}x450 pixels."
-                )
+    original = Image.open(source / "partner_art.png")
+    art[marketing / f"{config.PROJECT_NAME}_PartnerArt.jpg"] = resize(
+        original, marketing_screenshot_size, 100, 300
+    )
 
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_panorama_0.jpg",
-                output_store,
-                (round(original.size[0] * scale_factor), 450),
-                95,
-                72,
-            )
+    original = Image.open(source / "pack_icon.png")
+    art[store / f"{config.PROJECT_NAME}_packicon_0.jpg"] = resize(
+        original, pack_icon_size
+    )
 
-        else:
-            click.echo(
-                click.style(
-                    "\r[INFO]: panorama.png does not exist. It is optional but might have been left out unintentionally.",
-                    fg="yellow",
-                )
-            )
-
-        for i in range(9):
-            if not (source / f"{i}.png").exists():
-                if i < 5:
-                    raise FileNotFoundError(
-                        f"{i}.png not found in marketing directory. Please ensure the file exists."
-                    )
-                break
-            else:
-                original = Image.open(source / f"{i}.png")
-                resize(
-                    original,
-                    f"{config.PROJECT_NAME}_screenshot_{i}.jpg",
-                    output_store,
-                    store_screenshot_size,
-                    95,
-                    72,
-                )
-                resize(
-                    original,
-                    f"{config.PROJECT_NAME}_MarketingScreenshot_{i}.jpg",
-                    output_marketing,
-                    marketing_screenshot_size,
-                    100,
-                    300,
-                )
-
-        if (source / "partner_art.png").exists():
-            original = Image.open(source / "partner_art.png")
-
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_PartnerArt.jpg",
-                output_marketing,
-                marketing_screenshot_size,
-                100,
-                300,
-            )
-
-        else:
-            raise FileNotFoundError(
-                "partner_art.png not found in marketing directory. Please ensure the file exists."
-            )
-
-        if (source / "pack_icon.png").exists():
-            original = Image.open(source / "pack_icon.png")
-            resize(
-                original,
-                f"{config.PROJECT_NAME}_packicon_0.jpg",
-                output_store,
-                pack_icon_size,
-            )
-        else:
-            raise FileNotFoundError(
-                "pack_icon.png not found in marketing directory. Please ensure the file exists."
-            )
+    return art
 
 
 def package_zip_core(
     config: AnvilConfig,
     apply_overlay: bool = False,
 ):
-    """Core logic for packaging the project into a zip file for Marketplace."""
+    """Core logic for packaging the project into a zip file for Marketplace.
+
+    The zip only ever holds loose packs, so it is skipped in a brarchive build. A world
+    project's zip is skipped when it has no world preset.
+    """
     import click
 
-    process_art(config, apply_overlay)
+    if config._BRARCHIVE:
+        click.echo(
+            click.style(
+                "\r[INFO]: Skipping the Marketplace zip: it never holds brarchive packs. Build it with --no-brarchive.",
+                fg="yellow",
+            )
+        )
+        return
+
+    if (
+        config._TARGET == ConfigPackageTarget.WORLD
+        and AnvilArchive.world_preset() is None
+    ):
+        name = AnvilArchive.preset_name or config.PROJECT_NAME
+        click.echo(
+            click.style(
+                f"\r[INFO]: Skipping the Marketplace zip: no world preset at world/{name}.mcworld.",
+                fg="yellow",
+            )
+        )
+        return
+
+    try:
+        art = process_art(config, apply_overlay)
+    except MarketingArtError as error:
+        click.echo(click.style(f"\r[ERROR]: {error}", fg="red"), err=True)
+        sys.exit(1)
 
     click.echo(click.style("\r[INFO]: Packaging ZIP...", fg="cyan"))
 
-    AnvilArchive.marketplace_zip()
-
-    shutil.rmtree(OUTPUT / "Store Art")
-    shutil.rmtree(OUTPUT / "Marketing Art")
+    AnvilArchive.marketplace_zip(art)
 
 
 def mcaddon_core(config):
