@@ -294,7 +294,7 @@ class _ModelManager:
         collections: dict[str, dict] = {}
         export_names: set[str] = set()
 
-        for collection in self._bbmodel.get("collections", []):
+        for collection in self._bbmodel.get("collections") or []:
             model_identifier = str(collection.get("model_identifier", "")).strip()
             if len(model_identifier) == 0:
                 continue
