@@ -126,7 +126,7 @@ This command will run your python script and generates the necessary files for y
 
 ### Links & Resources
 
-- [**Documentation**](https://anvil.starktma.net/) - Official docs for **anvil**.
+- [**Documentation**](https://anvil.starktma.com/) - Official docs for **anvil**.
 - [**Bedrock Learn Portal**](https://learn.microsoft.com/en-gb/minecraft/creator/reference/) - Official Minecraft Bedrock Documentation.
 
 ### Projects made with Anvil
@@ -135,29 +135,29 @@ This command will run your python script and generates the necessary files for y
   <tr>
     <td>
       <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/beyond:-platformer/f1ecf12b-1b6f-4794-a8de-24dfb82e6f25">
-        <img src="https://starktma.net/assets/img/work/beyond-platformer.webp" alt="Beyond: Platformers" width="100%"/>
+        <img src="https://starktma.com/assets/img/work/beyond-platformer.webp" alt="Beyond: Platformers" width="100%"/>
       </a>
     </td>
     <td>
       <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/sugar-rush/369a21ac-1f36-4629-8d70-59849c5501ec">
-        <img src="https://starktma.net/assets/img/work/sugar-rush.webp" alt="Sugar Rush" width="100%"/>
+        <img src="https://starktma.com/assets/img/work/sugar-rush.webp" alt="Sugar Rush" width="100%"/>
       </a>
     </td>
     <td>
       <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/enchantments-plus/7c27b1c3-40e4-4b70-87f6-ff15ab32daa1">
-        <img src="https://starktma.net/assets/img/work/enchantments-plus.webp" alt="Enchantments Plus" width="100%"/>
+        <img src="https://starktma.com/assets/img/work/enchantments-plus.webp" alt="Enchantments Plus" width="100%"/>
       </a>
     </td>
     <td>
       <a href="https://www.minecraft.net/en-us/marketplace/pdp/honeyfrost/dinosaurs-add--on-2.1/bbc3adf7-b481-47f2-9a3d-749ae5421508">
-        <img src="https://starktma.net/assets/img/work/dinosaurs.webp" alt="Dinosaurs" width="100%"/>
+        <img src="https://starktma.com/assets/img/work/dinosaurs.webp" alt="Dinosaurs" width="100%"/>
       </a>
     </td>
   </tr>
   <tr>
     <td>
       <a href="https://www.minecraft.net/en-us/marketplace/pdp/starktma/gravity-expansion/f8ef19d3-dbdc-4e5d-965f-22beca56c5f5">
-        <img src="https://starktma.net/assets/img/work/gravity-expansion.webp" alt="Gravity Expansion" width="100%"/>
+        <img src="https://starktma.com/assets/img/work/gravity-expansion.webp" alt="Gravity Expansion" width="100%"/>
       </a>
     </td>
   </tr> 

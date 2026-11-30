@@ -2,7 +2,7 @@
 site_name = "Anvil Documentation"
 site_description = "Anvil documentation."
 site_author = "StarkTMA"
-site_url = "https://anvil.starktma.net"
+site_url = "https://anvil.starktma.com"
 repo_url = "https://github.com/StarkTMA/Anvil"
 copyright = "Copyright © 2026 StarkTMA"
 
@@ -163,7 +163,7 @@ scheme = "slate"
 primary = "black"
 
 [project.extra]
-homepage = "https://starktma.net"
+homepage = "https://starktma.com"
 generator = false
 
 [[project.extra.social]]

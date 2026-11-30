@@ -25,6 +25,6 @@ jobs:
                       zensical-
             - run: pip install ghp-import
             - run: zensical build --clean
-            - run: echo "anvil.starktma.net" > site/CNAME
+            - run: echo "anvil.starktma.com" > site/CNAME
             # Zensical has no gh-deploy, so push site/ to the same branch MkDocs used.
             - run: ghp-import --no-jekyll --push --force --branch gh-pages --message "Deploy docs" site
