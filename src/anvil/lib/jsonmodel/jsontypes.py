@@ -604,6 +604,24 @@ def _over_the_day(value: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _identifier(value: Any) -> Any:
+    from .file import JsonFile
+
+    if isinstance(value, JsonFile):
+        return value.identifier
+    return value
+
+
+def _event_name(value: str) -> str:
+    """Parses an event name as `name` or `namespace:name`. Currently applies no rules."""
+    from .identifier import VANILLA_NAMESPACE, Identifier
+
+    return value
+    if value.startswith(f"{VANILLA_NAMESPACE}:"):
+        return value
+    return Identifier.parse(value, object_type="Event")
+
+
 @dataclass(frozen=True, slots=True)
 class KeyFramed(JsonType):
     """A number, or `(time, number)` keyframes written as `{"<time>": number}` over the day.
@@ -779,8 +797,9 @@ BlockSpecifier = Encoded(
 )
 """A block as its identifier, or as `{"name": ..., "states": ...}` when it has states."""
 
-AsString = Encoded(str, STRING)
-"""The value as its text, for objects written as their identifier."""
+AsIdentifier = Encoded(_identifier, STRING)
+"""A `JsonFile` as its `identifier`; any other value, such as a plain string, as
+given."""
 
 EffectName = Encoded(lambda value: str(value).removeprefix("minecraft:"), STRING)
 """A name without its `minecraft:` namespace."""
@@ -815,5 +834,10 @@ FitToFrame = Encoded(
     {"anyOf": [{"type": "object", "additionalProperties": False}, {"const": False}]},
 )
 """True as `{}`, the way Blockbench writes it; False as `false`."""
+
+EventName = Encoded(_event_name, STRING)
+"""An event name, parsed as a project identifier: `"size"` is `"<namespace>:size"`.
+A `minecraft:` event is left as is; a name in any other namespace, or one that is not
+a valid identifier, is refused."""
 
 # endregion

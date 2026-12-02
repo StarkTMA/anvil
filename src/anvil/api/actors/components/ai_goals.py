@@ -21,6 +21,7 @@ from anvil.lib.jsonmodel import (
     BlockObject,
     Chance,
     EntityId,
+    EventName,
     InRange,
     ItemId,
     JsonObject,
@@ -168,7 +169,7 @@ class SendEventStep(JsonObject):
         sound_event (str, optional): The sound event to play when this step happens.
     """
 
-    event: str = json_field()
+    event: Annotated[str, EventName] = json_field()
     base_delay: Annotated[float, NonNegative] | None = json_field(default=None)
     sound_event: str | None = json_field(default=None)
 
@@ -248,7 +249,7 @@ class SummonStep(JsonObject):
     sound_event: str | None = json_field(default=None)
     summon_cap: Annotated[int, NonNegative] | None = json_field(default=None)
     summon_cap_radius: Annotated[float, NonNegative] | None = json_field(default=None)
-    summon_event: str | None = json_field(default=None)
+    summon_event: Annotated[str, EventName] | None = json_field(default=None)
     target: FilterSubject | None = json_field(default=None)
 
 
@@ -2037,8 +2038,6 @@ class EntityAILookAtPlayer(AIGoal):
         angle_of_view_vertical (int, optional): The angle in degrees that the mob can see rotated on the X-axis (up-down). Game default 360.
         look_distance (float, optional): The distance in blocks from which the entity will look at the nearest entity. Game default 8.
         look_time (float | tuple[float, float], optional): Time range to look at the nearest entity.
-        max_look_time (float, optional):
-        min_look_time (float, optional):
         probability (float, optional): The probability of looking at the target. A value of 1.00 is 100%. Game default 0.02.
         target_distance (float, optional):
 
@@ -2057,8 +2056,6 @@ class EntityAILookAtPlayer(AIGoal):
     look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
-    max_look_time: float | None = json_field(default=None)
-    min_look_time: float | None = json_field(default=None)
     probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
     target_distance: float | None = json_field(default=None)
 

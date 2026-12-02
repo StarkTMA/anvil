@@ -639,6 +639,38 @@ class _TraderMaterialType(JsonObject):
     )
 
 
+type _LootFunction = (
+    _EnchantBookForTrading
+    | _EnchantRandomGear
+    | _EnchantRandomly
+    | _EnchantWithLevels
+    | _SetPotion
+    | _SpecificEnchants
+    | _LootingEnchant
+    | _RandomAuxValue
+    | _RandomBlockState
+    | _RandomDye
+    | _SetActorId
+    | _SetBannerDetails
+    | _SetBookContents
+    | _SetCount
+    | _SetDamage
+    | _SetData
+    | _SetDataFromColorIndex
+    | _SetLore
+    | _SetName
+    | _ExplorationMap
+    | _FillContainer
+    | _FurnaceSmelt
+    | _TraderMaterialType
+    | _ExplosionDecay
+    | _SetStewEffect
+    | _SetOminousBottleAmplifier
+    | _SetArmorTrim
+)
+"""Every function a loot entry or trade item takes."""
+
+
 class _LootFunctionBuilder:
     """The function builders shared by loot entries and trade items. Each adds a function
     and returns the builder, to chain them."""
@@ -938,35 +970,7 @@ class _LootFunctions(JsonValue, _LootFunctionBuilder):
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/documents/lootandtradetablefunctions?view=minecraft-bedrock-stable)
     """
 
-    functions: list[
-        _EnchantBookForTrading
-        | _EnchantRandomGear
-        | _EnchantRandomly
-        | _EnchantWithLevels
-        | _SetPotion
-        | _SpecificEnchants
-        | _LootingEnchant
-        | _RandomAuxValue
-        | _RandomBlockState
-        | _RandomDye
-        | _SetActorId
-        | _SetBannerDetails
-        | _SetBookContents
-        | _SetCount
-        | _SetDamage
-        | _SetData
-        | _SetDataFromColorIndex
-        | _SetLore
-        | _SetName
-        | _ExplorationMap
-        | _FillContainer
-        | _FurnaceSmelt
-        | _TraderMaterialType
-        | _ExplosionDecay
-        | _SetStewEffect
-        | _SetOminousBottleAmplifier
-        | _SetArmorTrim
-    ] = json_field(default_factory=list)
+    functions: list[_LootFunction] = json_field(default_factory=list)
 
     def _add_function(self, function: JsonObject) -> None:
         self.functions.append(function)

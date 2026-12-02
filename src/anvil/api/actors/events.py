@@ -5,7 +5,14 @@ from typing import TYPE_CHECKING, Annotated, Any, Self
 
 from anvil.api.core.filters import Filter
 from anvil.lib.config import CONFIG
-from anvil.lib.jsonmodel import JsonObject, JsonValue, Keyed, NonNegative, json_field
+from anvil.lib.jsonmodel import (
+    EventName,
+    JsonObject,
+    JsonValue,
+    Keyed,
+    NonNegative,
+    json_field,
+)
 from anvil.lib.jsonmodel.enums import FilterSubject, Vibrations
 
 if TYPE_CHECKING:
@@ -45,7 +52,7 @@ class _EmitParticle(JsonObject):
 
 
 class _HomeBlockEvent(JsonObject):
-    event: str = json_field()
+    event: Annotated[str, EventName] = json_field()
 
 
 class _Unleash(JsonObject):
@@ -67,7 +74,7 @@ class _EventNode(JsonObject, abstract=True):
 
     add: _ComponentGroups | None = None
     remove: _ComponentGroups | None = None
-    trigger: str | None = None
+    trigger: Annotated[str, EventName] | None = None
     set_property: Annotated[list[_PropertyValue], Keyed("name")] = json_field(
         default_factory=list, omit_default=True
     )
@@ -276,7 +283,7 @@ class _Event(_EventNode):
     """An entity event: component groups it adds and removes, and what else it runs. It
     has a sequence or a random pick, not both."""
 
-    name: str = json_field(exclude=True, positional=True)
+    name: Annotated[str, EventName] = json_field(exclude=True, positional=True)
     sequence: list[_SequenceEntry] = json_field(default_factory=list, omit_default=True)
     randomize: list[_RandomizeEntry] = json_field(
         default_factory=list, omit_default=True

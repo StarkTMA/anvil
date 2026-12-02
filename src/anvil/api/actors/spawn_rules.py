@@ -11,6 +11,7 @@ from anvil.lib.config import Pack
 from anvil.lib.format_versions import SPAWN_RULES_VERSION
 from anvil.lib.jsonmodel import (
     BlockId,
+    EventName,
     Identifier,
     InRange,
     JsonComponent,
@@ -131,7 +132,7 @@ class _Herd(JsonObject):
 
     min_size: Annotated[int, NonNegative] | None = None
     max_size: Annotated[int, NonNegative] | None = None
-    event: str | None = None
+    event: Annotated[str, EventName] | None = None
     event_skip_count: Annotated[int, NonNegative] | None = None
 
 
@@ -291,7 +292,7 @@ class _SpawnEvent(JsonComponent):
 
     identifier = "minecraft:spawn_event"
 
-    event: str = json_field()
+    event: Annotated[str, EventName] = json_field()
 
 
 # endregion

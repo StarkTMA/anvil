@@ -9,8 +9,8 @@ from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.core.components import EventTrigger
 from anvil.lib.jsonmodel import (
+    AsIdentifier,
     AsObject,
-    AsString,
     BlockObject,
     Bounds,
     Chance,
@@ -295,7 +295,7 @@ def test_value_formats():
             json_field(default=None)
         )
         frame: Annotated[bool, FitToFrame] | None = json_field(default=None)
-        name: Annotated[int, AsString] | None = json_field(default=None)
+        name: Annotated[str, AsIdentifier] | None = json_field(default=None)
 
     assert _json(
         _Formats,
@@ -306,7 +306,7 @@ def test_value_formats():
         anchor=1,
         hurts=False,
         frame=True,
-        name=3,
+        name="fog",
     ) == {
         "tint": "#ff0000",
         "potion": [1.0, 0.0, 0.0, 1.0],
@@ -315,7 +315,7 @@ def test_value_formats():
         "anchor": "eye",
         "hurts": "no",
         "frame": {},
-        "name": "3",
+        "name": "fog",
     }
 
 

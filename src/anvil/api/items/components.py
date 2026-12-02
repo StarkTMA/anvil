@@ -12,6 +12,7 @@ from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
     BlockId,
     EntityId,
+    EventName,
     Hex,
     IconTexture,
     InRange,
@@ -841,7 +842,7 @@ class ItemRepairable(JsonComponent):
     identifier = "minecraft:repairable"
 
     repair_items: list[RepairItem] = json_field(default_factory=list, omit_default=True)
-    on_repaired: str | None = json_field(default=None)
+    on_repaired: Annotated[str, EventName] | None = json_field(default=None)
 
     def add_repair_item(
         self,
