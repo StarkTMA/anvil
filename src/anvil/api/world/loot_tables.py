@@ -7,7 +7,7 @@ from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.items.items import Item
-from anvil.lib.config import CONFIG, Pack
+from anvil.lib.config import CONFIG, Pack, require_experimental
 from anvil.lib.format_versions import LOOT_TABLE_VERSION
 from anvil.lib.jsonmodel import (
     AtLeastOne,
@@ -633,6 +633,14 @@ class _FurnaceSmelt(JsonObject):
     conditions: _LootConditions = json_field(default_factory=_LootConditions)
 
 
+class _CarryOverBlockEntityData(JsonObject):
+    function: Literal["carry_over_block_entity_data"] = json_field(
+        default="carry_over_block_entity_data", init=False
+    )
+    dynamic_properties: bool | None = json_field(default=None)
+    entity_storage: bool | None = json_field(default=None)
+
+
 class _TraderMaterialType(JsonObject):
     function: Literal["trader_material_type"] = json_field(
         default="trader_material_type", init=False
@@ -667,6 +675,7 @@ type _LootFunction = (
     | _SetStewEffect
     | _SetOminousBottleAmplifier
     | _SetArmorTrim
+    | _CarryOverBlockEntityData
 )
 """Every function a loot entry or trade item takes."""
 
@@ -974,6 +983,26 @@ class _LootFunctions(JsonValue, _LootFunctionBuilder):
 
     def _add_function(self, function: JsonObject) -> None:
         self.functions.append(function)
+
+    def CarryOverBlockEntityData(
+        self,
+        dynamic_properties: bool | None = None,
+        entity_storage: bool | None = None,
+    ):
+        """Makes the dropped block item keep the block entity data of the broken block.
+
+        Args:
+            dynamic_properties (bool, optional): Whether the item keeps the block's dynamic properties. Game default false.
+            entity_storage (bool, optional): [BETA] Whether the item keeps the entities stored in the block. Needs `features.experimental` in anvilconfig.json. Game default false.
+        """
+        if entity_storage is not None:
+            require_experimental("CarryOverBlockEntityData entity_storage")
+        self._add_function(
+            _CarryOverBlockEntityData(
+                dynamic_properties=dynamic_properties, entity_storage=entity_storage
+            )
+        )
+        return self
 
 
 # endregion

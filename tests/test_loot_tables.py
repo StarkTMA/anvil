@@ -263,3 +263,27 @@ def test_biome_has_tag_condition():
     ]
     with pytest.raises(ValueError):
         _json(LootConditions().biome_has_tag("birch", operator="=="))
+
+
+def test_carry_over_block_entity_data(monkeypatch):
+    from anvil.lib.config import CONFIG
+
+    table = LootTable("carry_table")
+    entry = table.pool().entry("test:storage_block")
+    entry.functions.CarryOverBlockEntityData(dynamic_properties=True)
+    assert _json(entry)["functions"] == [
+        {"function": "carry_over_block_entity_data", "dynamic_properties": True}
+    ]
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        entry.functions.CarryOverBlockEntityData(entity_storage=True)
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    entry.functions.CarryOverBlockEntityData(
+        dynamic_properties=True, entity_storage=True
+    )
+    assert _json(entry)["functions"][1] == {
+        "function": "carry_over_block_entity_data",
+        "dynamic_properties": True,
+        "entity_storage": True,
+    }
