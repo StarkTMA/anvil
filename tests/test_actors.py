@@ -1235,3 +1235,80 @@ def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
         "add": {"component_groups": ["adult"]},
         "sequence": [{"randomize": [{"weight": 1}]}],
     }
+
+
+def test_beta_summon_entity(monkeypatch):
+    from anvil.beta.actors.components import (
+        EntityAISummonEntity,
+        SummonChoice,
+        SummonStep,
+    )
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityAISummonEntity(look_at_target=False))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+
+    summon = EntityAISummonEntity(
+        look_at_target=False, require_target_to_start=False
+    ).add_summon_choice(weight=3)
+    summon.summon_choices[0].add_step(
+        entity_type="minecraft:evocation_fang",
+        shape="sphere",
+        size=3,
+        facing="up",
+        on_step_start="started",
+        random_offset=(1, 0.5),
+        randomize_rotation=True,
+        shape_y_offset=2,
+        snap_to_ground_reach=8,
+        spawn_particle="explode",
+    )
+    assert isinstance(summon.summon_choices[0], SummonChoice)
+    assert payload(summon) == {
+        "look_at_target": False,
+        "require_target_to_start": False,
+        "summon_choices": [
+            {
+                "sequence": [
+                    {
+                        "entity_type": "minecraft:evocation_fang",
+                        "shape": "sphere",
+                        "size": 3,
+                        "facing": "up",
+                        "on_step_start": "started",
+                        "random_offset": [1, 0.5],
+                        "randomize_rotation": True,
+                        "shape_y_offset": 2,
+                        "snap_to_ground_reach": 8,
+                        "spawn_particle": "explode",
+                    }
+                ],
+                "weight": 3,
+            }
+        ],
+    }
+
+    with pytest.raises(ValueError, match="snap_to_ground_reach"):
+        payload(SummonStep(entity_type="minecraft:vex", shape="sphere"))
+    with pytest.raises(ValueError, match="snap_to_ground_reach"):
+        payload(SummonStep(entity_type="minecraft:vex", shape_y_offset=1))
+    with pytest.raises(ValueError):
+        payload(SummonStep(entity_type="minecraft:vex", snap_to_ground_reach=65))
+    with pytest.raises(ValueError):
+        payload(SummonChoice(weight=0))
+    with pytest.raises(TypeError):
+        payload(SummonChoice(weight=1.5))
+
+    too_heavy = EntityAISummonEntity()
+    for _ in range(215):
+        too_heavy.add_summon_choice(weight=10000000)
+    with pytest.raises(ValueError, match="add up to"):
+        payload(too_heavy)
+
+    lost = EntityAISummonEntity(require_target_to_continue=False).add_summon_choice(
+        sequence=[SummonStep(entity_type="minecraft:vex", facing="toward_target")]
+    )
+    with pytest.raises(ValueError, match="toward_target"):
+        payload(lost)

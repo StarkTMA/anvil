@@ -27,6 +27,9 @@ from anvil.api.actors.components.ai_goals import (
     EntityAIRandomLookAroundAndSit as _EntityAIRandomLookAroundAndSit,
 )
 from anvil.api.actors.components.ai_goals import (
+    EntityAISummonEntity as _EntityAISummonEntity,
+)
+from anvil.api.actors.components.ai_goals import (
     EntityAITimerFlag1 as _EntityAITimerFlag1,
 )
 from anvil.api.actors.components.ai_goals import (
@@ -35,6 +38,8 @@ from anvil.api.actors.components.ai_goals import (
 from anvil.api.actors.components.ai_goals import (
     EntityAITimerFlag3 as _EntityAITimerFlag3,
 )
+from anvil.api.actors.components.ai_goals import SummonChoice as _SummonChoice
+from anvil.api.actors.components.ai_goals import SummonStep as _SummonStep
 from anvil.api.actors.components.combat import EntityTeleport as _EntityTeleport
 from anvil.api.actors.components.combat import EntityTrail as _EntityTrail
 from anvil.api.actors.components.combat import (
@@ -50,6 +55,7 @@ from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
     BlockId,
     EntityId,
+    EventName,
     ExactMinMax,
     InRange,
     JsonComponent,
@@ -71,6 +77,7 @@ __all__ = [
     "EntityAILookAtTradingPlayer",
     "EntityAIRandomLookAround",
     "EntityAIRandomLookAroundAndSit",
+    "EntityAISummonEntity",
     "EntityAITimerFlag1",
     "EntityAITimerFlag2",
     "EntityAITimerFlag3",
@@ -82,6 +89,8 @@ __all__ = [
     "EntityTimeMarkerSensor",
     "EntityTrail",
     "ProjectileImpactDamage",
+    "SummonChoice",
+    "SummonStep",
     "TimeMarkerSensorTrigger",
     "TrailPlacementCondition",
 ]
@@ -260,6 +269,192 @@ class EntityAIRandomLookAroundAndSit(_LookTurnSpeed, _EntityAIRandomLookAroundAn
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_random_look_around_and_sit)
     """
+
+
+SummonFacing = Literal[
+    "default",
+    "toward_self",
+    "away_from_self",
+    "toward_target",
+    "away_from_target",
+    "up",
+    "down",
+]
+"""The direction a summoned entity faces once placed."""
+
+_MAX_SUMMON_WEIGHT_TOTAL = 2147483647
+
+
+@beta
+class SummonStep(_SummonStep):
+    """[BETA] `SummonStep` with the options of Minecraft beta (preview) releases. Pass it to
+    the beta `SummonChoice`.
+
+    Args:
+        shape (Literal["circle", "line", "sphere"], optional): The shape the entities are summoned in. `circle` and `line` lie in the X/Z plane; `sphere` spreads them over the surface of a sphere whose radius is `size`, and needs `snap_to_ground_reach`. Game default line.
+        facing (SummonFacing, optional): The direction each summoned entity faces once placed: toward or away from the center of the summoner (`toward_self`, `away_from_self`) or of the target (`toward_target`, `away_from_target`), or straight `up` or `down`. Summoned projectiles are launched in that direction. With `default`, entities keep their default rotation and projectiles are not launched. The target values need `require_target_to_start` and `require_target_to_continue` left true on the goal. Game default default.
+        on_step_start (str, optional): Event run on the summoner when this step summons its first entity.
+        random_offset (tuple[float, float], optional): Maximum random `(horizontal, vertical)` offset in blocks, each from 0 to 16, applied to each spawn position before ground snapping. Game default (0, 0).
+        randomize_rotation (bool, optional): Gives the shape a new random orientation each time the step runs: around the vertical axis for `circle` and `line`, around each axis for `sphere`. Game default false.
+        shape_y_offset (float, optional): Vertical offset in blocks applied to the shape, which otherwise starts at the position of its origin entity. Needs `snap_to_ground_reach`. Game default 0.
+        snap_to_ground_reach (int, optional): Maximum number of blocks, from 0 to 64, searched from each spawn position for the ground to place the entity on: downward in the open, upward inside the ground. Nothing is summoned where no ground is found. 0 turns snapping off but still skips positions inside the ground. Without it, the search covers the heights between the summoner and its target. Required with `shape_y_offset` or the `sphere` shape.
+        spawn_particle (str, optional): Particle type emitted at the center of each summoned entity. Game default none.
+    """
+
+    shape: Literal["circle", "line", "sphere"] | None = json_field(default=None)
+    facing: SummonFacing | None = json_field(default=None)
+    on_step_start: Annotated[str, EventName] | None = json_field(default=None)
+    random_offset: Annotated[tuple[float, float], InRange(0, 16)] | None = json_field(
+        default=None
+    )
+    randomize_rotation: bool | None = json_field(default=None)
+    shape_y_offset: float | None = json_field(default=None)
+    snap_to_ground_reach: Annotated[int, InRange(0, 64)] | None = json_field(
+        default=None
+    )
+    spawn_particle: str | None = json_field(default=None)
+
+    def __validate__(self) -> None:
+        _SummonStep.__validate__(self)
+        if self.snap_to_ground_reach is None and (
+            self.shape == "sphere" or self.shape_y_offset is not None
+        ):
+            raise ValueError(
+                "SummonStep needs snap_to_ground_reach with the sphere shape or "
+                "shape_y_offset."
+            )
+
+
+@beta
+class SummonChoice(_SummonChoice):
+    """[BETA] `SummonChoice` with the options of Minecraft beta (preview) releases. Pass it to
+    the beta `EntityAISummonEntity`.
+
+    Args:
+        weight (int, optional): Weight of this spell when one is picked at random among the eligible ones, a whole number from 1 to 10000000. Its chance is its weight divided by the total weight of the eligible spells. The weights of all spells of the goal must add up to at most 2147483647. Game default 1.
+    """
+
+    weight: Annotated[int, InRange(1, 10000000)] | None = json_field(default=None)
+
+    def add_step(
+        self,
+        *,
+        entity_type: str | Entity,
+        base_delay: float | None = None,
+        delay_per_summon: float | None = None,
+        entity_lifespan: float | None = None,
+        num_entities_spawned: int | None = None,
+        shape: Literal["circle", "line", "sphere"] | None = None,
+        size: float | None = None,
+        sound_event: str | None = None,
+        summon_cap: int | None = None,
+        summon_cap_radius: float | None = None,
+        summon_event: str | None = None,
+        target: FilterSubject | None = None,
+        facing: SummonFacing | None = None,
+        on_step_start: str | None = None,
+        random_offset: tuple[float, float] | None = None,
+        randomize_rotation: bool | None = None,
+        shape_y_offset: float | None = None,
+        snap_to_ground_reach: int | None = None,
+        spawn_particle: str | None = None,
+    ) -> "SummonChoice":
+        """Adds a step. See the beta `SummonStep` for the parameters."""
+        self.sequence.append(
+            SummonStep(
+                entity_type=entity_type,
+                base_delay=base_delay,
+                delay_per_summon=delay_per_summon,
+                entity_lifespan=entity_lifespan,
+                num_entities_spawned=num_entities_spawned,
+                shape=shape,
+                size=size,
+                sound_event=sound_event,
+                summon_cap=summon_cap,
+                summon_cap_radius=summon_cap_radius,
+                summon_event=summon_event,
+                target=target,
+                facing=facing,
+                on_step_start=on_step_start,
+                random_offset=random_offset,
+                randomize_rotation=randomize_rotation,
+                shape_y_offset=shape_y_offset,
+                snap_to_ground_reach=snap_to_ground_reach,
+                spawn_particle=spawn_particle,
+            )
+        )
+        return self
+
+
+@beta
+class EntityAISummonEntity(_EntityAISummonEntity):
+    """[BETA] `minecraft:behavior.summon_entity` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        look_at_target (bool, optional): Whether the goal controls where the mob looks while summoning at a target. Turn it off to let another goal running at the same time control the look direction. Game default true.
+        require_target_to_continue (bool, optional): Whether a summon that has started stops when the target is lost. When false, it continues using the target position captured when it started. Game default true.
+        require_target_to_start (bool, optional): Whether a summon needs a target to start. When false, it can start without one, using the mob's position and facing direction in place of the target's, and `min_activation_range` and `max_activation_range` are ignored. A target found during that summon is ignored until the next one. Game default true.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_summon_entity)
+    """
+
+    look_at_target: bool | None = json_field(default=None)
+    require_target_to_continue: bool | None = json_field(default=None)
+    require_target_to_start: bool | None = json_field(default=None)
+
+    def add_summon_choice(
+        self,
+        *,
+        cast_duration: float | None = None,
+        cooldown_time: float | None = None,
+        do_casting: bool | None = None,
+        filters: Filter | None = None,
+        max_activation_range: float | None = None,
+        min_activation_range: float | None = None,
+        particle_color: str | tuple[int, int, int, int] | None = None,
+        sequence: list[_SummonStep] | None = None,
+        start_sound_event: str | None = None,
+        weight: int | None = None,
+    ) -> "EntityAISummonEntity":
+        """Adds a spell. See the beta `SummonChoice` for the parameters."""
+        self.summon_choices.append(
+            SummonChoice(
+                cast_duration=cast_duration,
+                cooldown_time=cooldown_time,
+                do_casting=do_casting,
+                filters=filters,
+                max_activation_range=max_activation_range,
+                min_activation_range=min_activation_range,
+                particle_color=particle_color,
+                sequence=list(sequence or []),
+                start_sound_event=start_sound_event,
+                weight=weight,
+            )
+        )
+        return self
+
+    def __validate__(self) -> None:
+        _EntityAISummonEntity.__validate__(self)
+        total = sum(
+            1 if choice.weight is None else choice.weight
+            for choice in self.summon_choices
+        )
+        if total > _MAX_SUMMON_WEIGHT_TOTAL:
+            raise ValueError(
+                f"EntityAISummonEntity weights add up to {total}, above "
+                f"{_MAX_SUMMON_WEIGHT_TOTAL}."
+            )
+        if self.require_target_to_start is False or (
+            self.require_target_to_continue is False
+        ):
+            for choice in self.summon_choices:
+                for step in choice.sequence:
+                    facing = getattr(step, "facing", None)
+                    if facing in ("toward_target", "away_from_target"):
+                        raise ValueError(
+                            f"SummonStep facing {facing!r} needs require_target_to_start "
+                            "and require_target_to_continue left true."
+                        )
 
 
 # endregion
