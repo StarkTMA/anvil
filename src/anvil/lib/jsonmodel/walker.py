@@ -33,7 +33,7 @@ from typing import Annotated, Any, Literal, TypeAliasType, Union
 
 from anvil.lib.config import BetaError
 
-from .jsontypes import JsonType
+from .jsontypes import JsonType, KeptObject
 
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 
@@ -420,6 +420,14 @@ def _compile(annotation: Any) -> Node:
         return _choice(tuple(cls), cls.__name__, cls)
     if issubclass(cls, JsonObject):
         return _object(cls)
+    if cls is KeptObject:
+        return _instance(
+            cls,
+            describe=lambda definitions: {
+                "type": "object",
+                "additionalProperties": False,
+            },
+        )
     if issubclass(cls, str):
         return _instance(cls, describe=lambda definitions: {"type": "string"})
     return _instance(cls)

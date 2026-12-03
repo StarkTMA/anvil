@@ -18,6 +18,7 @@ from .component import (
     ComponentPlacement,
     JsonComponent,
     JsonCustomComponent,
+    JsonSwitchableComponent,
     JsonValueComponent,
 )
 from .container import JsonContainer, validate_components
@@ -91,6 +92,7 @@ __all__ = [
     "JsonContainer",
     "JsonFile",
     "JsonValue",
+    "JsonSwitchableComponent",
     "JsonValueComponent",
     "validate_components",
     "Identifier",
