@@ -1394,3 +1394,22 @@ def test_arrow_operator_with_molang():
         Molang.arrow(Molang("context.other"), Molang("q.is_alive"))
         == "((context.other) -> (q.is_alive))"
     )
+
+
+def test_beta_hand_slot_names(monkeypatch):
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        Query.IsItemEquipped(Slots.Offhand)
+    assert str(Query.IsItemEquipped(1)) == "q.is_item_equipped(1)"
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    assert str(Query.IsItemEquipped(Slots.Offhand)) == (
+        "q.is_item_equipped('slot.weapon.offhand')"
+    )
+    assert str(Query.ItemIsCharged(Slots.Mainhand)) == (
+        "q.item_is_charged('slot.weapon.mainhand')"
+    )
+    with pytest.raises(ValueError, match="takes a hand"):
+        Query.IsItemEquipped(Slots.Head)
