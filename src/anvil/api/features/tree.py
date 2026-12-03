@@ -26,8 +26,8 @@ from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
     AtLeastOne,
     BlockId,
-    Bounds,
     Chance,
+    ExactMinMax,
     ExactRangeMinMax,
     Fraction,
     InRange,
@@ -36,8 +36,6 @@ from anvil.lib.jsonmodel import (
     RangeMinMax,
     json_field,
 )
-
-_ExactMinMax = Bounds("min", "max", exact=True)
 
 # region Decorations
 
@@ -89,7 +87,7 @@ class _CanopySlope(JsonObject):
 class _Canopy(JsonObject):
     """A `canopy`."""
 
-    canopy_offset: Annotated[tuple[int, int], _ExactMinMax] | None = None
+    canopy_offset: Annotated[tuple[int, int], ExactMinMax] | None = None
     min_width: Annotated[int, NonNegative] | None = None
     canopy_slope: _CanopySlope | None = None
     variation_chance: (
@@ -420,7 +418,7 @@ class _MegaBranches(JsonObject):
     branch_slope: float | None = None
     branch_interval: Annotated[int | tuple[int, int], RangeMinMax] | None = None
     branch_altitude_factor: (
-        Annotated[float | tuple[float, float], Chance, _ExactMinMax] | None
+        Annotated[float | tuple[float, float], Chance, ExactMinMax] | None
     ) = None
     branch_canopy: _BranchCanopy | None = None
 

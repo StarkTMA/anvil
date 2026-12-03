@@ -21,6 +21,7 @@ from anvil.lib.jsonmodel import (
     Identifier,
     JsonFile,
     JsonObject,
+    Payload,
     json_field,
     validate_components,
 )
@@ -43,10 +44,6 @@ __all__ = ["BlockServer"]
 
 
 # region Parts
-
-
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
 
 
 def _permutations(permutations: list[Permutation]) -> Any:
@@ -355,8 +352,8 @@ class _BlockServer(JsonObject):
     description: _BlockServerDescription = json_field(
         default_factory=_BlockServerDescription
     )
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
     permutations: Annotated[
         list[Permutation], Encoded(_permutations, {"type": "array"})

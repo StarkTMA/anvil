@@ -6,21 +6,24 @@ a schema. Metadata never replaces the type, it only constrains or formats it:
 
     damage: Annotated[float | tuple[float, float], MinMax] | None = json_field(default=None)
 
-Constraint types (`InRange`, `Length`, `Unique`, `OrderedPair`) refuse values. Shape types
-(`Bounds`, `Wrapped`, `Keyed`, `Encoded`, `KeyFramed`...) change how the value is written. Every one of them
-also describes the JSON it accepts, for `JsonObject.__schema__()`.
+The file reads in order:
 
-The ready-made instances at the end (`MinMax`, `NonNegative`, `Hex`...) are ready to use.
-`Encoded` covers a plain conversion: a function and the schema of what it writes.
+- `JsonType`, the base of all metadata.
+- Constraints (`InRange`, `Length`, `Unique`, `OrderedPair`, `VanillaId`) refuse values.
+- Shapes (`Bounds`, `Wrapped`, `Keyed`, `Encoded`, `KeyFramed`...) change how the value is
+  written.
+- Ready-made metadata (`NonNegative`, `MinMax`, `Hex`, `Trigger`...) to use as they are. Each
+  conversion function sits right above the one marker that uses it.
+
+Every one of them also describes the JSON it accepts, for `JsonObject.__schema__()`.
 """
 
-import functools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from functools import cache
-from typing import Any, Literal, overload
+from typing import Any, Literal
 
 from anvil.lib.jsonmodel.types import RGB, RGB255, RGBA, RGBA255, HexRGB
 
@@ -228,6 +231,91 @@ class OrderedPair(JsonType):
             raise ValueError(f"'{name}' minimum must not be greater than its maximum.")
 
 
+@cache
+def _vanilla_ids(kind: str, experimental: bool) -> frozenset[str]:
+    """The vanilla ids of a kind, with the experimental ones when `experimental`."""
+    if kind == "item":
+        from anvil.api.vanilla import vanilla_items_ids
+        from anvil.beta.vanilla import beta_vanilla_items_ids as beta_items_ids
+
+        return frozenset(
+            [*vanilla_items_ids(), *(beta_items_ids() if experimental else ())]
+        )
+    if kind == "block":
+        from anvil.api.vanilla import vanilla_block_ids
+        from anvil.beta.vanilla import beta_vanilla_block_ids as beta_block_ids
+
+        return frozenset(
+            [*vanilla_block_ids(), *(beta_block_ids() if experimental else ())]
+        )
+    from anvil.api.vanilla import vanilla_entities_ids
+    from anvil.beta.vanilla import beta_vanilla_entities_ids as beta_entities_ids
+
+    return frozenset(
+        [*vanilla_entities_ids(), *(beta_entities_ids() if experimental else ())]
+    )
+
+
+def check_vanilla_object(
+    kind: Literal["item", "block", "entity"], identifier: Any, field: str = ""
+) -> None:
+    """Refuses a vanilla identifier that names no vanilla object of its kind, or one of
+    Minecraft beta (preview) releases without `features.experimental`. Other identifiers pass.
+
+    Args:
+        kind (Literal["item", "block", "entity"]): What the identifier names.
+        identifier (Identifier): The identifier checked.
+        field (str, optional): The field it was given to, for the error message.
+
+    Raises:
+        BetaError: When the object is a beta one and `features.experimental` is off.
+        ValueError: When it is not a vanilla object of that kind.
+    """
+    from anvil.lib.config import CONFIG, BetaError
+
+    if not identifier.is_vanilla:
+        return
+    vanilla_id = f"{identifier.namespace}:{identifier.name}"
+    if vanilla_id in _vanilla_ids(kind, CONFIG._EXPERIMENTAL):
+        return
+    label = kind.capitalize()
+    where = f" Field [{field}]" if field else ""
+    if vanilla_id in _vanilla_ids(kind, True):
+        raise BetaError(
+            f"Vanilla {kind} '{identifier}' is experimental: turn on "
+            f"features.experimental in anvilconfig.json. {label} [{identifier}]{where}"
+        )
+    types = "MinecraftEntityTypes" if kind == "entity" else f"Minecraft{label}Types"
+    raise ValueError(
+        f"Invalid vanilla {kind} '{identifier}'. Please use a valid vanilla "
+        f"{kind} from {types}. {label} [{identifier}]{where}"
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class VanillaId(JsonType):
+    """A reference to an item, block or entity. A vanilla `Identifier`, such as one from
+    `MinecraftItemTypes`, must name a vanilla object of that kind, and so must the name of a
+    `BlockDescriptor`. An `Item`, `Block` or `Entity` checked itself when it was created, and
+    a plain string is written as given.
+
+    Args:
+        kind (Literal["item", "block", "entity"]): What the reference names.
+    """
+
+    kind: Literal["item", "block", "entity"]
+
+    def validate(self, name: str, value: Any) -> None:
+        from anvil.api.blocks.descriptor import BlockDescriptor
+
+        from .identifier import Identifier
+
+        if isinstance(value, BlockDescriptor):
+            value = value.name
+        if isinstance(value, Identifier):
+            check_vanilla_object(self.kind, value, name)
+
+
 # endregion
 
 # region Shapes
@@ -338,6 +426,23 @@ class Keyed(JsonType):
         return {"type": "object", "additionalProperties": inner.get("items", {})}
 
 
+class Merged(JsonType):
+    """Components as one object keyed by each component's identifier. Two components with
+    the same identifier are refused."""
+
+    def validate(self, name: str, value: Any) -> None:
+        Unique("identifier").validate(name, value)
+
+    def encode(self, value: Any) -> Any:
+        payload: dict[str, Any] = {}
+        for component in value:
+            payload.update(component.__json__())
+        return payload
+
+    def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
+        return {"type": "object"}
+
+
 @dataclass(frozen=True, slots=True)
 class Encoded(JsonType):
     """Writes the value through a function.
@@ -394,220 +499,24 @@ class IndexInto(JsonType):
         return {"enum": list(self.names)}
 
 
-@cache
-def _vanilla_ids(kind: str, experimental: bool) -> frozenset[str]:
-    """The vanilla ids of a kind, with the experimental ones when `experimental`."""
-    if kind == "item":
-        from anvil.api.vanilla import vanilla_items_ids
-        from anvil.beta.vanilla import beta_vanilla_items_ids as beta_items_ids
-
-        return frozenset(
-            [*vanilla_items_ids(), *(beta_items_ids() if experimental else ())]
-        )
-    if kind == "block":
-        from anvil.api.vanilla import vanilla_block_ids
-        from anvil.beta.vanilla import beta_vanilla_block_ids as beta_block_ids
-
-        return frozenset(
-            [*vanilla_block_ids(), *(beta_block_ids() if experimental else ())]
-        )
-    from anvil.api.vanilla import vanilla_entities_ids
-    from anvil.beta.vanilla import beta_vanilla_entities_ids as beta_entities_ids
-
-    return frozenset(
-        [*vanilla_entities_ids(), *(beta_entities_ids() if experimental else ())]
-    )
-
-
-def check_vanilla_object(
-    kind: Literal["item", "block", "entity"], identifier: Any
-) -> None:
-    """Refuses a vanilla identifier that names no vanilla object of its kind, or one of
-    Minecraft beta (preview) releases without `features.experimental`. Other identifiers pass.
-
-    Raises:
-        BetaError: When the object is a beta one and `features.experimental` is off.
-        ValueError: When it is not a vanilla object of that kind.
-    """
-    from anvil.lib.config import CONFIG, BetaError
-
-    if not identifier.is_vanilla or identifier in _vanilla_ids(
-        kind, CONFIG._EXPERIMENTAL
-    ):
-        return
-    label = kind.capitalize()
-    if identifier in _vanilla_ids(kind, True):
-        raise BetaError(
-            f"Vanilla {kind} '{identifier}' is experimental: turn on "
-            f"features.experimental in anvilconfig.json. {label} [{identifier}]"
-        )
-    types = "MinecraftEntityTypes" if kind == "entity" else f"Minecraft{label}Types"
-    raise ValueError(
-        f"Invalid vanilla {kind} '{identifier}'. Please use a valid vanilla "
-        f"{kind} from {types}. {label} [{identifier}]"
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class VanillaId(JsonType):
-    """A reference to an item, block or entity. A vanilla `Identifier`, such as one from
-    `MinecraftItemTypes`, must name a vanilla object of that kind, and so must the name of a
-    `BlockDescriptor`. An `Item`, `Block` or `Entity` checked itself when it was created, and
-    a plain string is written as given.
-
-    Args:
-        kind (Literal["item", "block", "entity"]): What the reference names.
-    """
-
-    kind: Literal["item", "block", "entity"]
-
-    def validate(self, name: str, value: Any) -> None:
-        from anvil.api.blocks.descriptor import BlockDescriptor
-        from anvil.lib.config import CONFIG
-
-        from .identifier import Identifier
-
-        if isinstance(value, BlockDescriptor):
-            value = value.name
-        if not isinstance(value, Identifier) or not value.is_vanilla:
-            return
-        if f"{value.namespace}:{value.name}" not in _vanilla_ids(
-            self.kind, CONFIG._EXPERIMENTAL
-        ):
-            raise ValueError(f"'{value}' is not a vanilla {self.kind}. Field [{name}]")
-
-
-class Merged(JsonType):
-    """Components as one object keyed by each component's identifier. Two components with
-    the same identifier are refused."""
-
-    def validate(self, name: str, value: Any) -> None:
-        Unique("identifier").validate(name, value)
-
-    def encode(self, value: Any) -> Any:
-        payload: dict[str, Any] = {}
-        for component in value:
-            payload.update(component.__json__())
-        return payload
-
-    def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
-        return {"type": "object"}
-
-
-def _trigger(value: Any) -> Any:
-    from anvil.api.core.components import EventTrigger
-    from anvil.lib.jsonmodel.enums import FilterSubject
-
-    if isinstance(value, str):
-        return EventTrigger(event=value, target=FilterSubject.Self)
-    return value
-
-
-def _trigger_schema(inner: dict[str, Any]) -> dict[str, Any]:
-    arms = inner.get("anyOf", [inner])
-    return next((arm for arm in arms if "$ref" in arm), inner)
-
-
-def _kept(value: Any) -> Any:
-    if isinstance(value, bool):
-        return KeptObject() if value else None
-    return KeptObject(value.__json__())
-
-
-def _kept_schema(inner: dict[str, Any]) -> dict[str, Any]:
-    if inner.get("type") == "boolean":
-        return {"type": "object", "additionalProperties": False}
-    return inner
-
-
-def _hex(value: Any) -> str:
-    from anvil.lib.lib import AnvilFormatter
-
-    return AnvilFormatter.convert_color(value, HexRGB)
-
-
-def _color(value: Any) -> Any:
-    from anvil.lib.lib import AnvilFormatter
-
-    return AnvilFormatter.convert_color(value)
-
-
-def _rgb(value: Any) -> Any:
-    from anvil.lib.lib import AnvilFormatter
-
-    return AnvilFormatter.convert_color(value, RGB)
-
-
-def _rgba(value: Any) -> Any:
-    from anvil.lib.lib import AnvilFormatter
-
-    return AnvilFormatter.convert_color(value, RGBA)
-
-
-def _rgb255(value: Any) -> Any:
-    from anvil.lib.lib import AnvilFormatter
-
-    if isinstance(value, str) and len(value.removeprefix("#")) in (4, 8):
-        raise ValueError(
-            f"The color {value} has an alpha channel; give only the color channels."
-        )
-    return AnvilFormatter.convert_color(value, RGB255)
-
-
-def _rgba255(value: Any) -> Any:
-    from anvil.lib.lib import AnvilFormatter
-
-    return AnvilFormatter.convert_color(value, RGBA255)
-
-
-def _block_name(value: Any) -> Any:
-    from anvil.api.blocks.descriptor import BlockDescriptor
-
-    if isinstance(value, BlockDescriptor):
-        return value.name
-    return getattr(value, "identifier", value)
-
-
-def _block_object(value: Any) -> dict[str, Any]:
-    from anvil.api.blocks.descriptor import BlockDescriptor
-
-    if isinstance(value, BlockDescriptor) and value.states:
-        return {"name": value.name, "states": dict(value.states)}
-    return {"name": _block_name(value)}
-
-
-def _block_specifier(value: Any) -> Any:
-    from anvil.api.blocks.descriptor import BlockDescriptor
-
-    if isinstance(value, BlockDescriptor) and value.states:
-        return {"name": value.name, "states": dict(value.states)}
-    return _block_name(value)
-
-
-def _in_project(value: str) -> str:
-    from anvil.lib.config import CONFIG
-
-    return value if ":" in value else f"{CONFIG.NAMESPACE}:{value}"
-
-
-def _faces(value: Any) -> list[str]:
-    from anvil.lib.jsonmodel.enums import expand_block_face_sides
-
-    return [str(face) for face in expand_block_face_sides(list(value))]
-
-
-def _icon_texture(value: Any) -> dict[str, str]:
-    from anvil.lib.config import CONFIG
-
-    if isinstance(value, Enum):
-        return {"default": value.value}
-    return {"default": f"{CONFIG.NAMESPACE}:{value}"}
-
+COLOR_SCHEMA: dict[str, Any] = {
+    "anyOf": [
+        {"type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
+        {
+            "type": "array",
+            "items": {"type": "number", "minimum": 0},
+            "minItems": 3,
+            "maxItems": 4,
+        },
+    ]
+}
+"""A color as the game reads it: a `#rrggbb(aa)` string, or three or four numbers."""
 
 _TIME = InRange(0.0, 1.0)
 
 
 def _frames(value: Any) -> list[tuple[float, Any]] | None:
+    """The `(time, value)` keyframes, or None when the value is a single one."""
     if (
         isinstance(value, list)
         and value
@@ -617,11 +526,8 @@ def _frames(value: Any) -> list[tuple[float, Any]] | None:
     return None
 
 
-def _over_the_day_dict(frames: list[tuple[float, Any]], encode) -> dict[str, Any]:
-    return {str(time): encode(value) for time, value in frames}
-
-
 def _over_the_day(value: dict[str, Any]) -> dict[str, Any]:
+    """The schema of a single value, or of keyframes of it keyed by time of day."""
     return {
         "anyOf": [
             value,
@@ -632,24 +538,6 @@ def _over_the_day(value: dict[str, Any]) -> dict[str, Any]:
             },
         ]
     }
-
-
-def _identifier(value: Any) -> Any:
-    from .file import JsonFile
-
-    if isinstance(value, JsonFile):
-        return value.identifier
-    return value
-
-
-def _event_name(value: str) -> str:
-    """Parses an event name as `name` or `namespace:name`. Currently applies no rules."""
-    from .identifier import VANILLA_NAMESPACE, Identifier
-
-    return value
-    if value.startswith(f"{VANILLA_NAMESPACE}:"):
-        return value
-    return Identifier.parse(value, object_type="Event")
 
 
 @dataclass(frozen=True, slots=True)
@@ -677,11 +565,12 @@ class KeyFramed(JsonType):
 
     def encode(self, value: Any) -> Any:
         frames = _frames(value)
-        return value if frames is None else _over_the_day_dict(frames, lambda v: v)
+        if frames is None:
+            return value
+        return {str(time): frame_value for time, frame_value in frames}
 
     def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
-        number = InRange(self.minimum, self.maximum).schema({"type": "number"})
-        return _over_the_day(number)
+        return _over_the_day(InRange(self.minimum, self.maximum).schema(NUMBER))
 
 
 @dataclass(frozen=True, slots=True)
@@ -700,56 +589,12 @@ class KeyFramedColor(JsonType):
         frames = _frames(value)
         if frames is None:
             return AnvilFormatter.convert_color(value)
-        return _over_the_day_dict(frames, AnvilFormatter.convert_color)
+        return {
+            str(time): AnvilFormatter.convert_color(color) for time, color in frames
+        }
 
     def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
         return _over_the_day(COLOR_SCHEMA)
-
-
-@overload
-def beta[T](declaration: T, /) -> T: ...
-@overload
-def beta[T](*, name: str) -> Callable[[T], T]: ...
-def beta(declaration: Any = None, /, *, name: str | None = None) -> Any:
-    """Marks a class or method of Minecraft beta (preview) releases. An instance of a class
-    is refused on export, a method on call, unless `features.experimental` is on in
-    anvilconfig.json. Start its docstring with `[BETA]`, which is what autocomplete shows:
-
-        @beta
-        class EntityReflectProjectiles(JsonComponent):
-            '''[BETA] Allows an entity to reflect projectiles.'''
-
-    The error names the class or `Class.method`; pass `name` to name it otherwise:
-    `@beta(name="Filter.speed")`. Put `@classmethod` or `@staticmethod` above `@beta`.
-    """
-    if declaration is None:
-        return lambda target: _mark_beta(target, name)
-    return _mark_beta(declaration, name)
-
-
-def _mark_beta(declaration: Any, name: str | None) -> Any:
-    if isinstance(declaration, type):
-        setattr(declaration, "__anvil_beta__", name or declaration.__name__)
-        return declaration
-    if not callable(declaration):
-        raise TypeError(f"@beta takes a class or a function, got {declaration!r}.")
-    function = declaration
-    label = name or function.__qualname__
-
-    @functools.wraps(function)
-    def gated(*args: Any, **kwargs: Any) -> Any:
-        from anvil.lib.config import require_experimental
-
-        require_experimental(label)
-        return function(*args, **kwargs)
-
-    setattr(gated, "__anvil_beta__", label)
-    return gated
-
-
-def is_beta(declaration: Any) -> bool:
-    """Whether a class or function is marked with `@beta`."""
-    return bool(getattr(declaration, "__anvil_beta__", False))
 
 
 # endregion
@@ -765,6 +610,10 @@ ShortTag = Length(maximum=64)
 Ordered = OrderedPair()
 Fraction = NumeratorDenominator()
 
+ItemId = VanillaId("item")
+BlockId = VanillaId("block")
+EntityId = VanillaId("entity")
+
 MinMax = Bounds("min", "max")
 ExactMinMax = Bounds("min", "max", exact=True)
 """A range as `min`/`max`, a single number as both ends."""
@@ -773,105 +622,159 @@ ExactRangeMinMax = Bounds("range_min", "range_max", exact=True)
 """A range as `range_min`/`range_max`, a single number as both ends."""
 XpRange = Bounds("minXP", "maxXP", exact=True)
 DespawnDistance = Bounds("min_distance", "max_distance")
+
 ItemObject = Wrapped("item")
-ItemId = VanillaId("item")
-BlockId = VanillaId("block")
-EntityId = VanillaId("entity")
 ColorMap = Wrapped("color_map")
+
+
+def _trigger(value: Any) -> Any:
+    from anvil.api.core.components import EventTrigger
+    from anvil.lib.jsonmodel.enums import FilterSubject
+
+    if isinstance(value, str):
+        return EventTrigger(event=value, target=FilterSubject.Self)
+    return value
+
+
+def _trigger_schema(inner: dict[str, Any]) -> dict[str, Any]:
+    arms = inner.get("anyOf", [inner])
+    return next((arm for arm in arms if "$ref" in arm), inner)
+
 
 Trigger = Encoded(_trigger, _trigger_schema)
 """An event name as `{"event": name, "target": "self"}`; an `EventTrigger` as it is. The game
 reads a bare event name only on some keys, so a name is always written in full."""
 
+
+def _event_name(value: str) -> str:
+    """Parses an event name as `name` or `namespace:name`. Currently applies no rules."""
+    from .identifier import VANILLA_NAMESPACE, Identifier
+
+    return value
+    if value.startswith(f"{VANILLA_NAMESPACE}:"):
+        return value
+    return Identifier.parse(value, object_type="Event")
+
+
+EventName = Encoded(_event_name, STRING)
+"""An event name, parsed as a project identifier: `"size"` is `"<namespace>:size"`.
+A `minecraft:` event is left as is; a name in any other namespace, or one that is not
+a valid identifier, is refused."""
+
+
+def _kept(value: Any) -> Any:
+    if isinstance(value, bool):
+        return KeptObject() if value else None
+    return KeptObject(value.__json__())
+
+
+def _kept_schema(inner: dict[str, Any]) -> dict[str, Any]:
+    if inner.get("type") == "boolean":
+        return {"type": "object", "additionalProperties": False}
+    return inner
+
+
 Kept = Encoded(_kept, _kept_schema)
 """Written even when empty: a part with no options as `{}`, a switch as `{}` when True and
 left out when False."""
 
-Hex = Encoded(_hex, {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"})
+Payload = Encoded(lambda group: group.__payload__(), {"type": "object"})
+"""A `ComponentGroup` as the object of its components."""
+
+
+def _convert_color(target: Any = None) -> Callable[[Any], Any]:
+    """A function writing a color in any format as `target`, or in its own format."""
+
+    def convert(value: Any) -> Any:
+        from anvil.lib.lib import AnvilFormatter
+
+        if target is None:
+            return AnvilFormatter.convert_color(value)
+        return AnvilFormatter.convert_color(value, target)
+
+    return convert
+
+
+def _channels(count: int, item: dict[str, Any]) -> dict[str, Any]:
+    """An array of `count` color channels."""
+    return {"type": "array", "items": item, "minItems": count, "maxItems": count}
+
+
+_UNIT = {"type": "number", "minimum": 0, "maximum": 1}
+_BYTE = {"type": "integer", "minimum": 0, "maximum": 255}
+
+Hex = Encoded(
+    _convert_color(HexRGB), {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}
+)
 """A color in any format as a `#rrggbb` string."""
 
-COLOR_SCHEMA: dict[str, Any] = {
-    "anyOf": [
-        {"type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
-        {
-            "type": "array",
-            "items": {"type": "number", "minimum": 0},
-            "minItems": 3,
-            "maxItems": 4,
-        },
-    ]
-}
-"""A color as the game reads it: a `#rrggbb(aa)` string, or three or four numbers."""
-
-AnyColor = Encoded(_color, COLOR_SCHEMA)
+AnyColor = Encoded(_convert_color(), COLOR_SCHEMA)
 """A color in any format, written in that format. A hex string is written in full, in
 lower case."""
 
-RGBColor = Encoded(
-    _rgb,
-    {
-        "type": "array",
-        "items": {"type": "number", "minimum": 0, "maximum": 1},
-        "minItems": 3,
-        "maxItems": 3,
-    },
-)
+RGBColor = Encoded(_convert_color(RGB), _channels(3, _UNIT))
 """A color in any format as three numbers from 0 to 1."""
 
-RGBAColor = Encoded(
-    _rgba,
-    {
-        "type": "array",
-        "items": {"type": "number", "minimum": 0, "maximum": 1},
-        "minItems": 4,
-        "maxItems": 4,
-    },
-)
+RGBAColor = Encoded(_convert_color(RGBA), _channels(4, _UNIT))
 """A color in any format as four numbers from 0 to 1."""
 
-RGB255Color = Encoded(
-    _rgb255,
-    {
-        "type": "array",
-        "items": {"type": "integer", "minimum": 0, "maximum": 255},
-        "minItems": 3,
-        "maxItems": 3,
-    },
-)
+
+def _rgb255(value: Any) -> Any:
+    if isinstance(value, str) and len(value.removeprefix("#")) in (4, 8):
+        raise ValueError(
+            f"The color {value} has an alpha channel; give only the color channels."
+        )
+    return _convert_color(RGB255)(value)
+
+
+RGB255Color = Encoded(_rgb255, _channels(3, _BYTE))
 """A color without alpha, in any format, as three whole numbers from 0 to 255. A hex color
 with an alpha channel is refused."""
 
-RGBA255Color = Encoded(
-    _rgba255,
-    {
-        "type": "array",
-        "items": {"type": "integer", "minimum": 0, "maximum": 255},
-        "minItems": 4,
-        "maxItems": 4,
-    },
-)
+RGBA255Color = Encoded(_convert_color(RGBA255), _channels(4, _BYTE))
 """A color in any format as four whole numbers from 0 to 255."""
 
+
+def _block_name(value: Any) -> Any:
+    from anvil.api.blocks.descriptor import BlockDescriptor
+
+    if isinstance(value, BlockDescriptor):
+        return value.name
+    return getattr(value, "identifier", value)
+
+
+def _block_states(value: Any) -> dict[str, Any] | None:
+    """`{"name": ..., "states": ...}` for a `BlockDescriptor` with states, else None."""
+    from anvil.api.blocks.descriptor import BlockDescriptor
+
+    if isinstance(value, BlockDescriptor) and value.states:
+        return {"name": value.name, "states": dict(value.states)}
+    return None
+
+
+_BLOCK_OBJECT = _object_schema(
+    {"name": STRING, "states": {"type": "object"}}, optional=("states",)
+)
+
 BlockObject = Encoded(
-    _block_object,
-    _object_schema(
-        {"name": STRING, "states": {"type": "object"}}, optional=("states",)
-    ),
+    lambda value: _block_states(value) or {"name": _block_name(value)}, _BLOCK_OBJECT
 )
 """A block as `{"name": ..., "states": ...}`, `states` only when it has any."""
 
 BlockSpecifier = Encoded(
-    _block_specifier,
-    {
-        "anyOf": [
-            STRING,
-            _object_schema(
-                {"name": STRING, "states": {"type": "object"}}, optional=("states",)
-            ),
-        ]
-    },
+    lambda value: _block_states(value) or _block_name(value),
+    {"anyOf": [STRING, _BLOCK_OBJECT]},
 )
 """A block as its identifier, or as `{"name": ..., "states": ...}` when it has states."""
+
+
+def _identifier(value: Any) -> Any:
+    from .file import JsonFile
+
+    if isinstance(value, JsonFile):
+        return value.identifier
+    return value
+
 
 AsIdentifier = Encoded(_identifier, STRING)
 """A `JsonFile` as its `identifier`; any other value, such as a plain string, as
@@ -879,6 +782,13 @@ given."""
 
 EffectName = Encoded(lambda value: str(value).removeprefix("minecraft:"), STRING)
 """A name without its `minecraft:` namespace."""
+
+
+def _in_project(value: str) -> str:
+    from anvil.lib.config import CONFIG
+
+    return value if ":" in value else f"{CONFIG.NAMESPACE}:{value}"
+
 
 PropertyName = Encoded(_in_project)
 """A name in the project namespace when it has none: `"size"` is `"<namespace>:size"`."""
@@ -898,8 +808,24 @@ Pairs = Encoded(
 )
 """`(key, value)` pairs as one object, the values written as they are."""
 
+
+def _faces(value: Any) -> list[str]:
+    from anvil.lib.jsonmodel.enums import expand_block_face_sides
+
+    return [str(face) for face in expand_block_face_sides(list(value))]
+
+
 ExpandFaces = Encoded(_faces)
 """Block faces with `side` and `all` written as the faces they stand for."""
+
+
+def _icon_texture(value: Any) -> dict[str, str]:
+    from anvil.lib.config import CONFIG
+
+    if isinstance(value, Enum):
+        return {"default": value.value}
+    return {"default": f"{CONFIG.NAMESPACE}:{value}"}
+
 
 IconTexture = Encoded(_icon_texture, _object_schema({"default": STRING}))
 """An item's textures as `{"default": "<namespace>:<color texture>"}`, or a vanilla short
@@ -910,10 +836,5 @@ FitToFrame = Encoded(
     {"anyOf": [{"type": "object", "additionalProperties": False}, {"const": False}]},
 )
 """True as `{}`, the way Blockbench writes it; False as `false`."""
-
-EventName = Encoded(_event_name, STRING)
-"""An event name, parsed as a project identifier: `"size"` is `"<namespace>:size"`.
-A `minecraft:` event is left as is; a name in any other namespace, or one that is not
-a valid identifier, is refused."""
 
 # endregion

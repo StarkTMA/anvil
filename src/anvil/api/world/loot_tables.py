@@ -11,8 +11,8 @@ from anvil.lib.config import CONFIG, Pack, require_experimental
 from anvil.lib.format_versions import LOOT_TABLE_VERSION
 from anvil.lib.jsonmodel import (
     AtLeastOne,
-    Bounds,
     Chance,
+    ExactMinMax,
     InRange,
     JsonFile,
     JsonObject,
@@ -561,9 +561,7 @@ class _SetOminousBottleAmplifier(JsonObject):
     function: Literal["set_ominous_bottle_amplifier"] = json_field(
         default="set_ominous_bottle_amplifier", init=False
     )
-    amplifier: Annotated[
-        int | tuple[int, int], NonNegative, Bounds("min", "max", exact=True)
-    ] = json_field()
+    amplifier: Annotated[int | tuple[int, int], NonNegative, ExactMinMax] = json_field()
 
 
 class _SetArmorTrim(JsonObject):

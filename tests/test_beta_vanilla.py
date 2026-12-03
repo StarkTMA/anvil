@@ -71,7 +71,7 @@ def test_experimental_vanilla_objects_need_the_flag(create):
 def test_experimental_ids_in_fields_need_the_flag():
     ice_ball = BetaItemTypes.IceBall()
     with config.override(_EXPERIMENTAL=False):
-        with pytest.raises(ValueError, match="not a vanilla item"):
+        with pytest.raises(ValueError, match="experimental"):
             ItemId.validate("item", ice_ball)
     with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
         ItemId.validate("item", BetaItemTypes.IceBall())

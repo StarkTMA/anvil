@@ -1,7 +1,7 @@
 """The resource pack's `biomes/<biome>.client_biome.json`: a client biome, its description
 and components."""
 
-from typing import Annotated, Any, ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 
 from anvil.api.biomes.components import (
     BiomeClientAmbientSounds,
@@ -33,9 +33,9 @@ from anvil.api.sounds.sound_definitions import _SoundDescription
 from anvil.lib.config import Pack
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
-    Encoded,
     JsonFile,
     JsonObject,
+    Payload,
     json_field,
     validate_components,
 )
@@ -48,16 +48,12 @@ __all__ = ["BiomeClient"]
 # region Parts
 
 
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
-
-
 class _BiomeClient(JsonObject):
     """The `minecraft:client_biome` body."""
 
     description: _BiomeDescription = json_field(default_factory=_BiomeDescription)
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
 
 

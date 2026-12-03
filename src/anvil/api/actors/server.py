@@ -27,6 +27,7 @@ from anvil.lib.jsonmodel import (
     JsonFile,
     JsonObject,
     Keyed,
+    Payload,
     json_field,
     validate_components,
 )
@@ -362,10 +363,6 @@ class _EntityServerDescription(JsonObject):
 # region Parts
 
 
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
-
-
 def _groups(groups: list[ComponentGroup]) -> Any:
     return {group.name: group.__payload__() for group in groups}
 
@@ -379,8 +376,8 @@ class _EntityServer(JsonObject):
     description: _EntityServerDescription = json_field(
         default_factory=_EntityServerDescription
     )
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
     component_groups: Annotated[
         list[ComponentGroup], Encoded(_groups, {"type": "object"})
