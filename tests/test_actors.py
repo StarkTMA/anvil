@@ -1333,9 +1333,40 @@ def test_beta_projectile_lifetime_and_on_expire(monkeypatch):
         "on_expire": {"spawn_aoe_cloud": {}},
     }
     assert payload(EntityProjectile(lifetime=2))["lifetime"] == {"min": 2, "max": 2}
-    with pytest.raises(ValueError, match="needs lifetime"):
+    with pytest.raises(ValueError, match="requires lifetime"):
         payload(
             EntityProjectile().set_on_expire(spawn_aoe_cloud=ProjectileSpawnAoeCloud())
         )
     with pytest.raises(ValueError):
         payload(EntityProjectile(lifetime=-1))
+
+
+def test_beta_on_collision(monkeypatch):
+    from anvil.api.actors.components import EntityIsCollidable
+    from anvil.api.core.filters import Filter
+    from anvil.beta.actors.components import EntityOnCollision
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityOnCollision().add_trigger(event="bumped"))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+
+    collision = EntityOnCollision().add_trigger(
+        event="bounce",
+        filters=Filter.is_family("player", subject=FilterSubject.Other),
+        target=FilterSubject.Other,
+        trigger_mode="continuous",
+    )
+    collision.add_trigger(event="bumped")
+    exported = AnvilIO._normalize_json_like(payload(collision))
+    assert exported["triggers"][1] == {"event": "bumped", "collides_with": "entity"}
+    assert exported["triggers"][0]["target"] == "other"
+    assert exported["triggers"][0]["trigger_mode"] == "continuous"
+    assert exported["triggers"][0]["filters"]["subject"] == "other"
+    assert EntityIsCollidable in EntityOnCollision._requires
+
+    with pytest.raises(ValueError, match="at least one trigger"):
+        payload(EntityOnCollision())
+    with pytest.raises(ValueError, match="self or other"):
+        payload(EntityOnCollision().add_trigger(event="x", target=FilterSubject.Target))

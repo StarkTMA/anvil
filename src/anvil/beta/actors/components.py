@@ -40,6 +40,7 @@ from anvil.api.actors.components.ai_goals import (
 )
 from anvil.api.actors.components.ai_goals import SummonChoice as _SummonChoice
 from anvil.api.actors.components.ai_goals import SummonStep as _SummonStep
+from anvil.api.actors.components.attributes import EntityIsCollidable
 from anvil.api.actors.components.combat import EntityProjectile as _EntityProjectile
 from anvil.api.actors.components.combat import EntityTeleport as _EntityTeleport
 from anvil.api.actors.components.combat import EntityTrail as _EntityTrail
@@ -89,6 +90,7 @@ __all__ = [
     "EntityAITimerFlag2",
     "EntityAITimerFlag3",
     "EntityCanStandOnBrittleIce",
+    "EntityOnCollision",
     "EntityProjectile",
     "EntityReflectProjectiles",
     "EntityRotationAlwaysFollowsHead",
@@ -96,6 +98,7 @@ __all__ = [
     "EntityTeleport",
     "EntityTimeMarkerSensor",
     "EntityTrail",
+    "OnCollisionTrigger",
     "ProjectileImpactDamage",
     "ProjectileOnExpire",
     "SummonChoice",
@@ -530,6 +533,76 @@ class EntityCanStandOnBrittleIce(JsonComponent):
     """
 
     identifier = "minecraft:can_stand_on_brittle_ice"
+
+
+@beta
+class OnCollisionTrigger(JsonObject):
+    """[BETA] An entry of `minecraft:on_collision`: what the entity reacts to, and the event it
+    runs.
+
+    Args:
+        event (str): The entity event to run.
+        collides_with (Literal["entity"], optional): What the entity must collide with for the entry to react. "entity" reacts to another entity's collision box touching or overlapping the entity's, whichever of them moved. Defaults to "entity".
+        filters (Filter, optional): Conditions for the event to run, where `self` is the entity and `other` is the colliding entity.
+        target (FilterSubject, optional): The entity the event runs on: `FilterSubject.Self` or `FilterSubject.Other`, the colliding entity. Game default self.
+        trigger_mode (Literal["once_per_contact", "continuous"], optional): When the entry is checked: only on the first tick of a contact, or every tick while it lasts. Game default "once_per_contact".
+    """
+
+    event: Annotated[str, EventName] = json_field()
+    collides_with: Literal["entity"] = json_field(default="entity")
+    filters: Filter | None = json_field(default=None)
+    target: FilterSubject | None = json_field(default=None)
+    trigger_mode: Literal["once_per_contact", "continuous"] | None = json_field(
+        default=None
+    )
+
+    def __validate__(self) -> None:
+        if self.target not in (None, FilterSubject.Self, FilterSubject.Other):
+            raise ValueError(
+                f"OnCollisionTrigger target must be self or other, got {self.target}."
+            )
+
+
+@beta
+class EntityOnCollision(JsonComponent):
+    """[BETA] Runs an entity event when another entity's collision box touches or overlaps this
+    entity's collision box. Detects mobs, players and falling blocks, and, when this entity
+    has `minecraft:is_stackable`, other entities that have it too, such as boats and
+    minecarts. Needs `minecraft:is_collidable`, and the beta entity format version.
+
+    Args:
+        triggers (list[OnCollisionTrigger]): The entries, at least one, checked in order: for each colliding entity, only the first entry whose filters pass that tick runs its event. Add them with `add_trigger`.
+    """
+
+    identifier = "minecraft:on_collision"
+    _requires = (EntityIsCollidable,)
+
+    triggers: list[OnCollisionTrigger] = json_field(default_factory=list)
+
+    def add_trigger(
+        self,
+        *,
+        event: str,
+        collides_with: Literal["entity"] = "entity",
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+        trigger_mode: Literal["once_per_contact", "continuous"] | None = None,
+    ) -> "EntityOnCollision":
+        """Adds an entry. See `OnCollisionTrigger` for the parameters."""
+        self.triggers.append(
+            OnCollisionTrigger(
+                event=event,
+                collides_with=collides_with,
+                filters=filters,
+                target=target,
+                trigger_mode=trigger_mode,
+            )
+        )
+        return self
+
+    def __validate__(self) -> None:
+        if not self.triggers:
+            raise ValueError("EntityOnCollision needs at least one trigger.")
 
 
 @beta
