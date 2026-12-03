@@ -946,6 +946,28 @@ def test_climbable_is_experimental():
         assert _export(BlockClimbable(can_climb=True)) == {
             "minecraft:climbable": {"can_climb": True}
         }
+        assert _export(BlockClimbable(can_climb=True, speed_modifier=0.5)) == {
+            "minecraft:climbable": {"can_climb": True, "speed_modifier": 0.5}
+        }
+
+
+def test_beta_flammable_infinite_burning():
+    from anvil.beta.blocks.components import BlockFlammable
+    from anvil.lib import config
+
+    flammable = BlockFlammable(catch_chance_modifier=5, infinite_burning=True)
+    with pytest.raises(ValueError, match="BlockFlammable is experimental"):
+        _export(flammable)
+    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+        assert _export(flammable) == {
+            "minecraft:flammable": {
+                "catch_chance_modifier": 5,
+                "infinite_burning": True,
+            }
+        }
+        assert _export(BlockFlammable(enabled=False)) == {
+            "minecraft:flammable": False
+        }
 
 
 def test_collision_box_min_max_is_experimental():

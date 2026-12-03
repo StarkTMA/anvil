@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from anvil.api.blocks.components import BlockCollisionBox as _BlockCollisionBox
 from anvil.api.blocks.components import BlockEntity as _BlockEntity
+from anvil.api.blocks.components import BlockFlammable as _BlockFlammable
 from anvil.api.blocks.components import (
     BlockDestructibleByMining as _BlockDestructibleByMining,
 )
@@ -36,6 +37,7 @@ __all__ = [
     "BlockEnchantmentPowerTransmitter",
     "BlockEntity",
     "BlockEntityContainer",
+    "BlockFlammable",
     "BlockJukeBoxPlaylistSource",
     "BlockMinMaxBox",
     "BlockNeighborChange",
@@ -297,12 +299,27 @@ class BlockClimbable(JsonComponent):
     Args:
         can_climb (bool): Whether an entity can climb this block when its feet share the same position as the block.
         can_hold_position_while_sneaking (bool, optional): Whether a player can stop descending and hold their position on this block by sneaking when their feet share the same position as the block. With `can_climb` false, the block cannot be climbed or descended, but a sneaking player can still stop their fall on it. Game default false.
+        speed_modifier (float, optional): Scales the climbing speed on this block. Mojang plans to remove it in an upcoming preview.
     """
 
     identifier = "minecraft:climbable"
 
     can_climb: bool = json_field()
     can_hold_position_while_sneaking: bool | None = json_field(default=None)
+    speed_modifier: float | None = json_field(default=None)
+
+
+@beta
+class BlockFlammable(_BlockFlammable):
+    """[BETA] `minecraft:flammable` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        infinite_burning (bool, optional): Whether fire on top of the block burns forever. Game default false.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_flammable)
+    """
+
+    infinite_burning: bool | None = json_field(default=None)
 
 
 @beta
