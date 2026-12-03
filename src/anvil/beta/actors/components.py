@@ -90,6 +90,7 @@ __all__ = [
     "EntityAITimerFlag2",
     "EntityAITimerFlag3",
     "EntityCanStandOnBrittleIce",
+    "EntityImmovable",
     "EntityOnCollision",
     "EntityProjectile",
     "EntityReflectProjectiles",
@@ -533,6 +534,15 @@ class EntityCanStandOnBrittleIce(JsonComponent):
     """
 
     identifier = "minecraft:can_stand_on_brittle_ice"
+
+
+@beta
+class EntityImmovable(JsonComponent):
+    """[BETA] Makes the entity unable to move through navigation, water, knockback or fishing
+    rods. Needs the 1.27.0 entity format version.
+    """
+
+    identifier = "minecraft:immovable"
 
 
 @beta

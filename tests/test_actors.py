@@ -1370,3 +1370,14 @@ def test_beta_on_collision(monkeypatch):
         payload(EntityOnCollision())
     with pytest.raises(ValueError, match="self or other"):
         payload(EntityOnCollision().add_trigger(event="x", target=FilterSubject.Target))
+
+
+def test_beta_immovable(monkeypatch):
+    from anvil.beta.actors.components import EntityImmovable
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        EntityImmovable().__json__()
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    assert EntityImmovable().__json__() == {"minecraft:immovable": {}}
