@@ -10,10 +10,10 @@ from anvil.lib.config import ConfigPackageTarget, Pack
 from anvil.lib.format_versions import DIMENSION_VERSION
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     JsonFile,
     JsonObject,
     Payload,
-    Wrapped,
     json_field,
     validate_components,
 )
@@ -30,7 +30,7 @@ class _Dimension(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description", "components")
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     components: Annotated[ComponentGroup, Payload] = json_field(
         default_factory=lambda: ComponentGroup(name="components")
     )

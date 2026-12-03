@@ -20,9 +20,9 @@ from anvil.lib.config import Pack
 from anvil.lib.format_versions import BLOCK_CULLING_VERSION
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     JsonFile,
     JsonObject,
-    Wrapped,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import BlockFaceValues
@@ -55,7 +55,7 @@ class _BlockCullingRules(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description", "rules")
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     rules: list[_CullingRule] = json_field(default_factory=list)
 
     def set_description(self, identifier: Identifier) -> None:

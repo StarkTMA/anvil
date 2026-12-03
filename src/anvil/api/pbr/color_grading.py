@@ -4,10 +4,10 @@ from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import COLOR_GRADING_SETTINGS_VERSION
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     InRange,
     JsonFile,
     JsonObject,
-    Wrapped,
     json_field,
 )
 
@@ -147,7 +147,7 @@ class _ColorGradingSettings(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     color_grading: _ColorGrading = json_field(default_factory=_ColorGrading)
     tone_mapping: _ToneMapping = json_field(default_factory=_ToneMapping)
 

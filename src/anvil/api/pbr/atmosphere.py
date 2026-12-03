@@ -4,11 +4,11 @@ from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import ATMOSPHERE_SETTINGS_VERSION
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     JsonFile,
     JsonObject,
     KeyFramed,
     KeyFramedColor,
-    Wrapped,
     json_field,
 )
 from anvil.lib.jsonmodel.types import RGB, RGB255, RGBA, RGBA255, HexRGB, HexRGBA
@@ -48,7 +48,7 @@ class _AtmosphereSettings(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     horizon_blend_stops: _HorizonBlendStops = json_field(
         default_factory=_HorizonBlendStops
     )

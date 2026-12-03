@@ -12,11 +12,11 @@ from anvil.api.items.items import Item
 from anvil.lib.config import Pack
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     JsonFile,
     JsonObject,
     NonNegative,
     Positive,
-    Wrapped,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import RecipeUnlockContext
@@ -58,7 +58,7 @@ class _Recipe(JsonObject, abstract=True):
 
     __required__: ClassVar[tuple[str, ...]] = ("description", "tags")
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     tags: list[str] = json_field(default_factory=list)
     priority: int | None = None
     unlock: list[_RecipeUnlock] | _RecipeUnlock | None = None

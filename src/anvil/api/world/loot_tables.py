@@ -19,6 +19,7 @@ from anvil.lib.jsonmodel import (
     JsonValue,
     Length,
     MinMax,
+    NonEmpty,
     NonNegative,
     RangeMinMax,
     json_field,
@@ -552,9 +553,7 @@ class _SetStewEffect(JsonObject):
     function: Literal["minecraft:set_stew_effect"] = json_field(
         default="minecraft:set_stew_effect", init=False
     )
-    effects: Annotated[list[_StewEffect], Length(minimum=1)] = json_field(
-        default_factory=list
-    )
+    effects: Annotated[list[_StewEffect], NonEmpty] = json_field(default_factory=list)
 
 
 class _SetOminousBottleAmplifier(JsonObject):

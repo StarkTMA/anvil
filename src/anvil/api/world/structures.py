@@ -16,11 +16,11 @@ from anvil.lib.jsonmodel import (
     BlockSpecifier,
     Chance,
     Identifier,
+    IdentifierObject,
     InRange,
     JsonFile,
     JsonObject,
     NonNegative,
-    Wrapped,
     json_field,
 )
 from anvil.lib.lib import Directory, salt_from_str
@@ -428,7 +428,7 @@ class _ProcessorList(JsonObject, _ProcessorBuilder):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     processors: list[
         _BlockIgnoreProcessor
         | _ProtectedBlocksProcessor
@@ -645,7 +645,7 @@ class _Jigsaw(JsonObject):
         "start_height",
     )
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     biome_filters: list[Filter] = json_field(default_factory=list)
     step: (
         Literal[
@@ -854,7 +854,7 @@ class _TemplatePool(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     elements: list[_PoolElementEntry] = json_field(default_factory=list)
     fallback: str | None = None
 
@@ -982,7 +982,7 @@ class _StructureSet(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description", "placement")
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     placement: _RandomSpreadPlacement = json_field(
         default_factory=_RandomSpreadPlacement
     )

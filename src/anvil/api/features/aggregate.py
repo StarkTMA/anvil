@@ -5,13 +5,13 @@ from typing import Annotated, ClassVar, Literal
 
 from anvil.api.features.feature import Feature, _Feature
 from anvil.lib.format_versions import build_version
-from anvil.lib.jsonmodel import JsonObject, Length, json_field
+from anvil.lib.jsonmodel import JsonObject, NonEmpty, json_field
 
 
 class _AggregateFeature(_Feature):
     """The `minecraft:aggregate_feature` body."""
 
-    features: Annotated[list[str], Length(minimum=1)] = json_field(default_factory=list)
+    features: Annotated[list[str], NonEmpty] = json_field(default_factory=list)
     early_out: Literal["none", "first_failure", "first_success"] | None = None
 
     def add_features(self, features: Sequence[str]) -> None:

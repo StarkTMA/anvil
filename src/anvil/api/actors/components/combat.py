@@ -177,9 +177,7 @@ class KnockbackPreset(JsonObject):
     horizontal_power: float | None = json_field(default=None)
     vertical_power: float | None = json_field(default=None)
     vertical_velocity_cap: float | None = json_field(default=None)
-    slowdown_scale: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    slowdown_scale: Annotated[float, Chance] | None = json_field(default=None)
     knockback_mode: Literal["relative_horizontal", "hit_direction"] | None = json_field(
         default=None
     )

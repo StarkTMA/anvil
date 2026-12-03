@@ -40,7 +40,9 @@ from anvil.lib.jsonmodel import (
     JsonValueComponent,
     Keyed,
     Length,
+    LightLevel,
     MinMax,
+    NonEmpty,
     NonNegative,
     Ordered,
     RedstoneSignal,
@@ -1049,7 +1051,7 @@ class BlockLightDampening(JsonValueComponent):
 
     identifier = "minecraft:light_dampening"
 
-    value: Annotated[int, RedstoneSignal] = json_field(default=15)
+    value: Annotated[int, LightLevel] = json_field(default=15)
 
 
 class BlockLightEmission(JsonValueComponent):
@@ -1063,7 +1065,7 @@ class BlockLightEmission(JsonValueComponent):
 
     identifier = "minecraft:light_emission"
 
-    value: Annotated[int, RedstoneSignal] = json_field(default=0)
+    value: Annotated[int, LightLevel] = json_field(default=0)
 
 
 class BlockLiquidDetection(JsonComponent):
@@ -1077,8 +1079,8 @@ class BlockLiquidDetection(JsonComponent):
 
     identifier = "minecraft:liquid_detection"
 
-    detection_rules: Annotated[list[LiquidDetectionRule], Length(minimum=1)] = (
-        json_field(default_factory=list)
+    detection_rules: Annotated[list[LiquidDetectionRule], NonEmpty] = json_field(
+        default_factory=list
     )
 
     def add_detection_rule(

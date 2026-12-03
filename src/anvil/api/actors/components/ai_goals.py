@@ -457,9 +457,7 @@ class EntityAIAvoidMobType(EntityTypesAIGoal):
     on_escape_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
         default=None
     )
-    probability_per_strength: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    probability_per_strength: Annotated[float, Chance] | None = json_field(default=None)
     remove_target: bool | None = json_field(default=None)
     river_speed_multiplier: float | None = json_field(default=None)
     sound_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
@@ -757,9 +755,7 @@ class EntityAIDefendVillageTarget(EntityTypesAIGoal):
 
     identifier = "minecraft:behavior.defend_village_target"
 
-    attack_chance: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    attack_chance: Annotated[float, Chance] | None = json_field(default=None)
     attack_owner: bool | None = json_field(default=None)
     must_reach: bool | None = json_field(default=None)
     must_see: bool | None = json_field(default=None)
@@ -807,9 +803,7 @@ class EntityAIDelayedAttack(AIGoal):
     attack_once: bool | None = json_field(default=None)
     attack_types: str | None = json_field(default=None)
     can_spread_on_fire: bool | None = json_field(default=None)
-    hit_delay_pct: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    hit_delay_pct: Annotated[float, Chance] | None = json_field(default=None)
     inner_boundary_time_increase: float | None = json_field(default=None)
     max_path_time: float | None = json_field(default=None)
     melee_fov: float | None = json_field(default=None)
@@ -948,9 +942,7 @@ class EntityAIDropItemFor(EntityTypesAIGoal):
     identifier = "minecraft:behavior.drop_item_for"
 
     cooldown: float | None = json_field(default=None)
-    drop_item_chance: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    drop_item_chance: Annotated[float, Chance] | None = json_field(default=None)
     goal_radius: Annotated[float, Positive] | None = json_field(default=None)
     loot_table: LootTable | str | None = json_field(default=None)
     max_head_look_at_height: float | None = json_field(default=None)
@@ -1864,16 +1856,10 @@ class EntityAIJumpToBlock(AIGoal):
     preferred_blocks: list[Annotated[str | Block | BlockDescriptor, BlockId]] | None = (
         json_field(default=None)
     )
-    preferred_blocks_chance: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    preferred_blocks_chance: Annotated[float, Chance] | None = json_field(default=None)
     scale_factor: float | None = json_field(default=None)
-    search_height: Annotated[int, InRange(minimum=1, maximum=15)] | None = json_field(
-        default=None
-    )
-    search_width: Annotated[int, InRange(minimum=1, maximum=15)] | None = json_field(
-        default=None
-    )
+    search_height: Annotated[int, InRange(1, 15)] | None = json_field(default=None)
+    search_width: Annotated[int, InRange(1, 15)] | None = json_field(default=None)
 
 
 class EntityAIKnockbackRoar(AIGoal):
@@ -2017,7 +2003,7 @@ class LookAtAIGoal(AIGoal, abstract=True):
     look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
+    probability: Annotated[float, Chance] | None = json_field(default=None)
 
 
 class EntityAILookAtEntity(LookAtAIGoal):
@@ -2821,9 +2807,7 @@ class EntityAIOfferFlower(AIGoal):
 
     identifier = "minecraft:behavior.offer_flower"
 
-    chance_to_start: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    chance_to_start: Annotated[float, Chance] | None = json_field(default=None)
     filters: Filter | None = json_field(default=None)
     max_head_rotation_y: float | None = json_field(default=None)
     max_offer_flower_duration: float | None = json_field(default=None)
@@ -2997,7 +2981,7 @@ class EntityAIPlaceBlock(AIGoal):
 
     affected_by_griefing_rule: bool | None = json_field(default=None)
     can_place: Filter | None = json_field(default=None)
-    chance: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
+    chance: Annotated[float, Chance] | None = json_field(default=None)
     on_place: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     placeable_carried_blocks: (
         list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
@@ -3042,9 +3026,7 @@ class EntityAIPlay(AIGoal):
 
     identifier = "minecraft:behavior.play"
 
-    chance_to_start: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    chance_to_start: Annotated[float, Chance] | None = json_field(default=None)
     follow_distance: int | None = json_field(default=None)
     friend_search_area: tuple[float, float, float] | None = json_field(default=None)
     friend_types: list[GoalEntityType] = json_field(
@@ -4470,7 +4452,7 @@ class EntityAITakeBlock(AIGoal):
         list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
     ) = json_field(default=None)
     can_take: Filter | None = json_field(default=None)
-    chance: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
+    chance: Annotated[float, Chance] | None = json_field(default=None)
     on_take: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     requires_line_of_sight: bool | None = json_field(default=None)
     xz_range: Annotated[tuple[int, int], MinMax] | None = json_field(default=None)
@@ -4727,9 +4709,7 @@ class EntityAITransportItems(AIGoal):
     idle_cooldown: int | None = json_field(default=None)
     initial_cooldown: int | None = json_field(default=None)
     interaction_time: float | None = json_field(default=None)
-    max_stack_size: Annotated[int, InRange(minimum=1, maximum=64)] | None = json_field(
-        default=None
-    )
+    max_stack_size: Annotated[int, InRange(1, 64)] | None = json_field(default=None)
     max_visited_containers: int | None = json_field(default=None)
     place_strategy: Literal["any", "with_matching", "with_matching_or_empty"] | None = (
         json_field(default=None)

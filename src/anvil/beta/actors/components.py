@@ -67,8 +67,8 @@ from anvil.lib.jsonmodel import (
     JsonComponent,
     JsonObject,
     Kept,
-    Length,
     MinMax,
+    NonEmpty,
     NonNegative,
     Ordered,
     Positive,
@@ -769,7 +769,7 @@ class TrailPlacementCondition(JsonObject):
     """
 
     block_types: Annotated[
-        list[Annotated[str | Block | BlockDescriptor, BlockId]], Length(1)
+        list[Annotated[str | Block | BlockDescriptor, BlockId]], NonEmpty
     ] = json_field()
     y_offset: Annotated[int, InRange(-16, 16)] | None = json_field(default=None)
 
@@ -805,7 +805,7 @@ class EntityTrail(JsonComponent):
     placement_checks: Literal["none", "block", "standard"] | None = json_field(
         default=None
     )
-    placement_conditions: Annotated[list[TrailPlacementCondition], Length(1)] | None = (
+    placement_conditions: Annotated[list[TrailPlacementCondition], NonEmpty] | None = (
         json_field(default=None)
     )
     placement_filter: Filter | None = json_field(default=None)

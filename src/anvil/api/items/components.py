@@ -11,6 +11,7 @@ from anvil.api.vanilla import MinecraftItemTags, MinecraftItemTextures
 from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
     BlockId,
+    Chance,
     EntityId,
     EventName,
     Hex,
@@ -23,6 +24,7 @@ from anvil.lib.jsonmodel import (
     JsonValueComponent,
     Length,
     MinMax,
+    NonEmpty,
     NonNegative,
     json_field,
 )
@@ -191,9 +193,7 @@ class ItemUseModifiers(JsonComponent):
     identifier = "minecraft:use_modifiers"
 
     use_duration: Annotated[float, NonNegative] = json_field()
-    movement_modifier: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    movement_modifier: Annotated[float, Chance] | None = json_field(default=None)
     emit_vibrations: bool | None = json_field(default=None)
     start_sound: str | None = json_field(default=None)
     start_using: ItemStartUsing | None = json_field(default=None)
@@ -345,7 +345,7 @@ class ItemDamageAbsorption(JsonComponent):
     identifier = "minecraft:damage_absorption"
     _requires = (ItemDurability,)
 
-    absorbable_causes: Annotated[list[DamageCause], Length(minimum=1)] = json_field()
+    absorbable_causes: Annotated[list[DamageCause], NonEmpty] = json_field()
 
 
 class ItemDigger(JsonComponent):
@@ -409,8 +409,8 @@ class ItemDurabilitySensor(JsonComponent):
     identifier = "minecraft:durability_sensor"
     _requires = (ItemDurability,)
 
-    durability_thresholds: Annotated[list[DurabilityThreshold], Length(minimum=1)] = (
-        json_field(default_factory=list)
+    durability_thresholds: Annotated[list[DurabilityThreshold], NonEmpty] = json_field(
+        default_factory=list
     )
 
     def add_durability_threshold(
