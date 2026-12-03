@@ -54,6 +54,14 @@ def _check_corners(
         )
 
 
+_Corner = tuple[
+    Annotated[float, InRange(0, 16)],
+    Annotated[float, InRange(0, 24)],
+    Annotated[float, InRange(0, 16)],
+]
+"""A corner of a box inside the block, in pixels: x and z from 0 to 16, y from 0 to 24."""
+
+
 @beta
 class BlockMinMaxBox(JsonObject):
     """[BETA] A box inside the block, in pixels, by its two corners. (0, 0, 0) is the bottom-left
@@ -64,16 +72,8 @@ class BlockMinMaxBox(JsonObject):
         max (tuple[float, float, float]): The maximal corner, within (0, 0, 0) and (16, 24, 16), not below `min` on any axis.
     """
 
-    min: tuple[
-        Annotated[float, InRange(0, 16)],
-        Annotated[float, InRange(0, 24)],
-        Annotated[float, InRange(0, 16)],
-    ] = json_field()
-    max: tuple[
-        Annotated[float, InRange(0, 16)],
-        Annotated[float, InRange(0, 24)],
-        Annotated[float, InRange(0, 16)],
-    ] = json_field()
+    min: _Corner = json_field()
+    max: _Corner = json_field()
 
     def __validate__(self) -> None:
         _check_corners(type(self).__name__, self.min, self.max)
@@ -112,22 +112,8 @@ class BlockCollisionBox(JsonComponent):
     identifier = "minecraft:collision_box"
     _clashes = (_BlockCollisionBox,)
 
-    min: (
-        tuple[
-            Annotated[float, InRange(0, 16)],
-            Annotated[float, InRange(0, 24)],
-            Annotated[float, InRange(0, 16)],
-        ]
-        | None
-    ) = json_field(default=None)
-    max: (
-        tuple[
-            Annotated[float, InRange(0, 16)],
-            Annotated[float, InRange(0, 24)],
-            Annotated[float, InRange(0, 16)],
-        ]
-        | None
-    ) = json_field(default=None)
+    min: _Corner | None = json_field(default=None)
+    max: _Corner | None = json_field(default=None)
     _voxel_shape: str | None = json_field(default=None, init=False, exclude=True)
     _boxes: list[BlockMinMaxBox] = json_field(
         default_factory=list, init=False, exclude=True

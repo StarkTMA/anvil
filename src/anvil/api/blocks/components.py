@@ -47,7 +47,6 @@ from anvil.lib.jsonmodel import (
     Ordered,
     RedstoneSignal,
     ShortTag,
-    Unique,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import (
@@ -251,8 +250,8 @@ class VisualGeometry(JsonObject):
     """
 
     identifier: str = json_field()
-    bone_visibility: Annotated[list[BoneVisibility], Unique("bone"), Keyed("bone")] = (
-        json_field(default_factory=list, init=False, omit_default=True)
+    bone_visibility: Annotated[list[BoneVisibility], Keyed("bone")] = json_field(
+        default_factory=list, init=False, omit_default=True
     )
     n_way_visual_rotation: NWayVisualRotation | None = json_field(default=None)
 
@@ -351,9 +350,9 @@ class _BlockVisual(JsonComponent, abstract=True):
     collection: InitVar[str | None] = None
     n_way_visual_rotation: InitVar[NWayVisualRotation | None] = None
     geometry: VisualGeometry = json_field(default=None, init=False)
-    material_instances: Annotated[
-        list[MaterialInstance], Unique("key"), Keyed("key")
-    ] = json_field(default_factory=list, omit_default=True)
+    material_instances: Annotated[list[MaterialInstance], Keyed("key")] = json_field(
+        default_factory=list, omit_default=True
+    )
     _model: Any = json_field(default=None, init=False, exclude=True)
     _collection: str | None = json_field(default=None, init=False, exclude=True)
 
@@ -829,8 +828,8 @@ class BlockGeometry(JsonComponent):
     n_way_visual_rotation: NWayVisualRotation | None = json_field(default=None)
     uv_lock: bool | list[str] | None = json_field(default=None)
     geometry: str = json_field(default=None, init=False, key="identifier")
-    bone_visibility: Annotated[list[BoneVisibility], Unique("bone"), Keyed("bone")] = (
-        json_field(default_factory=list, init=False, omit_default=True)
+    bone_visibility: Annotated[list[BoneVisibility], Keyed("bone")] = json_field(
+        default_factory=list, init=False, omit_default=True
     )
     culling_shape: str | None = json_field(default=None, init=False)
     culling: str | None = json_field(default=None, init=False)
@@ -1153,8 +1152,8 @@ class BlockMaterialInstance(JsonValueComponent):
 
     identifier = "minecraft:material_instances"
 
-    instances: Annotated[list[MaterialInstance], Unique("key"), Keyed("key")] = (
-        json_field(default_factory=list)
+    instances: Annotated[list[MaterialInstance], Keyed("key")] = json_field(
+        default_factory=list
     )
 
     def face(

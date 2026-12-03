@@ -133,6 +133,28 @@ class Encoded(JsonType):
         return inner if self.written is None else self.written
 
 
+@dataclass(frozen=True, slots=True)
+class _Checked(JsonType):
+    """Checks the value with `check`, then writes and reads it with `write`, so one ready-made
+    marker does both."""
+
+    check: JsonType
+    write: JsonType
+
+    def validate(self, name: str, value: Any) -> None:
+        self.check.validate(name, value)
+        self.write.validate(name, value)
+
+    def encode(self, value: Any) -> Any:
+        return self.write.encode(value)
+
+    def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
+        return self.write.schema(inner)
+
+    def decode(self, data: Any) -> Any:
+        return self.write.decode(data)
+
+
 # region Numbers
 
 
@@ -472,17 +494,9 @@ BlockId = VanillaId("block")
 EntityId = VanillaId("entity")
 
 
-def _identifier(value: Any) -> Any:
-    from .file import JsonFile
-
-    if isinstance(value, JsonFile):
-        return value.identifier
-    return value
-
-
-AsIdentifier = Encoded(_identifier, STRING)
-"""A `JsonFile` as its `identifier`; any other value, such as a plain string, as
-given."""
+AsIdentifier = Encoded(lambda value: getattr(value, "identifier", value), STRING)
+"""Anything with an `identifier`, such as a `JsonFile`, an `Entity` or an `Item`, as that
+identifier; any other value, such as a plain string, as given."""
 
 
 def _block_name(value: Any) -> Any:
@@ -506,16 +520,25 @@ _BLOCK_OBJECT = _object_schema(
     {"name": STRING, "states": {"type": "object"}}, optional=("states",)
 )
 
-BlockObject = Encoded(
-    lambda value: _block_states(value) or {"name": _block_name(value)}, _BLOCK_OBJECT
+BlockObject = _Checked(
+    BlockId,
+    Encoded(
+        lambda value: _block_states(value) or {"name": _block_name(value)},
+        _BLOCK_OBJECT,
+    ),
 )
-"""A block as `{"name": ..., "states": ...}`, `states` only when it has any."""
+"""A block as `{"name": ..., "states": ...}`, `states` only when it has any. A vanilla block
+is checked as `BlockId` checks it."""
 
-BlockSpecifier = Encoded(
-    lambda value: _block_states(value) or _block_name(value),
-    {"anyOf": [STRING, _BLOCK_OBJECT]},
+BlockSpecifier = _Checked(
+    BlockId,
+    Encoded(
+        lambda value: _block_states(value) or _block_name(value),
+        {"anyOf": [STRING, _BLOCK_OBJECT]},
+    ),
 )
-"""A block as its identifier, or as `{"name": ..., "states": ...}` when it has states."""
+"""A block as its identifier, or as `{"name": ..., "states": ...}` when it has states. A
+vanilla block is checked as `BlockId` checks it."""
 
 
 def _faces(value: Any) -> list[str]:
@@ -555,7 +578,8 @@ class Wrapped(JsonType):
         return _object_schema({self.key: inner})
 
 
-ItemObject = Wrapped("item")
+ItemObject = _Checked(ItemId, Wrapped("item"))
+"""An item as `{"item": ...}`. A vanilla item is checked as `ItemId` checks it."""
 IdentifierObject = Wrapped("identifier")
 ColorMap = Wrapped("color_map")
 
@@ -605,17 +629,21 @@ Payload = Encoded(lambda group: group.__payload__(), {"type": "object"})
 """A `ComponentGroup` as the object of its components."""
 
 
-AsObject = Encoded(
-    lambda pairs: {str(key): str(item) for key, item in pairs},
-    {"type": "object", "additionalProperties": STRING},
-)
-"""`(key, value)` pairs as one object, both written as text."""
+def _pairs(pairs: Any) -> dict[str, Any]:
+    return {
+        str(getattr(key, "identifier", key)): getattr(item, "identifier", item)
+        for key, item in pairs
+    }
 
-Pairs = Encoded(
-    lambda pairs: {str(key): item for key, item in pairs},
-    {"type": "object"},
-)
-"""`(key, value)` pairs as one object, the values written as they are."""
+
+def _pairs_schema(inner: dict[str, Any]) -> dict[str, Any]:
+    pair = inner.get("items", {}).get("prefixItems", [{}, {}])
+    return {"type": "object", "additionalProperties": pair[1]}
+
+
+Pairs = Encoded(_pairs, _pairs_schema)
+"""`(key, value)` pairs as one object. A key or value with an `identifier`, such as an
+`Entity`, is written as that identifier; a key as text, a value as it is."""
 
 
 # endregion

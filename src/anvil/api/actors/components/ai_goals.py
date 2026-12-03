@@ -141,7 +141,7 @@ class PlaceableBlock(JsonObject):
         weight (int, optional): Weight of this entry. Game default 1.
     """
 
-    block: Annotated[str | Block | BlockDescriptor, BlockId, BlockObject] = json_field()
+    block: Annotated[str | Block | BlockDescriptor, BlockObject] = json_field()
     filter: Filter | None = json_field(default=None)
     weight: Annotated[int, NonNegative] | None = json_field(default=None)
 
@@ -2984,7 +2984,7 @@ class EntityAIPlaceBlock(AIGoal):
     chance: Annotated[float, Chance] | None = json_field(default=None)
     on_place: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     placeable_carried_blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
     randomly_placeable_blocks: list[PlaceableBlock] = json_field(
         default_factory=list, omit_default=True
@@ -3385,7 +3385,7 @@ class EntityAIRandomSearchAndDig(AIGoal):
     spawn_item_pos_offset: float | None = json_field(default=None)
     speed_multiplier: float | None = json_field(default=None)
     target_blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
     target_dig_position_offset: float | None = json_field(default=None)
 
@@ -4448,9 +4448,9 @@ class EntityAITakeBlock(AIGoal):
     identifier = "minecraft:behavior.take_block"
 
     affected_by_griefing_rule: bool | None = json_field(default=None)
-    blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
-    ) = json_field(default=None)
+    blocks: list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None = (
+        json_field(default=None)
+    )
     can_take: Filter | None = json_field(default=None)
     chance: Annotated[float, Chance] | None = json_field(default=None)
     on_take: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
@@ -4701,7 +4701,7 @@ class EntityAITransportItems(AIGoal):
     allow_simultaneous_interaction: bool | None = json_field(default=None)
     allowed_items: list[Annotated[str | Item, ItemId]] | None = json_field(default=None)
     destination_container_types: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
     disallowed_items: list[Annotated[str | Item, ItemId]] | None = json_field(
         default=None
@@ -4717,7 +4717,7 @@ class EntityAITransportItems(AIGoal):
     search_distance: tuple[int, int] | None = json_field(default=None)
     search_strategy: Literal["nearest", "random"] | None = json_field(default=None)
     source_container_types: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
 
     def __validate__(self) -> None:

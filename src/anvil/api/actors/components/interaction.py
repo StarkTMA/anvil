@@ -11,7 +11,7 @@ from anvil.api.world.loot_tables import LootTable
 from anvil.api.world.trade_tables import TradeTable
 from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
-    AsObject,
+    AsIdentifier,
     AtLeastOne,
     BlockId,
     Chance,
@@ -25,6 +25,7 @@ from anvil.lib.jsonmodel import (
     Keyed,
     MinMax,
     NonNegative,
+    Pairs,
     PropertyName,
     RangeMinMax,
     Trigger,
@@ -841,7 +842,7 @@ class EntityEquipItem(JsonComponent):
     identifier = "minecraft:equip_item"
 
     can_wear_armor: bool | None = json_field(default=None)
-    excluded_items: list[Annotated[str | Item, ItemId, ItemObject]] | None = json_field(
+    excluded_items: list[Annotated[str | Item, ItemObject]] | None = json_field(
         default=None
     )
 
@@ -1219,6 +1220,10 @@ class EntityNameable(JsonComponent):
         return self
 
 
+_EntityRef = Annotated[str | Entity, EntityId, AsIdentifier]
+"""An entity, by its identifier or as an `Entity`, written as its identifier."""
+
+
 class EntityOffspring(JsonComponent):
     """Defines how the entity makes offspring.
 
@@ -1248,12 +1253,8 @@ class EntityOffspring(JsonComponent):
     )
     offspring_pairs: (
         Annotated[
-            list[
-                tuple[
-                    Annotated[str | Entity, EntityId], Annotated[str | Entity, EntityId]
-                ]
-            ],
-            AsObject,
+            list[tuple[_EntityRef, _EntityRef]],
+            Pairs,
         ]
         | None
     ) = json_field(default=None)
@@ -1407,8 +1408,8 @@ class EntityTamemount(JsonComponent):
     identifier = "minecraft:tamemount"
 
     attempt_temper_mod: int | None = json_field(default=None)
-    auto_reject_items: list[Annotated[str | Item, ItemId, ItemObject]] | None = (
-        json_field(default=None)
+    auto_reject_items: list[Annotated[str | Item, ItemObject]] | None = json_field(
+        default=None
     )
     feed_items: list[FeedItem] = json_field(default_factory=list, omit_default=True)
     feed_text: str | None = json_field(default=None)

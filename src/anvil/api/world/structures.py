@@ -12,7 +12,6 @@ from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
     AtLeastOne,
-    BlockId,
     BlockSpecifier,
     Chance,
     Identifier,
@@ -74,9 +73,7 @@ class _BlockPredicate(JsonObject):
         | None
     ) = None
     block: str | None = None
-    block_state: (
-        Annotated[str | Block | BlockDescriptor, BlockId, BlockSpecifier] | None
-    ) = None
+    block_state: Annotated[str | Block | BlockDescriptor, BlockSpecifier] | None = None
     probability: Annotated[float, Chance] | None = None
     tag: str | None = None
 
@@ -269,9 +266,7 @@ class _ProcessorRule(JsonObject):
     position_predicate: _PositionPredicate = json_field(
         default_factory=_PositionPredicate
     )
-    output_state: (
-        Annotated[str | Block | BlockDescriptor, BlockId, BlockSpecifier] | None
-    ) = None
+    output_state: Annotated[str | Block | BlockDescriptor, BlockSpecifier] | None = None
     block_entity_modifier: _BlockEntityModifier = json_field(
         default_factory=_BlockEntityModifier
     )

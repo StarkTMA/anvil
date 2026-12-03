@@ -149,7 +149,7 @@ class InsideBlockWatch(JsonObject):
         exited_block_event (EventTrigger | str, optional): Event to run when the entity exits the block.
     """
 
-    block: Annotated[str | Block | BlockDescriptor, BlockId, BlockObject] = json_field()
+    block: Annotated[str | Block | BlockDescriptor, BlockObject] = json_field()
     entered_block_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
         default=None
     )

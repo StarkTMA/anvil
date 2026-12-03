@@ -10,7 +10,6 @@ from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.core.components import EventTrigger
 from anvil.lib.jsonmodel import (
     AsIdentifier,
-    AsObject,
     BlockObject,
     Bounds,
     Chance,
@@ -32,6 +31,7 @@ from anvil.lib.jsonmodel import (
     MinMax,
     NonNegative,
     Ordered,
+    Pairs,
     Positive,
     PropertyName,
     RangeMinMax,
@@ -256,7 +256,7 @@ def test_keyed_wrapped_and_object_shapes():
         block: Annotated[str | Block | BlockDescriptor, BlockObject] | None = (
             json_field(default=None)
         )
-        pairs: Annotated[list[tuple[str, str]], AsObject] | None = json_field(
+        pairs: Annotated[list[tuple[str, str]], Pairs] | None = json_field(
             default=None
         )
 
