@@ -5,8 +5,27 @@ A class that shares its name with one of `anvil.api.actors.components` extends i
 every argument of the public class, and its docstring lists only what it adds.
 """
 
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
+from anvil.api.actors.components.ai_goals import (
+    EntityAILookAtEntity as _EntityAILookAtEntity,
+)
+from anvil.api.actors.components.ai_goals import (
+    EntityAILookAtPlayer as _EntityAILookAtPlayer,
+)
+from anvil.api.actors.components.ai_goals import (
+    EntityAILookAtTarget as _EntityAILookAtTarget,
+)
+from anvil.api.actors.components.ai_goals import (
+    EntityAILookAtTradingPlayer as _EntityAILookAtTradingPlayer,
+)
+from anvil.api.actors.components.ai_goals import (
+    EntityAIRandomLookAround as _EntityAIRandomLookAround,
+)
+from anvil.api.actors.components.ai_goals import (
+    EntityAIRandomLookAroundAndSit as _EntityAIRandomLookAroundAndSit,
+)
 from anvil.api.actors.components.ai_goals import (
     EntityAITimerFlag1 as _EntityAITimerFlag1,
 )
@@ -46,6 +65,12 @@ from anvil.lib.jsonmodel.enums import FilterSubject
 from anvil.lib.translator import AnvilTranslator
 
 __all__ = [
+    "EntityAILookAtEntity",
+    "EntityAILookAtPlayer",
+    "EntityAILookAtTarget",
+    "EntityAILookAtTradingPlayer",
+    "EntityAIRandomLookAround",
+    "EntityAIRandomLookAroundAndSit",
     "EntityAITimerFlag1",
     "EntityAITimerFlag2",
     "EntityAITimerFlag3",
@@ -146,6 +171,95 @@ class EntityAITimerFlag3(_EntityAITimerFlag3):
     """
 
     trigger_on_end_when_interrupted: bool | None = json_field(default=None)
+
+
+@dataclass(kw_only=True, eq=False)
+class _LookTurnSpeed:
+    """The head turn speeds that Minecraft beta (preview) releases add to the look goals.
+    A plain dataclass with empty slots rather than a `JsonObject`, because two `JsonObject`
+    bases cannot be mixed. List it first so its fields are written last.
+    """
+
+    __slots__ = ()
+
+    turn_speed_horizontal: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None
+    )
+    turn_speed_vertical: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None
+    )
+
+
+@beta
+class EntityAILookAtEntity(_LookTurnSpeed, _EntityAILookAtEntity):
+    """[BETA] `minecraft:behavior.look_at_entity` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        turn_speed_horizontal (float, optional): The maximum speed, in degrees per second, at which the mob turns its head left or right (yaw) toward the target, from 0 to 3600. Game default 200.
+        turn_speed_vertical (float, optional): The maximum speed, in degrees per second, at which the mob turns its head up or down (pitch) toward the target, from 0 to 3600. Game default 800.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_look_at_entity)
+    """
+
+
+@beta
+class EntityAILookAtPlayer(_LookTurnSpeed, _EntityAILookAtPlayer):
+    """[BETA] `minecraft:behavior.look_at_player` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        turn_speed_horizontal (float, optional): The maximum speed, in degrees per second, at which the mob turns its head left or right (yaw) toward the target, from 0 to 3600. Game default 200.
+        turn_speed_vertical (float, optional): The maximum speed, in degrees per second, at which the mob turns its head up or down (pitch) toward the target, from 0 to 3600. Game default 800.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_look_at_player)
+    """
+
+
+@beta
+class EntityAILookAtTarget(_LookTurnSpeed, _EntityAILookAtTarget):
+    """[BETA] `minecraft:behavior.look_at_target` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        turn_speed_horizontal (float, optional): The maximum speed, in degrees per second, at which the mob turns its head left or right (yaw) toward the target, from 0 to 3600. Game default 200.
+        turn_speed_vertical (float, optional): The maximum speed, in degrees per second, at which the mob turns its head up or down (pitch) toward the target, from 0 to 3600. Game default 800.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_look_at_target)
+    """
+
+
+@beta
+class EntityAILookAtTradingPlayer(_LookTurnSpeed, _EntityAILookAtTradingPlayer):
+    """[BETA] `minecraft:behavior.look_at_trading_player` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        turn_speed_horizontal (float, optional): The maximum speed, in degrees per second, at which the mob turns its head left or right (yaw) toward the target, from 0 to 3600. Game default 200.
+        turn_speed_vertical (float, optional): The maximum speed, in degrees per second, at which the mob turns its head up or down (pitch) toward the target, from 0 to 3600. Game default 800.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_look_at_trading_player)
+    """
+
+
+@beta
+class EntityAIRandomLookAround(_LookTurnSpeed, _EntityAIRandomLookAround):
+    """[BETA] `minecraft:behavior.random_look_around` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        turn_speed_horizontal (float, optional): The maximum speed, in degrees per second, at which the mob turns its head left or right (yaw) toward the target, from 0 to 3600. Game default 200.
+        turn_speed_vertical (float, optional): The maximum speed, in degrees per second, at which the mob turns its head up or down (pitch) toward the target, from 0 to 3600. Game default 800.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_random_look_around)
+    """
+
+
+@beta
+class EntityAIRandomLookAroundAndSit(_LookTurnSpeed, _EntityAIRandomLookAroundAndSit):
+    """[BETA] `minecraft:behavior.random_look_around_and_sit` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        turn_speed_horizontal (float, optional): The maximum speed, in degrees per second, at which the mob turns its head left or right (yaw) toward the target, from 0 to 3600. Game default 200.
+        turn_speed_vertical (float, optional): The maximum speed, in degrees per second, at which the mob turns its head up or down (pitch) toward the target, from 0 to 3600. Game default 800.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_random_look_around_and_sit)
+    """
 
 
 # endregion

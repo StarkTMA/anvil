@@ -1996,7 +1996,31 @@ class EntityAILeapAtTarget(AIGoal):
     yd: float | None = json_field(default=None)
 
 
-class EntityAILookAtEntity(AIGoal):
+class LookAtAIGoal(AIGoal, abstract=True):
+    """Base of the AI goals that turn the entity's head toward another entity.
+
+    Args:
+        angle_of_view_horizontal (int, optional): The angle in degrees that the mob can see rotated on the Y-axis (left-right). Game default 360.
+        angle_of_view_vertical (int, optional): The angle in degrees that the mob can see rotated on the X-axis (up-down). Game default 360.
+        look_distance (float, optional): The distance in blocks from which the entity will look at the nearest entity. Game default 8.
+        look_time (float | tuple[float, float], optional): Time range to look at the nearest entity.
+        probability (float, optional): The probability of looking at the target. A value of 1.00 is 100%. Game default 0.02.
+    """
+
+    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
+        default=None
+    )
+    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
+        default=None
+    )
+    look_distance: float | None = json_field(default=None)
+    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
+        default=None
+    )
+    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
+
+
+class EntityAILookAtEntity(LookAtAIGoal):
     """Compels an entity to look at a specific entity by rotating the `head` bone pose within a set limit.
 
     Args:
@@ -2014,21 +2038,10 @@ class EntityAILookAtEntity(AIGoal):
 
     identifier = "minecraft:behavior.look_at_entity"
 
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
     filters: Filter | None = json_field(default=None)
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
 
 
-class EntityAILookAtPlayer(AIGoal):
+class EntityAILookAtPlayer(LookAtAIGoal):
     """Compels an entity to look at the player by rotating the `head` bone pose within a set limit.
 
     Args:
@@ -2046,21 +2059,10 @@ class EntityAILookAtPlayer(AIGoal):
 
     identifier = "minecraft:behavior.look_at_player"
 
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
     target_distance: float | None = json_field(default=None)
 
 
-class EntityAILookAtTarget(AIGoal):
+class EntityAILookAtTarget(LookAtAIGoal):
     """Compels an entity to look at the target by rotating the head bone pose within a set limit.
 
     Args:
@@ -2077,20 +2079,8 @@ class EntityAILookAtTarget(AIGoal):
 
     identifier = "minecraft:behavior.look_at_target"
 
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
 
-
-class EntityAILookAtTradingPlayer(AIGoal):
+class EntityAILookAtTradingPlayer(LookAtAIGoal):
     """Compels an entity to look at the player that is currently trading with the entity.
 
     Args:
@@ -2106,18 +2096,6 @@ class EntityAILookAtTradingPlayer(AIGoal):
     """
 
     identifier = "minecraft:behavior.look_at_trading_player"
-
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
 
 
 class EntityAIMakeLove(AIGoal):

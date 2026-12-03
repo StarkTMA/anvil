@@ -115,6 +115,41 @@ def test_ai_goal_entity_types():
     }
 
 
+def test_beta_look_goals_turn_speed(monkeypatch):
+    from anvil.beta.actors.components import (
+        EntityAILookAtEntity,
+        EntityAILookAtPlayer,
+        EntityAILookAtTarget,
+        EntityAILookAtTradingPlayer,
+        EntityAIRandomLookAround,
+        EntityAIRandomLookAroundAndSit,
+    )
+    from anvil.lib.config import CONFIG
+
+    goals = (
+        EntityAILookAtEntity,
+        EntityAILookAtPlayer,
+        EntityAILookAtTarget,
+        EntityAILookAtTradingPlayer,
+        EntityAIRandomLookAround,
+        EntityAIRandomLookAroundAndSit,
+    )
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityAILookAtTarget(turn_speed_horizontal=90))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    for goal in goals:
+        assert payload(goal(turn_speed_horizontal=90, turn_speed_vertical=45.5)) == {
+            "turn_speed_horizontal": 90,
+            "turn_speed_vertical": 45.5,
+        }
+        assert payload(goal()) == {}
+        with pytest.raises(ValueError):
+            payload(goal(turn_speed_horizontal=-1))
+        with pytest.raises(ValueError):
+            payload(goal(turn_speed_vertical=3601))
+
+
 def test_ai_goal_ranges_and_triggers():
     from anvil.api.actors.components import (
         EntityAIGoHome,
