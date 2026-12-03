@@ -462,7 +462,7 @@ class BlockServer(JsonFile[_BlockServerFile]):
                 f"Block {self.identifier} uses the multi_block trait but has no BlockMovable "
                 "in the root components. The game rejects multi_block blocks without "
                 "'minecraft:movable'; add one, for example "
-                "BlockMovable(movement_type=\"immovable\")."
+                'BlockMovable(movement_type="immovable").'
             )
         self._before_export()
         return super().__export__()

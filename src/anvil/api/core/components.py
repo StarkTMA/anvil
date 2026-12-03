@@ -5,6 +5,7 @@ from typing import Annotated, ClassVar
 from anvil.api.core.filters import Filter
 from anvil.api.logic.molang import Molang
 from anvil.lib.jsonmodel import (
+    EventName,
     JsonComponent,
     JsonContainer,
     JsonObject,
@@ -37,7 +38,7 @@ class EventTrigger(JsonObject):
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/definitions/nestedtables/triggers)
     """
 
-    event: str = json_field()
+    event: Annotated[str, EventName] = json_field()
     filters: Filter | None = json_field(default=None)
     target: FilterSubject | None = json_field(default=None)
 

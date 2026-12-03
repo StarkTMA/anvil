@@ -11,6 +11,7 @@ from anvil.lib.jsonmodel import (
     ExactRangeMinMax,
     InRange,
     JsonObject,
+    beta,
     json_field,
 )
 
@@ -54,8 +55,9 @@ class _CrevasseFeatureFile(JsonObject):
         self.feature = feature
 
 
+@beta
 class CrevasseFeature(Feature[_CrevasseFeatureFile]):
-    """[UNAVAILABLE] Carves a winding, tapered crevasse into an exposed terrain surface.
+    """[BETA] [UNAVAILABLE] Carves a winding, tapered crevasse into an exposed terrain surface.
 
     The crevasse follows nearby terrain and extends in opposite directions from its
     placement position. Its width and depth taper toward both ends, and its lower portion

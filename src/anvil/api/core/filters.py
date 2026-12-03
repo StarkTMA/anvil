@@ -4,8 +4,9 @@ from typing import TYPE_CHECKING, Any
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.vanilla import MinecraftBiomeTags, MinecraftBiomeTypes
-from anvil.lib.config import CONFIG
+from anvil.lib.config import CONFIG, require_experimental
 from anvil.lib.jsonmodel.enums import (
+    BetaStrEnum,
     Difficulty,
     FilterEquipmentDomain,
     FilterOperation,
@@ -994,6 +995,8 @@ class Filter:
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
+        if isinstance(value, BetaStrEnum):
+            require_experimental(f"Filter.is_biome {value}")
         return Filter("is_biome", subject, operator, None, str(value))
 
     @classmethod

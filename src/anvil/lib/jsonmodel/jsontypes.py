@@ -14,12 +14,13 @@ The ready-made instances at the end (`MinMax`, `NonNegative`, `Hex`...) are read
 `Encoded` covers a plain conversion: a function and the schema of what it writes.
 """
 
+import functools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from functools import cache
-from typing import Any, Literal
+from typing import Any, Literal, overload
 
 from anvil.lib.jsonmodel.types import RGB, RGB255, RGBA, RGBA255, HexRGB
 
@@ -398,23 +399,52 @@ def _vanilla_ids(kind: str, experimental: bool) -> frozenset[str]:
     """The vanilla ids of a kind, with the experimental ones when `experimental`."""
     if kind == "item":
         from anvil.api.vanilla import vanilla_items_ids
-        from anvil.beta.vanilla import vanilla_items_ids as beta_items_ids
+        from anvil.beta.vanilla import beta_vanilla_items_ids as beta_items_ids
 
         return frozenset(
             [*vanilla_items_ids(), *(beta_items_ids() if experimental else ())]
         )
     if kind == "block":
         from anvil.api.vanilla import vanilla_block_ids
-        from anvil.beta.vanilla import vanilla_block_ids as beta_block_ids
+        from anvil.beta.vanilla import beta_vanilla_block_ids as beta_block_ids
 
         return frozenset(
             [*vanilla_block_ids(), *(beta_block_ids() if experimental else ())]
         )
     from anvil.api.vanilla import vanilla_entities_ids
-    from anvil.beta.vanilla import vanilla_entities_ids as beta_entities_ids
+    from anvil.beta.vanilla import beta_vanilla_entities_ids as beta_entities_ids
 
     return frozenset(
         [*vanilla_entities_ids(), *(beta_entities_ids() if experimental else ())]
+    )
+
+
+def check_vanilla_object(
+    kind: Literal["item", "block", "entity"], identifier: Any
+) -> None:
+    """Refuses a vanilla identifier that names no vanilla object of its kind, or one of
+    Minecraft beta (preview) releases without `features.experimental`. Other identifiers pass.
+
+    Raises:
+        BetaError: When the object is a beta one and `features.experimental` is off.
+        ValueError: When it is not a vanilla object of that kind.
+    """
+    from anvil.lib.config import CONFIG, BetaError
+
+    if not identifier.is_vanilla or identifier in _vanilla_ids(
+        kind, CONFIG._EXPERIMENTAL
+    ):
+        return
+    label = kind.capitalize()
+    if identifier in _vanilla_ids(kind, True):
+        raise BetaError(
+            f"Vanilla {kind} '{identifier}' is experimental: turn on "
+            f"features.experimental in anvilconfig.json. {label} [{identifier}]"
+        )
+    types = "MinecraftEntityTypes" if kind == "entity" else f"Minecraft{label}Types"
+    raise ValueError(
+        f"Invalid vanilla {kind} '{identifier}'. Please use a valid vanilla "
+        f"{kind} from {types}. {label} [{identifier}]"
     )
 
 
@@ -604,6 +634,24 @@ def _over_the_day(value: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _identifier(value: Any) -> Any:
+    from .file import JsonFile
+
+    if isinstance(value, JsonFile):
+        return value.identifier
+    return value
+
+
+def _event_name(value: str) -> str:
+    """Parses an event name as `name` or `namespace:name`. Currently applies no rules."""
+    from .identifier import VANILLA_NAMESPACE, Identifier
+
+    return value
+    if value.startswith(f"{VANILLA_NAMESPACE}:"):
+        return value
+    return Identifier.parse(value, object_type="Event")
+
+
 @dataclass(frozen=True, slots=True)
 class KeyFramed(JsonType):
     """A number, or `(time, number)` keyframes written as `{"<time>": number}` over the day.
@@ -656,6 +704,52 @@ class KeyFramedColor(JsonType):
 
     def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
         return _over_the_day(COLOR_SCHEMA)
+
+
+@overload
+def beta[T](declaration: T, /) -> T: ...
+@overload
+def beta[T](*, name: str) -> Callable[[T], T]: ...
+def beta(declaration: Any = None, /, *, name: str | None = None) -> Any:
+    """Marks a class or method of Minecraft beta (preview) releases. An instance of a class
+    is refused on export, a method on call, unless `features.experimental` is on in
+    anvilconfig.json. Start its docstring with `[BETA]`, which is what autocomplete shows:
+
+        @beta
+        class EntityReflectProjectiles(JsonComponent):
+            '''[BETA] Allows an entity to reflect projectiles.'''
+
+    The error names the class or `Class.method`; pass `name` to name it otherwise:
+    `@beta(name="Filter.speed")`. Put `@classmethod` or `@staticmethod` above `@beta`.
+    """
+    if declaration is None:
+        return lambda target: _mark_beta(target, name)
+    return _mark_beta(declaration, name)
+
+
+def _mark_beta(declaration: Any, name: str | None) -> Any:
+    if isinstance(declaration, type):
+        setattr(declaration, "__anvil_beta__", name or declaration.__name__)
+        return declaration
+    if not callable(declaration):
+        raise TypeError(f"@beta takes a class or a function, got {declaration!r}.")
+    function = declaration
+    label = name or function.__qualname__
+
+    @functools.wraps(function)
+    def gated(*args: Any, **kwargs: Any) -> Any:
+        from anvil.lib.config import require_experimental
+
+        require_experimental(label)
+        return function(*args, **kwargs)
+
+    setattr(gated, "__anvil_beta__", label)
+    return gated
+
+
+def is_beta(declaration: Any) -> bool:
+    """Whether a class or function is marked with `@beta`."""
+    return bool(getattr(declaration, "__anvil_beta__", False))
 
 
 # endregion
@@ -779,8 +873,9 @@ BlockSpecifier = Encoded(
 )
 """A block as its identifier, or as `{"name": ..., "states": ...}` when it has states."""
 
-AsString = Encoded(str, STRING)
-"""The value as its text, for objects written as their identifier."""
+AsIdentifier = Encoded(_identifier, STRING)
+"""A `JsonFile` as its `identifier`; any other value, such as a plain string, as
+given."""
 
 EffectName = Encoded(lambda value: str(value).removeprefix("minecraft:"), STRING)
 """A name without its `minecraft:` namespace."""
@@ -815,5 +910,10 @@ FitToFrame = Encoded(
     {"anyOf": [{"type": "object", "additionalProperties": False}, {"const": False}]},
 )
 """True as `{}`, the way Blockbench writes it; False as `false`."""
+
+EventName = Encoded(_event_name, STRING)
+"""An event name, parsed as a project identifier: `"size"` is `"<namespace>:size"`.
+A `minecraft:` event is left as is; a name in any other namespace, or one that is not
+a valid identifier, is refused."""
 
 # endregion

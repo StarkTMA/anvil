@@ -7,7 +7,7 @@ from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.items.items import Item
-from anvil.lib.config import CONFIG, Pack
+from anvil.lib.config import CONFIG, Pack, require_experimental
 from anvil.lib.format_versions import LOOT_TABLE_VERSION
 from anvil.lib.jsonmodel import (
     AtLeastOne,
@@ -633,10 +633,51 @@ class _FurnaceSmelt(JsonObject):
     conditions: _LootConditions = json_field(default_factory=_LootConditions)
 
 
+class _CarryOverBlockEntityData(JsonObject):
+    function: Literal["carry_over_block_entity_data"] = json_field(
+        default="carry_over_block_entity_data", init=False
+    )
+    dynamic_properties: bool | None = json_field(default=None)
+    entity_storage: bool | None = json_field(default=None)
+
+
 class _TraderMaterialType(JsonObject):
     function: Literal["trader_material_type"] = json_field(
         default="trader_material_type", init=False
     )
+
+
+type _LootFunction = (
+    _EnchantBookForTrading
+    | _EnchantRandomGear
+    | _EnchantRandomly
+    | _EnchantWithLevels
+    | _SetPotion
+    | _SpecificEnchants
+    | _LootingEnchant
+    | _RandomAuxValue
+    | _RandomBlockState
+    | _RandomDye
+    | _SetActorId
+    | _SetBannerDetails
+    | _SetBookContents
+    | _SetCount
+    | _SetDamage
+    | _SetData
+    | _SetDataFromColorIndex
+    | _SetLore
+    | _SetName
+    | _ExplorationMap
+    | _FillContainer
+    | _FurnaceSmelt
+    | _TraderMaterialType
+    | _ExplosionDecay
+    | _SetStewEffect
+    | _SetOminousBottleAmplifier
+    | _SetArmorTrim
+    | _CarryOverBlockEntityData
+)
+"""Every function a loot entry or trade item takes."""
 
 
 class _LootFunctionBuilder:
@@ -938,38 +979,30 @@ class _LootFunctions(JsonValue, _LootFunctionBuilder):
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/documents/lootandtradetablefunctions?view=minecraft-bedrock-stable)
     """
 
-    functions: list[
-        _EnchantBookForTrading
-        | _EnchantRandomGear
-        | _EnchantRandomly
-        | _EnchantWithLevels
-        | _SetPotion
-        | _SpecificEnchants
-        | _LootingEnchant
-        | _RandomAuxValue
-        | _RandomBlockState
-        | _RandomDye
-        | _SetActorId
-        | _SetBannerDetails
-        | _SetBookContents
-        | _SetCount
-        | _SetDamage
-        | _SetData
-        | _SetDataFromColorIndex
-        | _SetLore
-        | _SetName
-        | _ExplorationMap
-        | _FillContainer
-        | _FurnaceSmelt
-        | _TraderMaterialType
-        | _ExplosionDecay
-        | _SetStewEffect
-        | _SetOminousBottleAmplifier
-        | _SetArmorTrim
-    ] = json_field(default_factory=list)
+    functions: list[_LootFunction] = json_field(default_factory=list)
 
     def _add_function(self, function: JsonObject) -> None:
         self.functions.append(function)
+
+    def CarryOverBlockEntityData(
+        self,
+        dynamic_properties: bool | None = None,
+        entity_storage: bool | None = None,
+    ):
+        """Makes the dropped block item keep the block entity data of the broken block.
+
+        Args:
+            dynamic_properties (bool, optional): Whether the item keeps the block's dynamic properties. Game default false.
+            entity_storage (bool, optional): [BETA] Whether the item keeps the entities stored in the block. Needs `features.experimental` in anvilconfig.json. Game default false.
+        """
+        if entity_storage is not None:
+            require_experimental("CarryOverBlockEntityData entity_storage")
+        self._add_function(
+            _CarryOverBlockEntityData(
+                dynamic_properties=dynamic_properties, entity_storage=entity_storage
+            )
+        )
+        return self
 
 
 # endregion
@@ -998,6 +1031,68 @@ class _LootPoolEntry(JsonObject):
         return self
 
 
+def _new_entry(
+    entry: str | Block | BlockDescriptor | Item | LootTable | None,
+    count: int,
+    weight: int,
+) -> _LootPoolEntry:
+    """An item or block entry, a loot table entry, or an empty entry for None."""
+    if entry is None:
+        entry_type, name = LootPoolType.Empty, None
+    elif isinstance(entry, LootTable):
+        entry_type, name = LootPoolType.LootTable, entry.table_path
+    else:
+        entry_type, name = LootPoolType.Item, str(entry)
+    return _LootPoolEntry(type=entry_type, name=name, count=count, weight=weight)
+
+
+class _LootAlternativesEntry(JsonObject):
+    """[BETA] An `alternatives` entry: its own conditions are checked first, then the first
+    child whose conditions pass is picked. A child without conditions stops the children after
+    it from ever being picked."""
+
+    type: Literal["alternatives"] = json_field(default="alternatives", init=False)
+    conditions: _LootConditions = json_field(default_factory=_LootConditions)
+    children: list[_LootPoolEntry | _LootAlternativesEntry] = json_field(
+        default_factory=list
+    )
+
+    def entry(
+        self,
+        entry: str | Block | BlockDescriptor | Item | LootTable | None,
+        count: int = 1,
+        weight: int = 1,
+    ) -> _LootPoolEntry:
+        """Adds a child, checked after the children added before it.
+
+        Args:
+            entry (Block | BlockDescriptor | Item | str | LootTable | None):
+                An item or block, another loot table, or None for a child that drops nothing.
+            count (int, optional): The child's count. Defaults to 1.
+            weight (int, optional): Its weight in the pool's pick, at least 1.
+
+        Returns:
+            _LootPoolEntry: The child, to add functions and conditions to.
+        """
+        child = _new_entry(entry, count, weight)
+        self.children.append(child)
+        return child
+
+    def alternatives(self) -> _LootAlternativesEntry:
+        """Adds a nested `alternatives` entry as a child.
+
+        Returns:
+            _LootAlternativesEntry: The nested entry, to add children and conditions to.
+        """
+        child = _LootAlternativesEntry()
+        self.children.append(child)
+        return child
+
+    def __validate__(self) -> None:
+        if not self.children:
+            raise ValueError("An alternatives loot entry needs at least one child.")
+
+
 class _LootPoolTiers(JsonObject):
     """Tiers of a pool: the entry is picked by tier rather than by weight."""
 
@@ -1014,7 +1109,9 @@ class _LootPool(JsonObject):
     rolls: Annotated[int | tuple[int, int], MinMax] = json_field(default=1)
     tiers: _LootPoolTiers | None = None
     conditions: _LootConditions = json_field(default_factory=_LootConditions)
-    entries: list[_LootPoolEntry] = json_field(default_factory=list)
+    entries: list[_LootPoolEntry | _LootAlternativesEntry] = json_field(
+        default_factory=list
+    )
 
     def set_tiers(
         self, bonus_chance: float = 0.0, bonus_rolls: int = 0, initial_range: int = 0
@@ -1053,17 +1150,28 @@ class _LootPool(JsonObject):
         Returns:
             _LootPoolEntry: The entry, to add functions and conditions to.
         """
-        if entry is None:
-            entry_type, name = LootPoolType.Empty, None
-        elif isinstance(entry, LootTable):
-            entry_type, name = LootPoolType.LootTable, entry.table_path
-        else:
-            entry_type, name = LootPoolType.Item, str(entry)
-        pool_entry = _LootPoolEntry(
-            type=entry_type, name=name, count=count, weight=weight
-        )
+        pool_entry = _new_entry(entry, count, weight)
         self.entries.append(pool_entry)
         return pool_entry
+
+    def alternatives(self) -> _LootAlternativesEntry:
+        """[BETA] Adds an `alternatives` entry: of its children, the first whose conditions
+        pass takes part in the pool's pick, with its own weight, quality and functions. Needs
+        `features.experimental`.
+
+        ```python
+        alternatives = pool.alternatives()
+        alternatives.entry("minecraft:diamond").conditions.killed_by_player_or_pets()
+        alternatives.entry("minecraft:stick")
+        ```
+
+        Returns:
+            _LootAlternativesEntry: The entry, to add children and conditions to.
+        """
+        require_experimental("LootPool.alternatives")
+        alternatives = _LootAlternativesEntry()
+        self.entries.append(alternatives)
+        return alternatives
 
 
 class _LootTableFile(JsonObject):

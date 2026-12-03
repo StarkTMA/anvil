@@ -11,7 +11,7 @@ from anvil.api.pbr.lighting import LightingSettings
 from anvil.api.pbr.water import WaterSettings
 from anvil.api.vanilla import MinecraftBiomeTags, MinecraftBiomeTypes
 from anvil.lib.jsonmodel import (
-    AsString,
+    AsIdentifier,
     BlockId,
     Chance,
     ColorMap,
@@ -916,7 +916,9 @@ class BiomeClientAtmosphereIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:atmosphere_identifier"
 
-    atmosphere_identifier: Annotated[AtmosphericSettings | str, AsString] = json_field()
+    atmosphere_identifier: Annotated[AtmosphericSettings | str, AsIdentifier] = (
+        json_field()
+    )
 
 
 class BiomeClientMusic(BiomeClientComponent):
@@ -950,7 +952,7 @@ class BiomeClientColorGradingIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:color_grading_identifier"
 
-    color_grading_identifier: Annotated[ColorGradingSettings | str, AsString] = (
+    color_grading_identifier: Annotated[ColorGradingSettings | str, AsIdentifier] = (
         json_field()
     )
 
@@ -966,7 +968,7 @@ class BiomeClientCubemapIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:cubemap_identifier"
 
-    cubemap_identifier: Annotated[CubeMapSettings | str, AsString] = json_field()
+    cubemap_identifier: Annotated[CubeMapSettings | str, AsIdentifier] = json_field()
 
 
 class BiomeClientDryFoliageColor(BiomeClientComponent):
@@ -996,7 +998,7 @@ class BiomeClientFogAppearance(BiomeClientComponent):
 
     identifier = "minecraft:fog_appearance"
 
-    fog_identifier: Annotated[FogSettings | str, AsString] = json_field()
+    fog_identifier: Annotated[FogSettings | str, AsIdentifier] = json_field()
 
 
 class BiomeClientFoliageAppearance(BiomeClientComponent):
@@ -1046,7 +1048,7 @@ class BiomeClientLightingIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:lighting_identifier"
 
-    lighting_identifier: Annotated[LightingSettings | str, AsString] = json_field()
+    lighting_identifier: Annotated[LightingSettings | str, AsIdentifier] = json_field()
 
 
 class BiomeClientPrecipitation(BiomeClientComponent):
@@ -1121,7 +1123,7 @@ class BiomeClientWaterIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:water_identifier"
 
-    water_identifier: Annotated[WaterSettings | str, AsString] = json_field()
+    water_identifier: Annotated[WaterSettings | str, AsIdentifier] = json_field()
 
 
 # endregion

@@ -171,6 +171,7 @@ from anvil.api.actors.components.ai_goals import (
     EntityAIWorkComposter,
     EntityTypesAIGoal,
     GoalEntityType,
+    LookAtAIGoal,
     PlaceableBlock,
     PotionChoice,
     SendEventChoice,

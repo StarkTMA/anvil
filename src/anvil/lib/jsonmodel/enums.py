@@ -3,6 +3,13 @@
 from enum import StrEnum
 
 
+class BetaStrEnum(StrEnum):
+    """The base of the vanilla enums of Minecraft beta (preview) releases, such as
+    `MinecraftBetaEffects`. Exporting one of their members refuses without
+    `features.experimental` in anvilconfig.json.
+    """
+
+
 class Target(StrEnum):
     """
     Enumeration for the types of targets that can be selected in Minecraft.

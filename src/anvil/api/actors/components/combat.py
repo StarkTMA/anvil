@@ -15,6 +15,7 @@ from anvil.lib.jsonmodel import (
     Chance,
     EffectName,
     EntityId,
+    EventName,
     ExactMinMax,
     IndexInto,
     InRange,
@@ -75,8 +76,8 @@ class EquipmentChangeSlot(JsonObject):
         ]
         | None
     ) = json_field(default=None)
-    on_equip: str | None = json_field(default=None)
-    on_unequip: str | None = json_field(default=None)
+    on_equip: Annotated[str, EventName] | None = json_field(default=None)
+    on_unequip: Annotated[str, EventName] | None = json_field(default=None)
 
 
 class AmbientSoundEvent(JsonObject):
@@ -100,7 +101,7 @@ class BlockBreakWatch(JsonObject):
     """
 
     block_list: list[Annotated[str | Block | BlockDescriptor, BlockId]] = json_field()
-    on_block_broken: str = json_field()
+    on_block_broken: Annotated[str, EventName] = json_field()
 
 
 class DamageCondition(JsonObject):
@@ -251,7 +252,7 @@ class Subsensor(JsonObject):
         y_offset (float, optional): Vertical offset applied to the entity's position. Game default 0.
     """
 
-    event: str = json_field()
+    event: Annotated[str, EventName] = json_field()
     event_filters: Filter | None = json_field(default=None)
     cooldown: float | None = json_field(default=None)
     maximum_count: int | None = json_field(default=None)
@@ -578,7 +579,9 @@ class SpawnedEntity(JsonObject):
 
     spawn_entity: Annotated[str | Entity, EntityId] | None = json_field(default=None)
     spawn_item: Annotated[str | Item, ItemId] | None = json_field(default=None)
-    spawn_event: EventTrigger | str | None = json_field(default=None)
+    spawn_event: EventTrigger | Annotated[str, EventName] | None = json_field(
+        default=None
+    )
     spawn_item_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
         default=None
     )

@@ -13,10 +13,10 @@ from anvil.api.core.core import ANVIL
 from anvil.api.items.components import ItemIcon
 from anvil.api.pbr.texture_set import TextureSet
 from anvil.api.textures import (
+    BlockTexture,
     FlipBookTexturesObject,
     ItemTexturesObject,
     TerrainTexturesObject,
-    BlockTexture,
 )
 from anvil.api.vanilla import MinecraftItemTextures, MinecraftTerrainTextures
 from anvil.lib import config

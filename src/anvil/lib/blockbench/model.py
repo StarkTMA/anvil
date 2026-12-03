@@ -1,6 +1,6 @@
 """Converts Blockbench models into geometries, voxel shapes and block culling rules."""
 
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Literal
 
 from anvil.api.logic.molang import Molang
 from anvil.api.models.geometry import (
@@ -43,6 +43,11 @@ class _CullingRule(JsonObject):
 
     direction: BlockFaceValues = json_field()
     geometry_part: _CullingGeometryPart = json_field()
+    cull_against_full_and_opaque: bool = json_field(default=True)
+    condition: (
+        Literal["default", "same_block", "same_block_permutation", "same_culling_layer"]
+        | None
+    ) = json_field(default=None)
 
 
 class _BlockCullingRules(JsonObject):

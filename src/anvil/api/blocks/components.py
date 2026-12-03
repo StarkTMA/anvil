@@ -500,15 +500,14 @@ class BlockCollisionBox(_BlockBoxComponent):
 
     @staticmethod
     def _to_min_max(box: dict[str, Any]) -> Any:
-        from anvil.beta.blocks.components import BlockMinMaxBox
-
         adjusted = [o + shift for o, shift in zip(box["origin"], (8, 0, 8))]
         end = [a + s for a, s in zip(adjusted, box["size"])]
         low = [min(a, e) for a, e in zip(adjusted, end)]
         high = [max(a, e) for a, e in zip(adjusted, end)]
-        return BlockMinMaxBox(
-            min=(16 - high[0], low[1], low[2]), max=(16 - low[0], high[1], high[2])
-        ).__json__()
+        return {
+            "min": [16 - high[0], low[1], low[2]],
+            "max": [16 - low[0], high[1], high[2]],
+        }
 
     @classmethod
     def _warn_deprecated(cls) -> None:

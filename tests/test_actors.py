@@ -115,6 +115,41 @@ def test_ai_goal_entity_types():
     }
 
 
+def test_beta_look_goals_turn_speed(monkeypatch):
+    from anvil.beta.actors.components import (
+        EntityAILookAtEntity,
+        EntityAILookAtPlayer,
+        EntityAILookAtTarget,
+        EntityAILookAtTradingPlayer,
+        EntityAIRandomLookAround,
+        EntityAIRandomLookAroundAndSit,
+    )
+    from anvil.lib.config import CONFIG
+
+    goals = (
+        EntityAILookAtEntity,
+        EntityAILookAtPlayer,
+        EntityAILookAtTarget,
+        EntityAILookAtTradingPlayer,
+        EntityAIRandomLookAround,
+        EntityAIRandomLookAroundAndSit,
+    )
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityAILookAtTarget(turn_speed_horizontal=90))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    for goal in goals:
+        assert payload(goal(turn_speed_horizontal=90, turn_speed_vertical=45.5)) == {
+            "turn_speed_horizontal": 90,
+            "turn_speed_vertical": 45.5,
+        }
+        assert payload(goal()) == {}
+        with pytest.raises(ValueError):
+            payload(goal(turn_speed_horizontal=-1))
+        with pytest.raises(ValueError):
+            payload(goal(turn_speed_vertical=3601))
+
+
 def test_ai_goal_ranges_and_triggers():
     from anvil.api.actors.components import (
         EntityAIGoHome,
@@ -834,7 +869,8 @@ def test_can_stand_on_brittle_ice_needs_experimental(monkeypatch):
 
 
 def test_beta_impact_damage_scales_with_difficulty(monkeypatch):
-    from anvil.beta.actors.components import EntityProjectile, ProjectileImpactDamage
+    from anvil.api.actors.components import EntityProjectile
+    from anvil.beta.actors.components import ProjectileImpactDamage
     from anvil.lib.config import CONFIG
 
     projectile = EntityProjectile().set_on_hit(
@@ -853,7 +889,8 @@ def test_beta_impact_damage_scales_with_difficulty(monkeypatch):
 
 
 def test_beta_impact_damage_death_message_override(monkeypatch):
-    from anvil.beta.actors.components import EntityProjectile, ProjectileImpactDamage
+    from anvil.api.actors.components import EntityProjectile
+    from anvil.beta.actors.components import ProjectileImpactDamage
     from anvil.lib.config import CONFIG
     from anvil.lib.translator import AnvilTranslator
 
@@ -1089,6 +1126,22 @@ def test_beta_speed_filters_need_experimental(monkeypatch, test):
     assert filt.operator == FilterOperation.Less
 
 
+def test_beta_is_owned_by_self_filter(monkeypatch):
+    from anvil.beta.core.filters import Filter
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        Filter.is_owned_by_self()
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    filt = Filter.is_owned_by_self(subject=FilterSubject.Target)
+    assert (filt.test, filt.subject, filt.value) == (
+        "is_owned_by_self",
+        FilterSubject.Target,
+        True,
+    )
+
+
 def test_beta_teleport_has_the_1_26_70_fields(monkeypatch):
     from anvil.beta.actors.components import EntityTeleport
     from anvil.lib.config import CONFIG
@@ -1177,7 +1230,7 @@ def test_beta_trail_writes_the_1_26_70_form(monkeypatch):
 
 
 @pytest.mark.parametrize("experimental", [False, True])
-def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
+def test_internal_event_responses_are_unavailable(monkeypatch, experimental):
     from anvil.api.actors.entity import Entity
     from anvil.lib.config import CONFIG
 
@@ -1190,6 +1243,9 @@ def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
         with pytest.raises(ValueError, match="place_feature is unavailable"):
             node.set_place_feature(feature="testns:spike", target=FilterSubject.Self)
         assert node.place_feature is None
+        with pytest.raises(ValueError, match="spawn_group is unavailable"):
+            node.set_spawn_group(spawn_group="testns:raiders", spawn_offset=(4, 8))
+        assert node.spawn_group is None
     spawned.add_component_groups(["adult"])
     events = AnvilIO._normalize_json_like(entity.server._document)["minecraft:entity"][
         "events"
@@ -1198,3 +1254,171 @@ def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
         "add": {"component_groups": ["adult"]},
         "sequence": [{"randomize": [{"weight": 1}]}],
     }
+
+
+def test_beta_summon_entity(monkeypatch):
+    from anvil.beta.actors.components import (
+        EntityAISummonEntity,
+        SummonChoice,
+        SummonStep,
+    )
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityAISummonEntity(look_at_target=False))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+
+    summon = EntityAISummonEntity(
+        look_at_target=False, require_target_to_start=False
+    ).add_summon_choice(weight=3)
+    summon.summon_choices[0].add_step(
+        entity_type="minecraft:evocation_fang",
+        shape="sphere",
+        size=3,
+        facing="up",
+        on_step_start="started",
+        random_offset=(1, 0.5),
+        randomize_rotation=True,
+        shape_y_offset=2,
+        snap_to_ground_reach=8,
+        spawn_particle="explode",
+    )
+    assert isinstance(summon.summon_choices[0], SummonChoice)
+    assert payload(summon) == {
+        "look_at_target": False,
+        "require_target_to_start": False,
+        "summon_choices": [
+            {
+                "sequence": [
+                    {
+                        "entity_type": "minecraft:evocation_fang",
+                        "shape": "sphere",
+                        "size": 3,
+                        "facing": "up",
+                        "on_step_start": "started",
+                        "random_offset": [1, 0.5],
+                        "randomize_rotation": True,
+                        "shape_y_offset": 2,
+                        "snap_to_ground_reach": 8,
+                        "spawn_particle": "explode",
+                    }
+                ],
+                "weight": 3,
+            }
+        ],
+    }
+
+    with pytest.raises(ValueError, match="snap_to_ground_reach"):
+        payload(SummonStep(entity_type="minecraft:vex", shape="sphere"))
+    with pytest.raises(ValueError, match="snap_to_ground_reach"):
+        payload(SummonStep(entity_type="minecraft:vex", shape_y_offset=1))
+    with pytest.raises(ValueError):
+        payload(SummonStep(entity_type="minecraft:vex", snap_to_ground_reach=65))
+    with pytest.raises(ValueError):
+        payload(SummonChoice(weight=0))
+    with pytest.raises(TypeError):
+        payload(SummonChoice(weight=1.5))
+
+    too_heavy = EntityAISummonEntity()
+    for _ in range(215):
+        too_heavy.add_summon_choice(weight=10000000)
+    with pytest.raises(ValueError, match="add up to"):
+        payload(too_heavy)
+
+    lost = EntityAISummonEntity(require_target_to_continue=False).add_summon_choice(
+        sequence=[SummonStep(entity_type="minecraft:vex", facing="toward_target")]
+    )
+    with pytest.raises(ValueError, match="toward_target"):
+        payload(lost)
+
+
+def test_beta_projectile_lifetime_and_on_expire(monkeypatch):
+    from anvil.api.actors.components import ProjectileSpawnAoeCloud
+    from anvil.beta.actors.components import EntityProjectile
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityProjectile(lifetime=2))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+
+    projectile = EntityProjectile(power=1.5, lifetime=(1, 3)).set_on_expire(
+        spawn_aoe_cloud=ProjectileSpawnAoeCloud()
+    )
+    assert payload(projectile) == {
+        "power": 1.5,
+        "lifetime": {"min": 1, "max": 3},
+        "on_expire": {"spawn_aoe_cloud": {}},
+    }
+    assert payload(EntityProjectile(lifetime=2))["lifetime"] == {"min": 2, "max": 2}
+    with pytest.raises(ValueError, match="requires lifetime"):
+        payload(
+            EntityProjectile().set_on_expire(spawn_aoe_cloud=ProjectileSpawnAoeCloud())
+        )
+    with pytest.raises(ValueError):
+        payload(EntityProjectile(lifetime=-1))
+
+
+def test_beta_on_collision(monkeypatch):
+    from anvil.api.actors.components import EntityIsCollidable
+    from anvil.api.core.filters import Filter
+    from anvil.beta.actors.components import EntityOnCollision
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityOnCollision().add_trigger(event="bumped"))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+
+    collision = EntityOnCollision().add_trigger(
+        event="bounce",
+        filters=Filter.is_family("player", subject=FilterSubject.Other),
+        target=FilterSubject.Other,
+        trigger_mode="continuous",
+    )
+    collision.add_trigger(event="bumped")
+    exported = AnvilIO._normalize_json_like(payload(collision))
+    assert exported["triggers"][1] == {"event": "bumped", "collides_with": "entity"}
+    assert exported["triggers"][0]["target"] == "other"
+    assert exported["triggers"][0]["trigger_mode"] == "continuous"
+    assert exported["triggers"][0]["filters"]["subject"] == "other"
+    assert EntityIsCollidable in EntityOnCollision._requires
+
+    with pytest.raises(ValueError, match="at least one trigger"):
+        payload(EntityOnCollision())
+    with pytest.raises(ValueError, match="self or other"):
+        payload(EntityOnCollision().add_trigger(event="x", target=FilterSubject.Target))
+
+
+def test_beta_immovable(monkeypatch):
+    from anvil.beta.actors.components import EntityImmovable
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        EntityImmovable().__json__()
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    assert EntityImmovable().__json__() == {"minecraft:immovable": {}}
+
+
+def test_beta_deals_no_collision_damage(monkeypatch):
+    from anvil.api.actors.components import EntityIsCollidable
+    from anvil.api.core.filters import Filter
+    from anvil.beta.actors.components import EntityDealsNoCollisionDamage
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityDealsNoCollisionDamage())
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    assert payload(EntityDealsNoCollisionDamage()) == {}
+    exported = AnvilIO._normalize_json_like(
+        payload(
+            EntityDealsNoCollisionDamage(
+                filters=Filter.is_family("player", subject=FilterSubject.Other)
+            )
+        )
+    )
+    assert exported["filters"]["subject"] == "other"
+    assert EntityIsCollidable in EntityDealsNoCollisionDamage._requires

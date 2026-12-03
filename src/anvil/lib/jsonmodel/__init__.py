@@ -26,8 +26,8 @@ from .identifier import VANILLA_NAMESPACE, Identifier
 from .jsontypes import (
     COLOR_SCHEMA,
     AnyColor,
+    AsIdentifier,
     AsObject,
-    AsString,
     AtLeastOne,
     BlockId,
     BlockObject,
@@ -39,6 +39,7 @@ from .jsontypes import (
     EffectName,
     Encoded,
     EntityId,
+    EventName,
     ExactMinMax,
     ExactRangeMinMax,
     ExpandFaces,
@@ -80,6 +81,8 @@ from .jsontypes import (
     Wrapped,
     XpRange,
     YesNo,
+    beta,
+    is_beta,
 )
 from .object import JsonObject, JsonValue
 
@@ -116,10 +119,13 @@ __all__ = [
     "AsObject",
     "ExpandFaces",
     "Merged",
-    "AsString",
+    "AsIdentifier",
+    "EventName",
     "IconTexture",
     "FitToFrame",
     "Fraction",
+    "beta",
+    "is_beta",
     "NonNegative",
     "Positive",
     "AtLeastOne",

@@ -1,9 +1,6 @@
-from .factories import minecraft_blocks as MinecraftBlockTypes
-
-__all__ = ["MinecraftBlockTypes", "vanilla_block_ids"]
-
-
-def vanilla_block_ids() -> list[str]:
+def beta_vanilla_block_ids() -> list[str]:
+    """The vanilla block ids of Minecraft beta (preview) releases. They need
+    `features.experimental` in anvilconfig.json."""
     return [
         "minecraft:brittle_ice",
         "minecraft:calcite_double_slab",
@@ -13,6 +10,7 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:calcite_wall",
         "minecraft:chiseled_packed_ice",
         "minecraft:chiseled_soulshale",
+        "minecraft:disc_press",
         "minecraft:ice_crystal",
         "minecraft:icicle",
         "minecraft:packed_ice_brick_double_slab",
