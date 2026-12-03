@@ -1312,3 +1312,30 @@ def test_beta_summon_entity(monkeypatch):
     )
     with pytest.raises(ValueError, match="toward_target"):
         payload(lost)
+
+
+def test_beta_projectile_lifetime_and_on_expire(monkeypatch):
+    from anvil.api.actors.components import ProjectileSpawnAoeCloud
+    from anvil.beta.actors.components import EntityProjectile
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityProjectile(lifetime=2))
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+
+    projectile = EntityProjectile(power=1.5, lifetime=(1, 3)).set_on_expire(
+        spawn_aoe_cloud=ProjectileSpawnAoeCloud()
+    )
+    assert payload(projectile) == {
+        "power": 1.5,
+        "lifetime": {"min": 1, "max": 3},
+        "on_expire": {"spawn_aoe_cloud": {}},
+    }
+    assert payload(EntityProjectile(lifetime=2))["lifetime"] == {"min": 2, "max": 2}
+    with pytest.raises(ValueError, match="needs lifetime"):
+        payload(
+            EntityProjectile().set_on_expire(spawn_aoe_cloud=ProjectileSpawnAoeCloud())
+        )
+    with pytest.raises(ValueError):
+        payload(EntityProjectile(lifetime=-1))

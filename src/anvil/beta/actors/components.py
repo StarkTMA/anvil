@@ -40,10 +40,15 @@ from anvil.api.actors.components.ai_goals import (
 )
 from anvil.api.actors.components.ai_goals import SummonChoice as _SummonChoice
 from anvil.api.actors.components.ai_goals import SummonStep as _SummonStep
+from anvil.api.actors.components.combat import EntityProjectile as _EntityProjectile
 from anvil.api.actors.components.combat import EntityTeleport as _EntityTeleport
 from anvil.api.actors.components.combat import EntityTrail as _EntityTrail
 from anvil.api.actors.components.combat import (
     ProjectileImpactDamage as _ProjectileImpactDamage,
+)
+from anvil.api.actors.components.combat import (
+    ProjectileSpawnAoeCloud,
+    ProjectileSpawnChance,
 )
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
@@ -60,8 +65,10 @@ from anvil.lib.jsonmodel import (
     InRange,
     JsonComponent,
     JsonObject,
+    Kept,
     Length,
     MinMax,
+    NonNegative,
     Ordered,
     Positive,
     beta,
@@ -82,6 +89,7 @@ __all__ = [
     "EntityAITimerFlag2",
     "EntityAITimerFlag3",
     "EntityCanStandOnBrittleIce",
+    "EntityProjectile",
     "EntityReflectProjectiles",
     "EntityRotationAlwaysFollowsHead",
     "EntitySphericalLookControl",
@@ -89,6 +97,7 @@ __all__ = [
     "EntityTimeMarkerSensor",
     "EntityTrail",
     "ProjectileImpactDamage",
+    "ProjectileOnExpire",
     "SummonChoice",
     "SummonStep",
     "TimeMarkerSensorTrigger",
@@ -118,6 +127,57 @@ class ProjectileImpactDamage(_ProjectileImpactDamage):
                 self.death_message_override,
                 prefix=f"death.attack.{CONFIG.NAMESPACE}:{CONFIG.PROJECT_NAME}",
             )
+
+
+@beta
+class ProjectileOnExpire(JsonObject):
+    """[BETA] What happens at a projectile's position when its `lifetime` elapses, before it is
+    removed. A part set to an object with no options is written as `{}`, which turns it on
+    with the game's defaults.
+
+    Args:
+        spawn_aoe_cloud (ProjectileSpawnAoeCloud, optional): Spawns an area effect cloud.
+        spawn_chance (ProjectileSpawnChance, optional): Spawns entities.
+    """
+
+    spawn_aoe_cloud: Annotated[ProjectileSpawnAoeCloud, Kept] | None = json_field(
+        default=None
+    )
+    spawn_chance: ProjectileSpawnChance | None = json_field(default=None)
+
+
+@beta
+class EntityProjectile(_EntityProjectile):
+    """[BETA] `minecraft:projectile` with the options of Minecraft beta (preview) releases.
+
+    Args:
+        lifetime (float | tuple[float, float], optional): How long in seconds the projectile exists before it expires, or a `(min, max)` range picked from at random when it spawns, from 0. Written as `{"min", "max"}`. Without it, the projectile never expires.
+        on_expire (ProjectileOnExpire, optional): What happens at the projectile's position when `lifetime` elapses, before it is removed. Needs `lifetime`. Set it with `set_on_expire`.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_projectile)
+    """
+
+    lifetime: (
+        Annotated[float | tuple[float, float], NonNegative, ExactMinMax] | None
+    ) = json_field(default=None)
+    on_expire: ProjectileOnExpire | None = json_field(default=None)
+
+    def set_on_expire(
+        self,
+        *,
+        spawn_aoe_cloud: ProjectileSpawnAoeCloud | None = None,
+        spawn_chance: ProjectileSpawnChance | None = None,
+    ) -> "EntityProjectile":
+        """Sets what happens when the projectile expires. See `ProjectileOnExpire` for the parameters."""
+        self.on_expire = ProjectileOnExpire(
+            spawn_aoe_cloud=spawn_aoe_cloud, spawn_chance=spawn_chance
+        )
+        return self
+
+    def __validate__(self) -> None:
+        _EntityProjectile.__validate__(self)
+        if self.on_expire is not None and self.lifetime is None:
+            raise ValueError("EntityProjectile on_expire requires lifetime.")
 
 
 @beta
