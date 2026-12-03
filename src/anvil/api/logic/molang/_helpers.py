@@ -26,4 +26,3 @@ class _VarMeta(type):
         val = cls.__query__(cls, cls.handle, name)
         setattr(cls, name, val)
         return val
-

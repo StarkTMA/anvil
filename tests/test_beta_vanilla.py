@@ -3,16 +3,53 @@ import pytest
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
 from anvil.api.items.items import Item
+from anvil.beta.vanilla import MinecraftBetaBlockTypes as BetaBlockTypes
+from anvil.beta.vanilla import MinecraftBetaEntityTypes as BetaEntityTypes
+from anvil.beta.vanilla import MinecraftBetaItemTypes as BetaItemTypes
 from anvil.api.vanilla import MinecraftBlockTypes
-from anvil.beta.vanilla import MinecraftBlockTypes as BetaBlockTypes, MinecraftEntityTypes as BetaEntityTypes, MinecraftItemTypes as BetaItemTypes
 from anvil.lib import config
 from anvil.lib.jsonmodel import ItemId
 
 
-def test_experimental_blocks_live_in_beta():
+@pytest.fixture(autouse=True)
+def beta_on():
+    """Beta vanilla content needs `features.experimental`."""
+    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+        yield
+
+
+def test_beta_vanilla_factories_need_the_flag():
     assert BetaBlockTypes.Icicle(hanging=True).states == {"hanging": True}
+    assert BetaBlockTypes.PoweredRepeater(locked=True).states == {"locked": True}
+    with config.override(_EXPERIMENTAL=False):
+        for create in (
+            lambda: BetaBlockTypes.Icicle(),
+            lambda: BetaItemTypes.IceBall(),
+            lambda: BetaEntityTypes.Frostbite(),
+            lambda: BetaBlockTypes.PoweredRepeater(locked=True),
+        ):
+            with pytest.raises(ValueError, match="experimental"):
+                create()
+        assert MinecraftBlockTypes.PoweredRepeater(repeater_delay=1).states == {
+            "repeater_delay": 1
+        }
+
+
+def test_beta_vanilla_is_kept_apart():
+    from anvil.api import vanilla
+
     with pytest.raises(AttributeError):
-        MinecraftBlockTypes.Icicle
+        vanilla.MinecraftBlockTypes.Icicle
+    with pytest.raises(AttributeError):
+        vanilla.MinecraftItemTypes.IceBall
+    with pytest.raises(AttributeError):
+        vanilla.MinecraftEntityTypes.Frostbite
+    with pytest.raises(AttributeError):
+        BetaBlockTypes.Stone
+    assert not hasattr(vanilla, "MinecraftBetaBlockTypes")
+    assert not hasattr(vanilla.MinecraftEffects, "Freezing")
+    assert not hasattr(vanilla.MinecraftBiomeTypes, "IceCaves")
+    assert not hasattr(vanilla.MinecraftItemTags, "SulfurCubeArchetypeHot")
 
 
 @pytest.mark.parametrize(
@@ -32,9 +69,10 @@ def test_experimental_vanilla_objects_need_the_flag(create):
 
 
 def test_experimental_ids_in_fields_need_the_flag():
+    ice_ball = BetaItemTypes.IceBall()
     with config.override(_EXPERIMENTAL=False):
         with pytest.raises(ValueError, match="not a vanilla item"):
-            ItemId.validate("item", BetaItemTypes.IceBall())
+            ItemId.validate("item", ice_ball)
     with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
         ItemId.validate("item", BetaItemTypes.IceBall())
     assert BetaEntityTypes.Frostbite() == "minecraft:frostbite"
@@ -43,8 +81,6 @@ def test_experimental_ids_in_fields_need_the_flag():
 def test_brittle_ice_lives_in_beta():
     assert BetaBlockTypes.BrittleIce(age=3).states == {"age": 3}
     assert BetaItemTypes.BrittleIce() == "minecraft:brittle_ice"
-    with pytest.raises(AttributeError):
-        MinecraftBlockTypes.BrittleIce
 
 
 def test_packed_ice_bricks_live_in_beta():
@@ -61,9 +97,10 @@ def test_packed_ice_bricks_live_in_beta():
     }
     assert BetaItemTypes.PackedIceBrickWall() == "minecraft:packed_ice_brick_wall"
     with pytest.raises(AttributeError):
-        MinecraftBlockTypes.PackedIceBricks
-    with pytest.raises(AttributeError):
-        BetaBlockTypes.DiscPress
+        MinecraftBlockTypes.DiscPress
+    assert BetaBlockTypes.DiscPress(minecraft_cardinal_direction="north").states == {
+        "minecraft:cardinal_direction": "north"
+    }
 
 
 def test_snow_bricks_live_in_beta():
@@ -75,8 +112,6 @@ def test_snow_bricks_live_in_beta():
         "wall_post_bit": False
     }
     assert BetaItemTypes.SnowBrickStairs() == "minecraft:snow_brick_stairs"
-    with pytest.raises(AttributeError):
-        MinecraftBlockTypes.SnowBricks
 
 
 def test_calcite_blocks_live_in_beta():
@@ -95,38 +130,42 @@ def test_calcite_blocks_live_in_beta():
     }
     assert BetaItemTypes.CalciteWall() == "minecraft:calcite_wall"
     assert BetaItemTypes.PolishedCalciteBricks() == "minecraft:polished_calcite_bricks"
-    with pytest.raises(AttributeError):
-        MinecraftBlockTypes.PolishedCalcite
-    with pytest.raises(AttributeError):
-        MinecraftBlockTypes.ChiseledSoulshale
 
 
 def test_music_disc_flurry_lives_in_beta():
-    from anvil.api.vanilla import MinecraftItemTypes
 
     assert BetaItemTypes.MusicDiscFlurry() == "minecraft:music_disc_flurry"
-    with pytest.raises(AttributeError):
-        MinecraftItemTypes.MusicDiscFlurry
 
 
-def test_beta_tag_enums_hold_only_the_new_tags():
-    from enum import StrEnum
-
+def test_beta_enum_values_need_the_flag():
+    from anvil.api.actors.components import EntityMobEffectImmunity
+    from anvil.api.core.filters import Filter
     from anvil.api.items.components import ItemTags
     from anvil.api.vanilla import MinecraftItemTags
-    from anvil.beta.vanilla import MinecraftBiomeTypes as BetaBiomeTypes, MinecraftItemTags as BetaItemTags
+    from anvil.beta.vanilla import (
+        MinecraftBetaBiomeTypes,
+        MinecraftBetaEffects,
+        MinecraftBetaItemTags,
+    )
 
-    for enum in (BetaItemTags, BetaBiomeTypes):
-        assert issubclass(enum, StrEnum)
-    assert {tag.name: tag.value for tag in BetaItemTags} == {
-        "SulfurCubeArchetypeSlowBouncy": "minecraft:sulfur_cube_archetype_slow_bouncy",
-        "SulfurCubeArchetypeHot": "minecraft:sulfur_cube_archetype_hot",
-        "SulfurCubeArchetypeCold": "minecraft:sulfur_cube_archetype_cold",
-    }
-    assert not hasattr(MinecraftItemTags, "SulfurCubeArchetypeHot")
-    tags = ItemTags(tags=[MinecraftItemTags.Arrow, BetaItemTags.SulfurCubeArchetypeHot])
+    tags = ItemTags(
+        tags=[MinecraftItemTags.Arrow, MinecraftBetaItemTags.SulfurCubeArchetypeHot]
+    )
     assert tags.__json__() == {
         "minecraft:tags": {
             "tags": ["minecraft:arrow", "minecraft:sulfur_cube_archetype_hot"]
         }
     }
+    assert Filter.is_biome(MinecraftBetaBiomeTypes.IceCaves)
+    with config.override(_EXPERIMENTAL=False):
+        assert MinecraftBetaBiomeTypes.IceCaves == "minecraft:ice_caves"
+        assert ItemTags(tags=[MinecraftItemTags.Arrow]).__json__()
+        for export in (
+            lambda: tags.__json__(),
+            lambda: Filter.is_biome(MinecraftBetaBiomeTypes.IceCaves),
+            lambda: EntityMobEffectImmunity()
+            .add_mob_effects(MinecraftBetaEffects.Freezing)
+            .__json__(),
+        ):
+            with pytest.raises(ValueError, match="experimental"):
+                export()

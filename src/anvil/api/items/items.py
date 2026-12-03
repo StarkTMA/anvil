@@ -28,27 +28,12 @@ class Item:
                 (`anvil.beta.vanilla`) without `features.experimental`.
         """
         from anvil.api.items.server import ItemServer
-        from anvil.api.vanilla import vanilla_items_ids
-        from anvil.beta.vanilla import vanilla_items_ids as beta_vanilla_items_ids
+        from anvil.lib.jsonmodel.jsontypes import check_vanilla_object
 
         self.identifier = Identifier.parse(
             name, vanilla=is_vanilla, object_type=self._object_type
         )
-        experimental = self.identifier in beta_vanilla_items_ids()
-        if (
-            self.identifier.is_vanilla
-            and self.identifier not in vanilla_items_ids()
-            and not (experimental and CONFIG._EXPERIMENTAL)
-        ):
-            if experimental:
-                raise ValueError(
-                    f"Vanilla item '{self.identifier}' is experimental: turn on "
-                    f"features.experimental in anvilconfig.json. Item [{self.identifier}]"
-                )
-            raise ValueError(
-                f"Invalid vanilla item '{self.identifier}'. Please use a valid vanilla "
-                f"item from MinecraftItemTypes. Item [{self.identifier}]"
-            )
+        check_vanilla_object("item", self.identifier)
         self.server = ItemServer(self.identifier, self.identifier.is_vanilla)
         self._client: ItemClient | None = None
 

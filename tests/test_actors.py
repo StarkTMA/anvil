@@ -834,7 +834,8 @@ def test_can_stand_on_brittle_ice_needs_experimental(monkeypatch):
 
 
 def test_beta_impact_damage_scales_with_difficulty(monkeypatch):
-    from anvil.beta.actors.components import EntityProjectile, ProjectileImpactDamage
+    from anvil.api.actors.components import EntityProjectile
+    from anvil.beta.actors.components import ProjectileImpactDamage
     from anvil.lib.config import CONFIG
 
     projectile = EntityProjectile().set_on_hit(
@@ -853,7 +854,8 @@ def test_beta_impact_damage_scales_with_difficulty(monkeypatch):
 
 
 def test_beta_impact_damage_death_message_override(monkeypatch):
-    from anvil.beta.actors.components import EntityProjectile, ProjectileImpactDamage
+    from anvil.api.actors.components import EntityProjectile
+    from anvil.beta.actors.components import ProjectileImpactDamage
     from anvil.lib.config import CONFIG
     from anvil.lib.translator import AnvilTranslator
 

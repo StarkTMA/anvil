@@ -8,7 +8,17 @@ class BlockStateKeys(StrEnum):
     """Newly introduced state keys in the beta vanilla blocks."""
 
     Bottom = "bottom"
+    Down = "down"
+    East = "east"
     Locked = "locked"
+    North = "north"
+    South = "south"
+    TippedVineTypeEast = "tipped_vine_type_east"
+    TippedVineTypeNorth = "tipped_vine_type_north"
+    TippedVineTypeSouth = "tipped_vine_type_south"
+    TippedVineTypeWest = "tipped_vine_type_west"
+    Up = "up"
+    West = "west"
 
 class BrittleIceStates(TypedDict, total=False):
     age: Literal[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] | None
@@ -108,14 +118,14 @@ class PolishedCalciteWallStates(TypedDict, total=False):
     wall_post_bit: bool | None
 
 class PoweredRepeaterStates(TypedDict, total=False):
-    """Beta introduced the locked state key for powered repeaters."""
+    """Beta introduced the locked state key for powered repeater."""
 
     locked: bool | None
     minecraft_cardinal_direction: Literal["south", "west", "north", "east"] | None
     repeater_delay: Literal[0, 1, 2, 3] | None
 
 class ScaffoldingStates(TypedDict, total=False):
-    """Beta introduced the bottom and stability state keys for scaffolding."""
+    """Beta introduced the bottom state key for scaffolding."""
 
     bottom: bool | None
     stability: Literal[0, 1, 2, 3, 4, 5, 6, 7] | None
@@ -142,7 +152,7 @@ class SnowBrickWallStates(TypedDict, total=False):
     wall_post_bit: bool | None
 
 class UnpoweredRepeaterStates(TypedDict, total=False):
-    """Beta introduced the locked state key for unpowered repeaters."""
+    """Beta introduced the locked state key for unpowered repeater."""
 
     locked: bool | None
     minecraft_cardinal_direction: Literal["south", "west", "north", "east"] | None
@@ -166,6 +176,7 @@ def CalciteWall(
 ) -> Identifier | BlockDescriptor: ...
 def ChiseledPackedIce() -> Identifier: ...
 def ChiseledSoulshale() -> Identifier: ...
+def DiscPress(**states: Unpack[DiscPressStates]) -> Identifier | BlockDescriptor: ...
 def IceCrystal(**states: Unpack[IceCrystalStates]) -> Identifier | BlockDescriptor: ...
 def Icicle(**states: Unpack[IcicleStates]) -> Identifier | BlockDescriptor: ...
 def PackedIceBrickDoubleSlab(

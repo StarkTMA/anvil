@@ -1,5 +1,6 @@
 import re
 
+from anvil.lib.config import require_experimental
 from anvil.lib.jsonmodel import Identifier
 
 _NAMES: dict[str, str] = {}
@@ -16,19 +17,20 @@ def _make_factory(name: str):
     identifier = _NAMES.get(name, f"minecraft:{_to_snake(name)}")
 
     def factory() -> Identifier:
+        require_experimental(f"MinecraftBetaEntityTypes.{name}")
         return Identifier.parse(identifier, vanilla=True)
 
     factory.__name__ = name
     factory.__qualname__ = name
-    factory.__doc__ = f"Factory for {identifier}"
+    factory.__doc__ = f"Factory for {identifier}, of Minecraft beta (preview) releases"
     return factory
 
 
 def __getattr__(name: str):
-    from anvil.beta.vanilla.entities import vanilla_entities_ids
+    from anvil.beta.vanilla.entities import beta_vanilla_entities_ids
 
     identifier = _NAMES.get(name, f"minecraft:{_to_snake(name)}")
-    if name.startswith("_") or identifier not in vanilla_entities_ids():
+    if name.startswith("_") or identifier not in beta_vanilla_entities_ids():
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     func = _make_factory(name)
     globals()[name] = func

@@ -1,20 +1,27 @@
-"""Experimental block components. They need `features.experimental` in anvilconfig.json."""
+"""Block components of Minecraft beta (preview) releases. Each needs `features.experimental`
+in anvilconfig.json: a class is refused on export.
+
+A class that shares its name with one of `anvil.api.blocks.components` either extends it,
+taking every argument of the public class with its docstring listing only what it adds, or
+writes the same component in its beta form and clashes with it.
+"""
 
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from anvil.api.blocks.components import BlockCollisionBox as _BlockCollisionBox
 from anvil.api.blocks.components import BlockEntity as _BlockEntity
-from anvil.api.blocks.components import ItemSpecificSpeed, ItemTagFilter, _Switchable
-from anvil.api.items.items import Item
+from anvil.api.blocks.components import (
+    BlockDestructibleByMining as _BlockDestructibleByMining,
+)
 from anvil.api.models.voxel_shape import VoxelShape
 from anvil.lib.blockbench import _Blockbench, _BlockBenchSource
-from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
     InRange,
     JsonComponent,
     JsonObject,
     JsonValueComponent,
     Length,
+    beta,
     json_field,
 )
 from anvil.lib.translator import AnvilTranslator
@@ -25,20 +32,15 @@ if TYPE_CHECKING:
 __all__ = [
     "BlockClimbable",
     "BlockCollisionBox",
+    "BlockDestructibleByMining",
     "BlockEnchantmentPowerTransmitter",
     "BlockEntity",
     "BlockEntityContainer",
+    "BlockJukeBoxPlaylistSource",
     "BlockMinMaxBox",
     "BlockNeighborChange",
     "BlockVibrationProperties",
 ]
-
-
-def _require_experimental(component: str) -> None:
-    if not CONFIG._EXPERIMENTAL:
-        raise ValueError(
-            f"{component} is experimental: turn on features.experimental in anvilconfig.json."
-        )
 
 
 def _check_corners(
@@ -50,8 +52,9 @@ def _check_corners(
         )
 
 
+@beta
 class BlockMinMaxBox(JsonObject):
-    """A box inside the block, in pixels, by its two corners. (0, 0, 0) is the bottom-left
+    """[BETA] A box inside the block, in pixels, by its two corners. (0, 0, 0) is the bottom-left
     corner of the block and (16, 16, 16) the top-right.
 
     Args:
@@ -74,8 +77,9 @@ class BlockMinMaxBox(JsonObject):
         _check_corners(type(self).__name__, self.min, self.max)
 
 
+@beta
 class BlockEntityContainer(JsonObject):
-    """The inventory of a block entity.
+    """[BETA] The inventory of a block entity.
 
     Args:
         slot_count (int): The number of slots, from 1 to 54.
@@ -88,12 +92,12 @@ class BlockEntityContainer(JsonObject):
     title: Annotated[str, Length(1, 256)] | None = json_field(default=None)
 
 
+@beta
 class BlockCollisionBox(JsonComponent):
-    """[EXPERIMENTAL] The area of the block that collides with entities, as boxes given by their two corners.
+    """[BETA] The area of the block that collides with entities, as boxes given by their two corners.
     It writes `minecraft:collision_box` like the deprecated origin and size form,
     `anvil.api.blocks.components.BlockCollisionBox`, and clashes with it: a block cannot use both,
     in its components or in a permutation.
-    Experimental: needs `features.experimental` in anvilconfig.json.
 
     Args:
         min (tuple[float, float, float], optional): The minimal corner of the box, in pixels from the bottom-left corner of the block.
@@ -175,7 +179,6 @@ class BlockCollisionBox(JsonComponent):
         return self
 
     def __validate__(self) -> None:
-        _require_experimental("BlockCollisionBox")
         has_box = self.min is not None or self.max is not None
         if self._voxel_shape is not None:
             if has_box or self._boxes:
@@ -200,11 +203,11 @@ class BlockCollisionBox(JsonComponent):
         return {self.identifier: [box, *(extra.__json__() for extra in self._boxes)]}
 
 
+@beta
 class BlockEnchantmentPowerTransmitter(JsonValueComponent):
-    """[EXPERIMENTAL] Whether the block transmits enchantment power. When true and the block sits
+    """[BETA] Whether the block transmits enchantment power. When true and the block sits
     in the 1 block gap between an enchanting table and a bookshelf, the table stays powered by
     the bookshelf.
-    Experimental: needs `features.experimental` in anvilconfig.json.
 
     Args:
         value (bool, optional): Whether the block transmits enchantment power. Defaults to True.
@@ -214,18 +217,14 @@ class BlockEnchantmentPowerTransmitter(JsonValueComponent):
 
     value: bool = json_field(default=True)
 
-    def __validate__(self) -> None:
-        _require_experimental("BlockEnchantmentPowerTransmitter")
 
-
+@beta
 class BlockEntity(_BlockEntity):
-    """[EXPERIMENTAL] Gives each placed block its own data, with an inventory and entity storage.
-    It writes `minecraft:block_entity` like the public `BlockEntity`, which only has
-    `dynamic_properties`. Experimental: needs `features.experimental` in anvilconfig.json.
+    """[BETA] `minecraft:block_entity` with the options of Minecraft beta (preview) releases:
+    an inventory and entity storage.
 
     Args:
         container (BlockEntityContainer, optional): An inventory. Set it with `set_container`.
-        dynamic_properties (bool, optional): Whether scripts can store dynamic properties on the block. Game default false.
         entity_storage (bool, optional): Whether scripts can store serialized entities in the block. Game default false.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_block_entity)
@@ -255,9 +254,6 @@ class BlockEntity(_BlockEntity):
         )
         return self
 
-    def __validate__(self) -> None:
-        _require_experimental("BlockEntity")
-
     def __prepare_export__(self, owner: "BlockServer", *, root: bool = True) -> None:
         """Adds the container title to the language file under
         `tile.<identifier>.container_title` for the root, and
@@ -282,24 +278,21 @@ class BlockEntity(_BlockEntity):
         )
 
 
+@beta
 class BlockJukeBoxPlaylistSource(JsonComponent):
-    """[EXPERIMENTAL] Allows a jukebox directly below this block to use its existing container
+    """[BETA] Allows a jukebox directly below this block to use its existing container
     as a playlist source. This component is an empty object. It does not create a container
     and has no effect without one.
 
-    Experimental: needs `features.experimental` in anvilconfig.json.
 
     """
 
     identifier = "minecraft:jukebox_playlist_source"
 
-    def __validate__(self) -> None:
-        _require_experimental("BlockJukeBoxPlaylistSource")
 
-
+@beta
 class BlockClimbable(JsonComponent):
-    """[EXPERIMENTAL] Defines the climbable properties of the block.
-    Experimental: needs `features.experimental` in anvilconfig.json.
+    """[BETA] Defines the climbable properties of the block.
 
     Args:
         can_climb (bool): Whether an entity can climb this block when its feet share the same position as the block.
@@ -311,50 +304,31 @@ class BlockClimbable(JsonComponent):
     can_climb: bool = json_field()
     can_hold_position_while_sneaking: bool | None = json_field(default=None)
 
-    def __validate__(self) -> None:
-        _require_experimental("BlockClimbable")
 
-
-class BlockDestructibleByMining(_Switchable):
-    """Describes how long the block takes to mine.
+@beta
+class BlockDestructibleByMining(_BlockDestructibleByMining):
+    """[BETA] `minecraft:destructible_by_mining` with the options of Minecraft beta (preview)
+    releases. Give `base_time_to_destroy` or the public `seconds_to_destroy`, not both.
 
     Args:
-        base_time_to_destroy (int, optional): Sets the number of server simulation ticks it takes to mine the block with base equipment. Greater numbers result in greater mining times. A negative number means the block can't be mined.
-        item_specific_speeds (list[ItemSpecificSpeed], optional): The seconds to mine it with specific items. Set them directly or add them with `add_item_specific_speed`.
-        enabled (bool, optional): False makes the block indestructible by mining, written as `false`. Defaults to True.
+        base_time_to_destroy (int, optional): The server ticks it takes to mine the block with base equipment. Greater numbers mean longer mining times; a negative number means the block can't be mined.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_destructible_by_mining)
     """
 
-    identifier = "minecraft:destructible_by_mining"
-
     base_time_to_destroy: int | None = json_field(default=None)
-    item_specific_speeds: list[ItemSpecificSpeed] = json_field(
-        default_factory=list, omit_default=True
-    )
 
-    def add_item_specific_speed(
-        self,
-        *,
-        item: str | Item | ItemTagFilter,
-        destroy_speed: float,
-    ) -> "BlockDestructibleByMining":
-        """Adds the seconds to mine the block with an item, or items with tags.
-
-        Example:
-            >>> mining.add_item_specific_speed(
-            ...     item=ItemTagFilter(tags=Query.AllTags(["minecraft:is_axe"])), destroy_speed=1.5
-            ... )
-        """
-        self.item_specific_speeds.append(
-            ItemSpecificSpeed(item=item, destroy_speed=destroy_speed)
-        )
-        return self
+    def __validate__(self) -> None:
+        super().__validate__()
+        if self.base_time_to_destroy is not None and self.seconds_to_destroy is not None:
+            raise ValueError(
+                "BlockDestructibleByMining takes base_time_to_destroy or seconds_to_destroy, not both."
+            )
 
 
+@beta
 class BlockVibrationProperties(JsonComponent):
-    """[EXPERIMENTAL] How the block affects vibrations.
-    Experimental: needs `features.experimental` in anvilconfig.json.
+    """[BETA] How the block affects vibrations.
 
     Args:
         dampen_vibrations (bool, optional): Whether the block dampens vibrations. The game defaults to False.
@@ -366,14 +340,11 @@ class BlockVibrationProperties(JsonComponent):
     dampen_vibrations: bool | None = json_field(default=None)
     occlude_vibrations: bool | None = json_field(default=None)
 
-    def __validate__(self) -> None:
-        _require_experimental("BlockVibrationProperties")
 
-
+@beta
 class BlockNeighborChange(JsonComponent):
-    """[EXPERIMENTAL] Which neighbouring block changes trigger the neighbor change after event of
+    """[BETA] Which neighbouring block changes trigger the neighbor change after event of
     the block's custom components.
-    Experimental: needs `features.experimental` in anvilconfig.json.
 
     Args:
         neighbor_directions (list["all" | "up" | "down" | "north" | "south" | "west" | "east"]): The directions to observe, 1 to 6 of them, no repeats. "all" must be used alone.
@@ -387,7 +358,6 @@ class BlockNeighborChange(JsonComponent):
     ] = json_field()
 
     def __validate__(self) -> None:
-        _require_experimental("BlockNeighborChange")
         directions = self.neighbor_directions
         if len(set(directions)) != len(directions):
             raise ValueError(

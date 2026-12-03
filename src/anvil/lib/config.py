@@ -482,6 +482,26 @@ class AnvilConfig:
 CONFIG: AnvilConfig = object.__new__(AnvilConfig)
 
 
+class BetaError(ValueError):
+    """A feature of Minecraft beta (preview) releases used without `features.experimental`."""
+
+
+def require_experimental(feature: str) -> None:
+    """Refuses a feature of Minecraft beta (preview) releases unless `features.experimental`
+    is on. Prefer the `@beta` decorator of `anvil.lib.jsonmodel`, which calls it.
+
+    Args:
+        feature (str): What is used, for the error: a class name or `Class.method`.
+
+    Raises:
+        BetaError: When `features.experimental` is off.
+    """
+    if not CONFIG._EXPERIMENTAL:
+        raise BetaError(
+            f"{feature} is experimental: turn on features.experimental in anvilconfig.json."
+        )
+
+
 def load_project() -> AnvilConfig:
     """Loads the project in the current folder.
 

@@ -1,11 +1,18 @@
-from enum import StrEnum
-
-from .factories import minecraft_items as MinecraftItemTypes
-
-__all__ = ["MinecraftItemTypes", "MinecraftItemTags", "vanilla_items_ids"]
+from anvil.lib.jsonmodel.enums import BetaStrEnum
 
 
-def vanilla_items_ids() -> list[str]:
+class MinecraftBetaItemTags(BetaStrEnum):
+    """Vanilla item tags of Minecraft beta (preview) releases. They need
+    `features.experimental` in anvilconfig.json."""
+
+    SulfurCubeArchetypeSlowBouncy = "minecraft:sulfur_cube_archetype_slow_bouncy"
+    SulfurCubeArchetypeHot = "minecraft:sulfur_cube_archetype_hot"
+    SulfurCubeArchetypeCold = "minecraft:sulfur_cube_archetype_cold"
+
+
+def beta_vanilla_items_ids() -> list[str]:
+    """The vanilla item ids of Minecraft beta (preview) releases. They need
+    `features.experimental` in anvilconfig.json."""
     return [
         "minecraft:brittle_ice",
         "minecraft:calcite_pillar",
@@ -36,11 +43,3 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:snow_brick_wall",
         "minecraft:snow_bricks",
     ]
-
-
-class MinecraftItemTags(StrEnum):
-    """Experimental vanilla item tags."""
-
-    SulfurCubeArchetypeSlowBouncy = "minecraft:sulfur_cube_archetype_slow_bouncy"
-    SulfurCubeArchetypeHot = "minecraft:sulfur_cube_archetype_hot"
-    SulfurCubeArchetypeCold = "minecraft:sulfur_cube_archetype_cold"

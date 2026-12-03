@@ -31,29 +31,12 @@ class Block:
         """
         from anvil.api.blocks.client import BlockClient
         from anvil.api.blocks.server import BlockServer
-        from anvil.api.vanilla import vanilla_block_ids
-        from anvil.beta.vanilla import (
-            vanilla_block_ids as beta_vanilla_block_ids,
-        )
+        from anvil.lib.jsonmodel.jsontypes import check_vanilla_object
 
         self.identifier = Identifier.parse(
             name, vanilla=is_vanilla, object_type=self._object_type
         )
-        experimental = self.identifier in beta_vanilla_block_ids()
-        if (
-            self.identifier.is_vanilla
-            and self.identifier not in vanilla_block_ids()
-            and not (experimental and CONFIG._EXPERIMENTAL)
-        ):
-            if experimental:
-                raise ValueError(
-                    f"Vanilla block '{self.identifier}' is experimental: turn on "
-                    f"features.experimental in anvilconfig.json. Block [{self.identifier}]"
-                )
-            raise ValueError(
-                f"Invalid vanilla block '{self.identifier}'. Please use a valid vanilla "
-                f"block from MinecraftBlockTypes. Block [{self.identifier}]"
-            )
+        check_vanilla_object("block", self.identifier)
         self.server = BlockServer(self.identifier, self.identifier.is_vanilla)
         self.client = BlockClient(self.identifier, self.identifier.is_vanilla)
 

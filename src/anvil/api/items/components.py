@@ -5,8 +5,8 @@ from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.items.items import Item
 from anvil.api.logic.molang import Molang
-from anvil.api.textures import ItemTexturesObject
 from anvil.api.pbr.texture_set import TextureComponents
+from anvil.api.textures import ItemTexturesObject
 from anvil.api.vanilla import MinecraftItemTags, MinecraftItemTextures
 from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (

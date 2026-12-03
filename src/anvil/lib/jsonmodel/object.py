@@ -99,6 +99,11 @@ class JsonObject(metaclass=_JsonObjectMeta, abstract=True):
     def __json__(self) -> dict[str, Any]:
         """The JSON payload of this object, built from its fields after checking them."""
         cls = type(self)
+        beta_name = getattr(cls, "__anvil_beta__", None)
+        if beta_name:
+            from anvil.lib.config import require_experimental
+
+            require_experimental(beta_name)
         specs = cls.__json_fields__()
 
         for spec in specs:

@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Annotated, Any, Literal, TypeAliasType, Union
 
+from anvil.lib.config import BetaError
+
 from .jsontypes import JsonType
 
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
@@ -129,7 +131,7 @@ _JSON_TYPES = {bool: "boolean", int: "integer", float: "number", str: "string"}
 def _plain(cls: type) -> Node:
     """A bool, int, float or str. A bool is never a number; an int is a float."""
     accepted = (int, float) if cls is float else cls
-    return _instance(
+    node = _instance(
         cls,
         lambda value: (
             isinstance(value, accepted) and (cls is bool or not isinstance(value, bool))
@@ -137,6 +139,26 @@ def _plain(cls: type) -> Node:
         encode=_as_is,
         describe=lambda definitions: {"type": _JSON_TYPES[cls]},
     )
+    if cls is str:
+        check = node.check
+
+        def check_str(name: str, value: Any) -> None:
+            check(name, value)
+            _check_beta_vanilla(name, value)
+
+        node.check = check_str
+    return node
+
+
+def _check_beta_vanilla(name: str, value: Any) -> None:
+    """Refuses a member of a vanilla enum of Minecraft beta (preview) releases, such as
+    `MinecraftBetaEffects.Freezing`, without `features.experimental`."""
+    from .enums import BetaStrEnum
+
+    if isinstance(value, BetaStrEnum):
+        from anvil.lib.config import require_experimental
+
+        require_experimental(f"{name} {value}")
 
 
 def _choice(values: tuple[Any, ...], label: str, enum: type | None = None) -> Node:
@@ -147,12 +169,15 @@ def _choice(values: tuple[Any, ...], label: str, enum: type | None = None) -> No
 
     def check(name: str, value: Any) -> None:
         if enum is not None and isinstance(value, enum):
+            _check_beta_vanilla(name, value)
             return
         for allowed in plain:
             if (
                 isinstance(value, bool) == isinstance(allowed, bool)
                 and value == allowed
             ):
+                if enum is not None:
+                    _check_beta_vanilla(name, value)
                 return
         if not isinstance(value, kinds):
             raise _type_error(name, label, value)
@@ -262,6 +287,7 @@ def _union(arms: list[Node]) -> Node:
     label = " | ".join(arm.label for arm in arms)
 
     def matching(name: str, value: Any) -> Node:
+        _check_beta_vanilla(name, value)
         refusal: ValueError | None = None
         for arm in arms:
             try:
@@ -269,6 +295,8 @@ def _union(arms: list[Node]) -> Node:
                 return arm
             except TypeError:
                 pass
+            except BetaError:
+                raise
             except ValueError as error:
                 refusal = refusal or error
         raise refusal or _type_error(name, label, value)
