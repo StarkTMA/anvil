@@ -1126,6 +1126,22 @@ def test_beta_speed_filters_need_experimental(monkeypatch, test):
     assert filt.operator == FilterOperation.Less
 
 
+def test_beta_is_owned_by_self_filter(monkeypatch):
+    from anvil.beta.core.filters import Filter
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        Filter.is_owned_by_self()
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    filt = Filter.is_owned_by_self(subject=FilterSubject.Target)
+    assert (filt.test, filt.subject, filt.value) == (
+        "is_owned_by_self",
+        FilterSubject.Target,
+        True,
+    )
+
+
 def test_beta_teleport_has_the_1_26_70_fields(monkeypatch):
     from anvil.beta.actors.components import EntityTeleport
     from anvil.lib.config import CONFIG

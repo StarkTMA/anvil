@@ -74,3 +74,24 @@ class Filter(_Filter):
             Filter.vertical_speed(0.0, operator=FilterOperation.Less)
         """
         return cls("vertical_speed", subject, operator, None, value)
+
+    @classmethod
+    @beta
+    def is_owned_by_self(
+        cls,
+        value: bool = True,
+        *,
+        subject: FilterSubject = FilterSubject.Other,
+        operator: FilterOperation = FilterOperation.Equals,
+    ) -> "Filter":
+        """[BETA] Tests whether the subject entity is owned by the calling entity.
+
+        Args:
+            value (bool, optional): Whether the subject is owned by the calling entity. Defaults to True.
+            subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Other.
+            operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
+
+        Example:
+            Filter.is_owned_by_self(subject=FilterSubject.Target)
+        """
+        return cls("is_owned_by_self", subject, operator, None, value)
