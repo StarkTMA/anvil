@@ -34,7 +34,7 @@ class _OrbitalLight(JsonObject):
             | RGB255
             | RGBA255
             | list[tuple[float, HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255]],
-            KeyFramedColor(),
+            KeyFramedColor,
         ]
         | None
     ) = None
@@ -132,7 +132,7 @@ class _Ambient(JsonObject):
             | RGB255
             | RGBA255
             | list[tuple[float, HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255]],
-            KeyFramedColor(),
+            KeyFramedColor,
         ]
         | None
     ) = None

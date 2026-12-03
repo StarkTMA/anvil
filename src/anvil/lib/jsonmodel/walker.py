@@ -240,6 +240,10 @@ def _items(item: Node | list[Node]) -> Node:
     def decode(data: Any) -> Any:
         if not isinstance(data, list):
             raise TypeError(f"Expected {label}, got {type(data).__name__}.")
+        if fixed and len(data) != len(item):
+            raise ValueError(
+                f"Expected {len(item)} items for {label}, got {len(data)}."
+            )
         values = [node.decode(entry) for node, entry in zip(nodes(data), data)]
         return tuple(values) if fixed else values
 
@@ -378,9 +382,14 @@ def _compile(annotation: Any) -> Node:
 
     origin, arguments = typing.get_origin(annotation), typing.get_args(annotation)
     if origin is Annotated:
-        metadata = [
-            meta for meta in annotation.__metadata__ if isinstance(meta, JsonType)
-        ]
+        metadata: list[JsonType] = []
+        for meta in annotation.__metadata__:
+            if isinstance(meta, type) and issubclass(meta, JsonType):
+                raise TypeError(
+                    f"{meta.__name__} must be instantiated in Annotated, got the class."
+                )
+            if isinstance(meta, JsonType):
+                metadata.append(meta)
         return _annotated(_compile(annotation.__origin__), metadata)
     if origin in (Union, types.UnionType):
         arms = [_compile(arm) for arm in arguments if arm is not type(None)]

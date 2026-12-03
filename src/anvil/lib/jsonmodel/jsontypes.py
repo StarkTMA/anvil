@@ -149,7 +149,7 @@ class _Checked(JsonType):
         return self.write.encode(value)
 
     def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
-        return self.write.schema(inner)
+        return self.write.schema(self.check.schema(inner))
 
     def decode(self, data: Any) -> Any:
         return self.write.decode(data)
@@ -244,10 +244,16 @@ class MetersPerSecond(JsonType):
 
     digits: int
 
+    def validate(self, name: str, value: Any) -> None:
+        NonNegative.validate(name, value)
+
     def encode(self, value: Any) -> Any:
         if isinstance(value, (tuple, list)):
             return tuple(self.encode(speed) for speed in value)
         return round(0.152 * math.sqrt(value), self.digits)
+
+    def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
+        return NonNegative.schema(inner)
 
 
 # endregion
@@ -256,7 +262,7 @@ class MetersPerSecond(JsonType):
 
 
 @dataclass(frozen=True, slots=True)
-class Length(InRange):
+class Length(JsonType):
     """A list, tuple or string with a length within the given bounds.
 
     Args:
@@ -264,10 +270,14 @@ class Length(InRange):
         maximum (int, optional): The longest length.
     """
 
+    minimum: int | None = None
+    maximum: int | None = None
+
     def validate(self, name: str, value: Any) -> None:
-        if not self.contains(len(value)):
+        bounds = InRange(self.minimum, self.maximum)
+        if not bounds.contains(len(value)):
             unit = "characters" if isinstance(value, str) else "items"
-            raise ValueError(f"'{name}' must have {self} {unit}, got {len(value)}.")
+            raise ValueError(f"'{name}' must have {bounds} {unit}, got {len(value)}.")
 
     def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
         text = inner.get("type") == "string"
@@ -669,7 +679,7 @@ left out when False."""
 
 
 FitToFrame = Encoded(
-    lambda value: {} if value else False,
+    lambda value: KeptObject() if value else False,
     {"anyOf": [{"type": "object", "additionalProperties": False}, {"const": False}]},
 )
 """True as `{}`, the way Blockbench writes it; False as `false`."""
@@ -773,7 +783,7 @@ name as `{"default": "<short name>"}`."""
 # region Colors
 
 
-COLOR_SCHEMA: dict[str, Any] = {
+_COLOR_SCHEMA: dict[str, Any] = {
     "anyOf": [
         {"type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
         {
@@ -813,7 +823,7 @@ Hex = Encoded(
 )
 """A color in any format as a `#rrggbb` string."""
 
-AnyColor = Encoded(_convert_color(), COLOR_SCHEMA)
+AnyColor = Encoded(_convert_color(), _COLOR_SCHEMA)
 """A color in any format, written in that format. A hex string is written in full, in
 lower case."""
 
@@ -848,12 +858,13 @@ RGBA255Color = Encoded(_convert_color(RGBA255), _channels(4, _BYTE))
 _TIME = InRange(0.0, 1.0)
 
 
-def _frames(value: Any) -> list[tuple[float, Any]] | None:
+def _frames(
+    value: Any,
+) -> list[tuple[float, Any]] | tuple[tuple[float, Any], ...] | None:
     """The `(time, value)` keyframes, or None when the value is a single one."""
-    if (
-        isinstance(value, list)
-        and value
-        and all(isinstance(frame, tuple) and len(frame) == 2 for frame in value)
+    if isinstance(value, (list, tuple)) and (
+        not value
+        or all(isinstance(frame, (tuple, list)) and len(frame) == 2 for frame in value)
     ):
         return value
     return None
@@ -892,6 +903,8 @@ class KeyFramed(JsonType):
         if frames is None:
             values.validate(name, value)
             return
+        if not frames:
+            raise ValueError(f"'{name}' must have at least 1 keyframe, got 0.")
         for index, (time, frame_value) in enumerate(frames):
             _TIME.validate(f"{name}[{index}] time", time)
             values.validate(f"{name}[{index}] value", frame_value)
@@ -906,14 +919,18 @@ class KeyFramed(JsonType):
         return _over_the_day(InRange(self.minimum, self.maximum).schema(NUMBER))
 
 
-@dataclass(frozen=True, slots=True)
-class KeyFramedColor(JsonType):
+class _KeyFramedColor(JsonType):
     """A color in any format, or `(time, color)` keyframes written as `{"<time>": color}` over
     the day. Each time must be from 0.0 to 1.0. A hex color is written in full, in lower
     case."""
 
     def validate(self, name: str, value: Any) -> None:
-        for index, (time, _) in enumerate(_frames(value) or []):
+        frames = _frames(value)
+        if frames is None:
+            return
+        if not frames:
+            raise ValueError(f"'{name}' must have at least 1 keyframe, got 0.")
+        for index, (time, _) in enumerate(frames):
             _TIME.validate(f"{name}[{index}] time", time)
 
     def encode(self, value: Any) -> Any:
@@ -927,7 +944,12 @@ class KeyFramedColor(JsonType):
         }
 
     def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
-        return _over_the_day(COLOR_SCHEMA)
+        return _over_the_day(_COLOR_SCHEMA)
+
+
+KeyFramedColor = _KeyFramedColor()
+"""A color in any format, or `(time, color)` keyframes written as `{"<time>": color}` over
+the day. Each time must be from 0.0 to 1.0. A hex color is written in full, in lower case."""
 
 
 # endregion

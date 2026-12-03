@@ -33,11 +33,11 @@ def test_keyframe_serialization():
     assert KeyFramed().encode(1.5) == 1.5
 
     kf_color = [(0.0, (255, 0, 0)), (1.0, "#00FF00")]
-    assert KeyFramedColor().encode(kf_color) == {
+    assert KeyFramedColor.encode(kf_color) == {
         "0.0": (255, 0, 0),
         "1.0": "#00ff00",
     }
-    assert KeyFramedColor().encode((255, 0, 0)) == (255, 0, 0)
+    assert KeyFramedColor.encode((255, 0, 0)) == (255, 0, 0)
 
 
 def _exported(file, key):

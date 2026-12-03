@@ -26,6 +26,8 @@ from anvil.lib.jsonmodel import (
     Kept,
     KeptObject,
     Keyed,
+    KeyFramed,
+    KeyFramedColor,
     Length,
     MetersPerSecond,
     MinMax,
@@ -256,9 +258,7 @@ def test_keyed_wrapped_and_object_shapes():
         block: Annotated[str | Block | BlockDescriptor, BlockObject] | None = (
             json_field(default=None)
         )
-        pairs: Annotated[list[tuple[str, str]], Pairs] | None = json_field(
-            default=None
-        )
+        pairs: Annotated[list[tuple[str, str]], Pairs] | None = json_field(default=None)
 
     exported = _json(
         _Shaped,
@@ -337,6 +337,94 @@ def test_faces_and_project_names(monkeypatch):
         "faces": ["north", "south", "east", "west"],
         "properties": ["proj:size", "minecraft:x"],
     }
+
+
+def test_fit_to_frame_survives_normalization():
+    from anvil.lib.lib import AnvilIO
+
+    class _Gui(JsonObject):
+        fit_to_frame: Annotated[bool, FitToFrame] | None = json_field(default=None)
+
+    exported = _json(_Gui, fit_to_frame=True)
+    assert isinstance(exported["fit_to_frame"], KeptObject)
+    assert AnvilIO._normalize_json_like(exported) == {"fit_to_frame": {}}
+    assert AnvilIO._normalize_json_like(_json(_Gui, fit_to_frame=False)) == {
+        "fit_to_frame": False
+    }
+
+
+def test_keyframed_validation_and_encoding():
+    class _Animated(JsonObject):
+        strength: (
+            Annotated[float | list[tuple[float, float]], KeyFramed(0, 5)] | None
+        ) = json_field(default=None)
+        tint: Annotated[Color | list[tuple[float, Color]], KeyFramedColor] | None = (
+            json_field(default=None)
+        )
+
+    assert _json(
+        _Animated,
+        strength=[(0.0, 1.0), (1.0, 4.0)],
+        tint=[(0.0, "#FF0000"), (0.5, (255, 255, 0))],
+    ) == {
+        "strength": {"0.0": 1.0, "1.0": 4.0},
+        "tint": {"0.0": "#ff0000", "0.5": [255, 255, 0]},
+    }
+    assert _json(_Animated, strength=2.5, tint="#00FF00") == {
+        "strength": 2.5,
+        "tint": "#00ff00",
+    }
+    with pytest.raises(ValueError, match="strength"):
+        _Animated(strength=[]).__json__()
+    with pytest.raises(ValueError, match="strength"):
+        _Animated(strength=()).__json__()
+    with pytest.raises(ValueError, match="tint"):
+        _Animated(tint=[]).__json__()
+    with pytest.raises(ValueError, match=r"strength\[0\] time"):
+        _Animated(strength=[(1.5, 1.0)]).__json__()
+    with pytest.raises(ValueError, match=r"strength\[0\] value"):
+        _Animated(strength=[(0.5, 6.0)]).__json__()
+
+
+def test_meters_per_second_rejects_negative_and_bounds_schema():
+    class _Mover(JsonObject):
+        speed: Annotated[float | tuple[float, float], MetersPerSecond(2)] = json_field()
+
+    with pytest.raises(ValueError, match="speed"):
+        _Mover(speed=-1.0).__json__()
+    with pytest.raises(ValueError, match=r"speed\[1\]"):
+        _Mover(speed=(1.0, -2.0)).__json__()
+    schema = _Mover.__schema__()["properties"]["speed"]
+    assert schema["anyOf"][0]["minimum"] == 0
+
+
+def test_uninstantiated_jsontype_class_is_refused():
+    class _Bad(JsonObject):
+        value: Annotated[int, InRange] = json_field()
+
+    with pytest.raises(TypeError, match="must be instantiated"):
+        _Bad(value=1).__json__()
+
+
+def test_checked_composes_check_schema():
+    from anvil.lib.jsonmodel.jsontypes import _Checked
+
+    bounded_wrap = _Checked(NonNegative, Wrapped("count"))
+
+    class _Box(JsonObject):
+        item: Annotated[int, bounded_wrap] = json_field()
+
+    prop = _Box.__schema__()["properties"]["item"]
+    assert prop["properties"]["count"] == {"type": "integer", "minimum": 0}
+
+
+def test_fixed_tuple_decode_checks_length():
+    class _Vec(JsonObject):
+        pos: tuple[float, float, float] = json_field()
+
+    assert _Vec.__from_json__({"pos": [1, 2, 3]}).pos == (1, 2, 3)
+    with pytest.raises(ValueError, match="Expected 3 items"):
+        _Vec.__from_json__({"pos": [1, 2]})
 
 
 # endregion

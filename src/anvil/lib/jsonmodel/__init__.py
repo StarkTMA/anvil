@@ -25,7 +25,6 @@ from .fields import json_field
 from .file import JsonFile
 from .identifier import VANILLA_NAMESPACE, Identifier
 from .jsontypes import (
-    COLOR_SCHEMA,
     AnyColor,
     AsIdentifier,
     AtLeastOne,
@@ -148,7 +147,6 @@ __all__ = [
     "PropertyName",
     "IndexInto",
     "IconTexture",
-    "COLOR_SCHEMA",
     "Hex",
     "AnyColor",
     "RGBColor",
