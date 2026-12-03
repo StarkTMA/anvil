@@ -52,8 +52,8 @@ from anvil.lib.jsonmodel.enums import BlockFaceValues
 
 # Visuals (mandatory): geometry + at least one material instance
 block.server.components.add(
-    BlockCollisionBox(origin=(-8, 0, -8), size=(16, 12, 16)),
-    BlockSelectionBox(origin=(-8, 0, -8), size=(16, 12, 16)),
+    BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 12, 16)),
+    BlockSelectionBox().set_box(origin=(-8, 0, -8), size=(16, 12, 16)),
     BlockMaterialInstance().face(
         BlockFaceValues.All,
         BlockTexture(
@@ -186,8 +186,8 @@ def enchanting_plus_table():
 
     # Visuals (mandatory)
     block.server.components.add(
-        BlockCollisionBox(origin=(-8, 0, -8), size=(16, 12, 16)),
-        BlockSelectionBox(origin=(-8, 0, -8), size=(16, 12, 16)),
+        BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 12, 16)),
+        BlockSelectionBox().set_box(origin=(-8, 0, -8), size=(16, 12, 16)),
         BlockMaterialInstance().face(
             BlockFaceValues.All,
             BlockTexture(
