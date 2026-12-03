@@ -1214,7 +1214,7 @@ def test_beta_trail_writes_the_1_26_70_form(monkeypatch):
 
 
 @pytest.mark.parametrize("experimental", [False, True])
-def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
+def test_internal_event_responses_are_unavailable(monkeypatch, experimental):
     from anvil.api.actors.entity import Entity
     from anvil.lib.config import CONFIG
 
@@ -1227,6 +1227,9 @@ def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
         with pytest.raises(ValueError, match="place_feature is unavailable"):
             node.set_place_feature(feature="testns:spike", target=FilterSubject.Self)
         assert node.place_feature is None
+        with pytest.raises(ValueError, match="spawn_group is unavailable"):
+            node.set_spawn_group(spawn_group="testns:raiders", spawn_offset=(4, 8))
+        assert node.spawn_group is None
     spawned.add_component_groups(["adult"])
     events = AnvilIO._normalize_json_like(entity.server._document)["minecraft:entity"][
         "events"

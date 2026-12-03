@@ -10,6 +10,7 @@ from anvil.lib.jsonmodel import (
     JsonObject,
     JsonValue,
     Keyed,
+    MinMax,
     NonNegative,
     json_field,
 )
@@ -65,6 +66,16 @@ class _PlaceFeature(JsonObject):
     target: FilterSubject | None = json_field(default=None)
 
 
+class _SpawnGroup(JsonObject):
+    spawn_group: str = json_field()
+    spawn_offset: Annotated[tuple[float, float], NonNegative, MinMax] | None = (
+        json_field(default=None)
+    )
+    sound: str | None = json_field(default=None)
+    set_home_to_source_ground: bool | None = json_field(default=None)
+    target: FilterSubject | None = json_field(default=None)
+
+
 # endregion
 
 
@@ -85,6 +96,7 @@ class _EventNode(JsonObject, abstract=True):
     execute_event_on_home_block: _HomeBlockEvent | None = None
     unleash: _Unleash | None = None
     place_feature: _PlaceFeature | None = None
+    spawn_group: _SpawnGroup | None = None
 
     def add_component_groups(self, component_groups: list[str]) -> Self:
         """Adds component groups to the entity.
@@ -220,6 +232,40 @@ class _EventNode(JsonObject, abstract=True):
         )
 
         self.place_feature = _PlaceFeature(feature=str(feature), target=target)
+        return self
+
+    def set_spawn_group(
+        self,
+        *,
+        spawn_group: str,
+        spawn_offset: tuple[float, float] | None = None,
+        sound: str | None = None,
+        set_home_to_source_ground: bool | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """[UNAVAILABLE] Spawns a spawn group a random horizontal distance away from an entity.
+
+        Minecraft keeps this event response internal: it is not available for creator content
+        yet, so this always raises ValueError, with or without `features.experimental`.
+
+        Args:
+            spawn_group (str): The spawn group to spawn, from `definitions/spawn_groups`.
+            spawn_offset (tuple[float, float], optional): The `(min, max)` horizontal distance in blocks the group spawns at.
+            sound (str, optional): A sound played where the group spawns.
+            set_home_to_source_ground (bool, optional): Whether spawned mobs with `minecraft:home` get the ground below the target entity as their home.
+            target (FilterSubject, optional): The entity the group spawns around.
+        """
+        raise ValueError(
+            "spawn_group is unavailable: Minecraft keeps the spawn_group event response internal and does not allow it in creator content yet."
+        )
+
+        self.spawn_group = _SpawnGroup(
+            spawn_group=spawn_group,
+            spawn_offset=spawn_offset,
+            sound=sound,
+            set_home_to_source_ground=set_home_to_source_ground,
+            target=target,
+        )
         return self
 
 
