@@ -1381,3 +1381,25 @@ def test_beta_immovable(monkeypatch):
         EntityImmovable().__json__()
     monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
     assert EntityImmovable().__json__() == {"minecraft:immovable": {}}
+
+
+def test_beta_deals_no_collision_damage(monkeypatch):
+    from anvil.api.actors.components import EntityIsCollidable
+    from anvil.api.core.filters import Filter
+    from anvil.beta.actors.components import EntityDealsNoCollisionDamage
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
+    with pytest.raises(ValueError, match="experimental"):
+        payload(EntityDealsNoCollisionDamage())
+    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    assert payload(EntityDealsNoCollisionDamage()) == {}
+    exported = AnvilIO._normalize_json_like(
+        payload(
+            EntityDealsNoCollisionDamage(
+                filters=Filter.is_family("player", subject=FilterSubject.Other)
+            )
+        )
+    )
+    assert exported["filters"]["subject"] == "other"
+    assert EntityIsCollidable in EntityDealsNoCollisionDamage._requires

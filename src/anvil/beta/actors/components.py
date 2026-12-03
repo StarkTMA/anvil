@@ -90,6 +90,7 @@ __all__ = [
     "EntityAITimerFlag2",
     "EntityAITimerFlag3",
     "EntityCanStandOnBrittleIce",
+    "EntityDealsNoCollisionDamage",
     "EntityImmovable",
     "EntityOnCollision",
     "EntityProjectile",
@@ -534,6 +535,22 @@ class EntityCanStandOnBrittleIce(JsonComponent):
     """
 
     identifier = "minecraft:can_stand_on_brittle_ice"
+
+
+@beta
+class EntityDealsNoCollisionDamage(JsonComponent):
+    """[BETA] Stops entities that collide into this entity from taking collision damage for the
+    rest of that tick. Only `fly_into_wall` damage for now. Needs `minecraft:is_collidable`,
+    and the beta entity format version.
+
+    Args:
+        filters (Filter, optional): Conditions a colliding entity must pass to take no collision damage, where `self` is this entity and `other` is the colliding entity. Without it, no colliding entity takes collision damage.
+    """
+
+    identifier = "minecraft:deals_no_collision_damage"
+    _requires = (EntityIsCollidable,)
+
+    filters: Filter | None = json_field(default=None)
 
 
 @beta
