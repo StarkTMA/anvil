@@ -1,4 +1,4 @@
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
@@ -22,6 +22,7 @@ from anvil.lib.jsonmodel import (
     JsonComponent,
     JsonObject,
     JsonValue,
+    KeptObject,
     Keyed,
     MinMax,
     NonNegative,
@@ -213,12 +214,11 @@ class BreedPartner(JsonValue):
     """
 
     mate_type: Annotated[str | Entity, EntityId] = json_field(exclude=True)
-    breed_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    breed_event: Annotated[EventTrigger | str, Trigger] | KeptObject | None = None
 
-    def __json__(self) -> Any:
-        return JsonValue.__json__(self) or {}
+    def __post_init__(self) -> None:
+        if self.breed_event is None:
+            self.breed_event = KeptObject()
 
 
 class DenyParentsVariant(JsonObject):
