@@ -3,10 +3,10 @@ import pytest
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
 from anvil.api.items.items import Item
+from anvil.api.vanilla import MinecraftBlockTypes
 from anvil.beta.vanilla import MinecraftBetaBlockTypes as BetaBlockTypes
 from anvil.beta.vanilla import MinecraftBetaEntityTypes as BetaEntityTypes
 from anvil.beta.vanilla import MinecraftBetaItemTypes as BetaItemTypes
-from anvil.api.vanilla import MinecraftBlockTypes
 from anvil.lib import config
 from anvil.lib.jsonmodel import ItemId
 

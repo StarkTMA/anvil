@@ -9,11 +9,11 @@ writes the same component in its beta form and clashes with it.
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from anvil.api.blocks.components import BlockCollisionBox as _BlockCollisionBox
-from anvil.api.blocks.components import BlockEntity as _BlockEntity
-from anvil.api.blocks.components import BlockFlammable as _BlockFlammable
 from anvil.api.blocks.components import (
     BlockDestructibleByMining as _BlockDestructibleByMining,
 )
+from anvil.api.blocks.components import BlockEntity as _BlockEntity
+from anvil.api.blocks.components import BlockFlammable as _BlockFlammable
 from anvil.api.models.voxel_shape import VoxelShape
 from anvil.lib.blockbench import _Blockbench, _BlockBenchSource
 from anvil.lib.jsonmodel import (
@@ -337,7 +337,10 @@ class BlockDestructibleByMining(_BlockDestructibleByMining):
 
     def __validate__(self) -> None:
         super().__validate__()
-        if self.base_time_to_destroy is not None and self.seconds_to_destroy is not None:
+        if (
+            self.base_time_to_destroy is not None
+            and self.seconds_to_destroy is not None
+        ):
             raise ValueError(
                 "BlockDestructibleByMining takes base_time_to_destroy or seconds_to_destroy, not both."
             )

@@ -419,7 +419,9 @@ def _vanilla_ids(kind: str, experimental: bool) -> frozenset[str]:
     )
 
 
-def check_vanilla_object(kind: Literal["item", "block", "entity"], identifier: Any) -> None:
+def check_vanilla_object(
+    kind: Literal["item", "block", "entity"], identifier: Any
+) -> None:
     """Refuses a vanilla identifier that names no vanilla object of its kind, or one of
     Minecraft beta (preview) releases without `features.experimental`. Other identifiers pass.
 
@@ -429,7 +431,9 @@ def check_vanilla_object(kind: Literal["item", "block", "entity"], identifier: A
     """
     from anvil.lib.config import CONFIG, BetaError
 
-    if not identifier.is_vanilla or identifier in _vanilla_ids(kind, CONFIG._EXPERIMENTAL):
+    if not identifier.is_vanilla or identifier in _vanilla_ids(
+        kind, CONFIG._EXPERIMENTAL
+    ):
         return
     label = kind.capitalize()
     if identifier in _vanilla_ids(kind, True):

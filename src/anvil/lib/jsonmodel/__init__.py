@@ -29,8 +29,6 @@ from .jsontypes import (
     AsIdentifier,
     AsObject,
     AtLeastOne,
-    beta,
-    is_beta,
     BlockId,
     BlockObject,
     BlockSpecifier,
@@ -83,6 +81,8 @@ from .jsontypes import (
     Wrapped,
     XpRange,
     YesNo,
+    beta,
+    is_beta,
 )
 from .object import JsonObject, JsonValue
 

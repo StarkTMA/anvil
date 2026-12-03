@@ -1118,12 +1118,8 @@ class EntityRideable(JsonComponent):
     dismount_mode: RideableDismountMode | None = json_field(default=None)
     family_types: list[str] | None = json_field(default=None)
     interact_text: str | None = json_field(default=None)
-    on_rider_enter_event: Annotated[str, EventName] | None = json_field(
-        default=None
-    )
-    on_rider_exit_event: Annotated[str, EventName] | None = json_field(
-        default=None
-    )
+    on_rider_enter_event: Annotated[str, EventName] | None = json_field(default=None)
+    on_rider_exit_event: Annotated[str, EventName] | None = json_field(default=None)
     passenger_max_width: Annotated[float, NonNegative] | None = json_field(default=None)
     pull_in_entities: bool | None = json_field(default=None)
     rider_can_interact: bool | None = json_field(default=False)

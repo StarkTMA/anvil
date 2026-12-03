@@ -965,9 +965,7 @@ def test_beta_flammable_infinite_burning():
                 "infinite_burning": True,
             }
         }
-        assert _export(BlockFlammable(enabled=False)) == {
-            "minecraft:flammable": False
-        }
+        assert _export(BlockFlammable(enabled=False)) == {"minecraft:flammable": False}
 
 
 def test_collision_box_min_max_is_experimental():

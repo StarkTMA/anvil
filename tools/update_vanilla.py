@@ -434,9 +434,8 @@ def enum(
 def beta_enum(name: str, what: str, values: list[str] | dict[str, str]) -> str:
     """An enum of Minecraft beta (preview) releases: exporting a member needs
     `features.experimental`."""
-    return (
-        "from anvil.lib.jsonmodel.enums import BetaStrEnum\n\n\n"
-        + enum(name, BETA_DOC.format(what=what), values, base="BetaStrEnum")
+    return "from anvil.lib.jsonmodel.enums import BetaStrEnum\n\n\n" + enum(
+        name, BETA_DOC.format(what=what), values, base="BetaStrEnum"
     )
 
 
@@ -569,7 +568,9 @@ def block_factories(
             "# Public blocks that Minecraft beta (preview) releases give new states.\n"
             f"_CHANGED_BLOCKS: list[str] = [\n{listed}]\n\n"
         )
-        gate = '        require_experimental(f"MinecraftBetaBlockTypes.{factory_name}")\n'
+        gate = (
+            '        require_experimental(f"MinecraftBetaBlockTypes.{factory_name}")\n'
+        )
         kind = ", of Minecraft beta (preview) releases"
         ids_import = "from anvil.beta.vanilla.blocks import beta_vanilla_block_ids"
         ids = "beta_vanilla_block_ids() + _CHANGED_BLOCKS"
@@ -674,7 +675,9 @@ def blocks(
         changed=sorted(block["name"] for block in changed),
     )
     beta_files["blocks.py"] = id_list(
-        "beta_vanilla_block_ids", beta_ids, BETA_DOC.format(what="The vanilla block ids")
+        "beta_vanilla_block_ids",
+        beta_ids,
+        BETA_DOC.format(what="The vanilla block ids"),
     )
 
 

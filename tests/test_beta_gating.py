@@ -75,7 +75,9 @@ def test_beta_methods_are_tagged():
         f"{where}.{method.name}"
         for where, node in BETA_CLASSES
         for method in node.body
-        if isinstance(method, ast.FunctionDef) and _is_beta(method) and not _tagged(method)
+        if isinstance(method, ast.FunctionDef)
+        and _is_beta(method)
+        and not _tagged(method)
     ]
     assert untagged == [], "Start these docstrings with [BETA]"
 
