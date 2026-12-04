@@ -1185,3 +1185,53 @@ def test_collision_box_origin_size_becomes_min_max_in_beta(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert out.count("[WARN]: BlockCollisionBox origin and size are deprecated") == 1
     assert "pass min and max instead" in out
+
+
+def test_block_culling_rule_cull_against_full_and_opaque_is_preview():
+    from anvil.lib import config
+    from anvil.lib.blockbench.model import (
+        _BlockCullingFile,
+        _CullingGeometryPart,
+        _CullingRule,
+    )
+    from anvil.lib.config import PreviewError
+    from anvil.lib.format_versions import BLOCK_CULLING_VERSION, MANIFEST_BUILD_PREVIEW
+    from anvil.lib.jsonmodel import Identifier
+
+    with config.override(_PREVIEW=False):
+        rule = _CullingRule(
+            direction=BlockFaceValues.Down,
+            geometry_part=_CullingGeometryPart(
+                bone="plate", face=BlockFaceValues.Down, cube=0
+            ),
+        )
+        assert rule.__json__() == {
+            "direction": "down",
+            "geometry_part": {"bone": "plate", "face": "down", "cube": 0},
+        }
+        doc = _BlockCullingFile()
+        doc.rules.set_description(Identifier.parse("plate"))
+        doc.rules.add_rule(rule)
+        assert doc.__json__()["format_version"] == BLOCK_CULLING_VERSION
+
+        preview_rule = _CullingRule(
+            direction=BlockFaceValues.Down,
+            geometry_part=_CullingGeometryPart(bone="plate"),
+            cull_against_full_and_opaque=False,
+        )
+        with pytest.raises(PreviewError, match="Preview"):
+            preview_rule.__json__()
+
+    with config.override(_PREVIEW=True):
+        doc = _BlockCullingFile()
+        doc.rules.set_description(Identifier.parse("plate"))
+        doc.rules.add_rule(preview_rule)
+        exported = doc.__json__()
+        assert exported["format_version"] == MANIFEST_BUILD_PREVIEW
+        assert exported["minecraft:block_culling_rules"]["rules"] == [
+            {
+                "direction": "down",
+                "geometry_part": {"bone": "plate"},
+                "cull_against_full_and_opaque": False,
+            }
+        ]
