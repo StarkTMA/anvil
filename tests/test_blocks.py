@@ -1066,7 +1066,7 @@ def test_collision_box_min_max_voxel_shape(tmp_path, monkeypatch):
     }
     (folder / "lantern.bbmodel").write_bytes(orjson.dumps(model))
 
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True, _LOCAL_EXPORT=True):
+    with config.override(_PREVIEW=True, _EXPERIMENTAL=True, _EXPORT_TARGET="local"):
         shape = VoxelShape("slab")
         assert _export(BlockCollisionBox().set_voxel_shape(shape)) == {
             "minecraft:collision_box": shape.shape_identifier
