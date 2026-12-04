@@ -24,8 +24,7 @@ class Item:
 
         Raises:
             ValueError: When the name is not valid (see `Identifier.parse`), or a vanilla
-                item is not in `MinecraftItemTypes`, or is an experimental one
-                (`anvil.beta.vanilla`) without `features.experimental`.
+                item is not in `MinecraftItemTypes`, or requires `features.preview`.
         """
         from anvil.api.items.server import ItemServer
         from anvil.lib.jsonmodel.jsontypes import check_vanilla_object

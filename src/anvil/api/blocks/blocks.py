@@ -26,8 +26,7 @@ class Block:
 
         Raises:
             ValueError: When the name is not valid (see `Identifier.parse`), or a vanilla
-                block is not in `MinecraftBlockTypes`, or is an experimental one
-                (`anvil.beta.vanilla`) without `features.experimental`.
+                block is not in `MinecraftBlockTypes`, or requires `features.preview`.
         """
         from anvil.api.blocks.client import BlockClient
         from anvil.api.blocks.server import BlockServer

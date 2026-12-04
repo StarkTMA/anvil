@@ -1,7 +1,9 @@
 from enum import StrEnum
 
+from anvil.lib.jsonmodel.enums import PreviewStrEnum, preview_member
 
-class MinecraftBiomeTypes(StrEnum):
+
+class MinecraftBiomeTypes(PreviewStrEnum):
     """Vanilla biome identifiers."""
 
     BambooJungle = "minecraft:bamboo_jungle"
@@ -93,6 +95,7 @@ class MinecraftBiomeTypes(StrEnum):
     TheEnd = "minecraft:the_end"
     WarmOcean = "minecraft:warm_ocean"
     WarpedForest = "minecraft:warped_forest"
+    IceCaves = preview_member("minecraft:ice_caves")
 
 
 class MinecraftBiomeTags(StrEnum):

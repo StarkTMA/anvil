@@ -2,7 +2,14 @@ import re
 from typing import Any
 
 from anvil.api.blocks.descriptor import BlockDescriptor
+from anvil.lib.config import require_preview
 from anvil.lib.jsonmodel import Identifier
+
+_PREVIEW_STATES: dict[str, frozenset[str]] = {
+    "minecraft:powered_repeater": frozenset({"locked"}),
+    "minecraft:scaffolding": frozenset({"bottom"}),
+    "minecraft:unpowered_repeater": frozenset({"locked"}),
+}
 
 _STATE_KEYS: dict[str, str] = {
     "minecraft_block_face": "minecraft:block_face",
@@ -28,30 +35,45 @@ def _to_snake(s: str) -> str:
     return s.lower()
 
 
-def _make_factory(name: str):
+def _make_factory(name: str, *, preview_only: bool = False):
     identifier = f"minecraft:{_to_snake(name)}"
+    preview_states = _PREVIEW_STATES.get(identifier, frozenset())
 
     def factory(**states: Any) -> Identifier | BlockDescriptor:
+        if preview_only:
+            require_preview(f"MinecraftBlockTypes.{name}")
         states = {_STATE_KEYS.get(k, k): v for k, v in states.items() if v is not None}
-        name = Identifier.parse(identifier, vanilla=True)
+        if preview_states:
+            for key in states:
+                if key in preview_states:
+                    require_preview(f"MinecraftBlockTypes.{name}({key})")
+        block_id = Identifier.parse(identifier, vanilla=True)
         if states:
-            return BlockDescriptor(name=name, states=states)
-        return name
+            return BlockDescriptor(name=block_id, states=states)
+        return block_id
 
     factory.__name__ = name
     factory.__qualname__ = name
-    factory.__doc__ = f"Factory for {identifier}"
+    factory.__doc__ = (
+        f"[PREVIEW] Factory for {identifier}"
+        if preview_only
+        else f"Factory for {identifier}"
+    )
     return factory
 
 
 def __getattr__(name: str):
-    from anvil.api.vanilla.blocks import vanilla_block_ids
+    from anvil.api.vanilla.blocks import preview_vanilla_block_ids, vanilla_block_ids
 
-    if (
-        name.startswith("_")
-        or f"minecraft:{_to_snake(name)}" not in vanilla_block_ids()
-    ):
+    if name.startswith("_"):
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    func = _make_factory(name)
+    identifier = f"minecraft:{_to_snake(name)}"
+    if identifier in vanilla_block_ids():
+        preview_only = False
+    elif identifier in preview_vanilla_block_ids():
+        preview_only = True
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    func = _make_factory(name, preview_only=preview_only)
     globals()[name] = func
     return func
