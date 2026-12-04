@@ -1674,3 +1674,86 @@ def ZombieNautilusSpawnEgg() -> Identifier: ...
 def ZombiePigmanSpawnEgg() -> Identifier: ...
 def ZombieSpawnEgg() -> Identifier: ...
 def ZombieVillagerSpawnEgg() -> Identifier: ...
+def BrittleIce() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def CalcitePillar() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def CalciteSlab() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def CalciteStairs() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def CalciteWall() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def ChiseledPackedIce() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def ChiseledSoulshale() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def FrostbiteSpawnEgg() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def IceBall() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def IceCrystal() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def Icicle() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def MusicDiscFlurry() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PackedIceBrickSlab() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PackedIceBrickStairs() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PackedIceBrickWall() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PackedIceBricks() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalcite() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalciteBrickSlab() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalciteBrickStairs() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalciteBrickWall() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalciteBricks() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalciteSlab() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalciteStairs() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def PolishedCalciteWall() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def SnowBrickSlab() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def SnowBrickStairs() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def SnowBrickWall() -> Identifier:
+    """[PREVIEW] Requires features.preview."""
+
+def SnowBricks() -> Identifier:
+    """[PREVIEW] Requires features.preview."""

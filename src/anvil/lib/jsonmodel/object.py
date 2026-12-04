@@ -99,16 +99,32 @@ class JsonObject(metaclass=_JsonObjectMeta, abstract=True):
     def __json__(self) -> dict[str, Any]:
         """The JSON payload of this object, built from its fields after checking them."""
         cls = type(self)
-        beta_name = getattr(cls, "__anvil_beta__", None)
-        if beta_name:
+        preview_name = getattr(cls, "__anvil_preview__", None)
+        if preview_name:
+            from anvil.lib.config import require_preview
+
+            require_preview(preview_name)
+        experimental_name = getattr(cls, "__anvil_experimental__", None)
+        if experimental_name:
             from anvil.lib.config import require_experimental
 
-            require_experimental(beta_name)
+            require_experimental(experimental_name)
         specs = cls.__json_fields__()
 
         for spec in specs:
             value = getattr(self, spec.name)
             if value is not None and not spec.internal:
+                if (spec.preview or spec.experimental) and (
+                    spec.required or value != spec.default()
+                ):
+                    if spec.preview:
+                        from anvil.lib.config import require_preview
+
+                        require_preview(f"{cls.__name__}.{spec.name}")
+                    if spec.experimental:
+                        from anvil.lib.config import require_experimental
+
+                        require_experimental(f"{cls.__name__}.{spec.name}")
                 spec.node.check(f"{cls.__name__}.{spec.name}", value)
         self.__validate__()
 

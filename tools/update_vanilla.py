@@ -1,19 +1,19 @@
-"""Builds `anvil.api.vanilla` and `anvil.beta.vanilla` from scratch out of the vanilla
-metadata in Mojang's bedrock-samples repository, at a release tag chosen by hand, and
-optionally a preview tag for the content of Minecraft beta (preview) releases.
+"""Builds `anvil.api.vanilla` from scratch out of the vanilla metadata in Mojang's
+bedrock-samples repository, at a release tag chosen by hand, and optionally a preview tag
+for the content of Minecraft Preview releases.
 
 ```
 python tools/update_vanilla.py v1.26.60.5
 python tools/update_vanilla.py v1.26.60.5 v1.27.0.20-preview
 ```
 
-Both modules are deleted and rewritten on every run. Mojang's metadata has no tags or
+`anvil.api.vanilla` is deleted and rewritten on every run. Mojang's metadata has no tags or
 potion types, so those lists are kept by hand below.
 
-Beta content goes to `anvil.beta.vanilla` only, never into the release lists: what the
-preview has and the release lacks, plus `EXPERIMENTAL_IN_RELEASE`, the experimental
-content that the release metadata already lists. A public block whose preview adds state
-keys gets a beta factory too, with every state.
+Preview content (what the preview has and the release lacks, plus `EXPERIMENTAL_IN_RELEASE`)
+is merged directly into `anvil.api.vanilla` behind `features.preview` checks (`PreviewStrEnum`
++ `preview_member(...)` for enums, `preview_vanilla_*_ids()` + factory checks for factories,
+and `[PREVIEW]` docstrings in `.pyi` stubs).
 
 Releases: https://github.com/Mojang/bedrock-samples/tags
 """
@@ -29,7 +29,6 @@ METADATA_URL = "https://raw.githubusercontent.com/Mojang/bedrock-samples/{tag}/m
 ATLAS_URL = "https://raw.githubusercontent.com/Mojang/bedrock-samples/{tag}/resource_pack/textures/{name}.json"
 SRC = Path(__file__).resolve().parent.parent / "src" / "anvil"
 VANILLA = SRC / "api" / "vanilla"
-BETA_VANILLA = SRC / "beta" / "vanilla"
 
 # Experimental content that the release metadata lists although the release needs the
 # experimental toggle for it. Mojang's metadata doesn't mark it, so it is kept by hand.
@@ -125,8 +124,7 @@ ITEM_TAGS = [
     "minecraft:sulfur_cube_archetype_high_resistance",
 ]
 
-# Beta item tags, which the metadata lacks too.
-BETA_ITEM_TAGS = [
+PREVIEW_ITEM_TAGS = [
     "minecraft:sulfur_cube_archetype_slow_bouncy",
     "minecraft:sulfur_cube_archetype_hot",
     "minecraft:sulfur_cube_archetype_cold",
@@ -364,9 +362,9 @@ SNAKE = """def _to_snake(s: str) -> str:
 """
 
 
-BETA_DOC = (
-    "{what} of Minecraft beta (preview) releases. They need\n"
-    "    `features.experimental` in anvilconfig.json."
+PREVIEW_DOC = (
+    "{what} of Minecraft Preview releases. They require `features.preview`\n"
+    "    in anvilconfig.json."
 )
 
 
@@ -423,20 +421,23 @@ def state_type(state: dict) -> str:
 
 
 def enum(
-    name: str, doc: str, values: list[str] | dict[str, str], base: str = "StrEnum"
+    name: str,
+    doc: str,
+    values: list[str] | dict[str, str],
+    base: str = "StrEnum",
+    preview_values: set[str] | None = None,
 ) -> str:
     if isinstance(values, list):
         values = {pascal(value): value for value in values}
-    members = "\n".join(f'    {member} = "{value}"' for member, value in values.items())
+    preview_set = preview_values or set()
+    lines = []
+    for member, value in values.items():
+        if value in preview_set:
+            lines.append(f'    {member} = preview_member("{value}")')
+        else:
+            lines.append(f'    {member} = "{value}"')
+    members = "\n".join(lines)
     return f'class {name}({base}):\n    """{doc}"""\n\n{members or "    pass"}\n'
-
-
-def beta_enum(name: str, what: str, values: list[str] | dict[str, str]) -> str:
-    """An enum of Minecraft beta (preview) releases: exporting a member needs
-    `features.experimental`."""
-    return "from anvil.lib.jsonmodel.enums import BetaStrEnum\n\n\n" + enum(
-        name, BETA_DOC.format(what=what), values, base="BetaStrEnum"
-    )
 
 
 def name_map(identifiers: list[str]) -> dict[str, str]:
@@ -450,49 +451,50 @@ def factory_module(
     mapping: dict[str, str],
     module: str,
     ids: str,
-    beta: str | None = None,
+    label: str,
 ) -> str:
-    """A factory module over the ids of `anvil.api.vanilla`'s `vanilla_{ids}_ids()`. With
-    `beta`, the factories' name for errors, it is over `anvil.beta.vanilla`'s
-    `beta_vanilla_{ids}_ids()` and each factory needs `features.experimental`."""
-    if beta:
-        ids_import = f"from anvil.beta.vanilla.{ids} import beta_vanilla_{ids}_ids"
-        ids_function = f"beta_vanilla_{ids}_ids"
-        config_import = "from anvil.lib.config import require_experimental\n"
-        gate = f'        require_experimental(f"{beta}.{{name}}")\n'
-        kind = ", of Minecraft beta (preview) releases"
-    else:
-        ids_import = f"from anvil.api.vanilla.{ids} import vanilla_{ids}_ids"
-        ids_function = f"vanilla_{ids}_ids"
-        config_import = gate = kind = ""
+    """A factory module over `vanilla_{ids}_ids()` and `preview_vanilla_{ids}_ids()`."""
     return f"""import re
 
-{config_import}from {module} import {descriptor}
+from anvil.lib.config import require_preview
+from {module} import {descriptor}
 
 _NAMES: dict[str, str] = {json.dumps(mapping, indent=4)}
 
 
 {SNAKE}
 
-def _make_factory(name: str):
+def _make_factory(name: str, *, preview_only: bool = False):
     identifier = _NAMES.get(name, f"minecraft:{{_to_snake(name)}}")
 
     def factory() -> {descriptor}:
-{gate}        return {make}
+        if preview_only:
+            require_preview(f"{label}.{{name}}")
+        return {make}
 
     factory.__name__ = name
     factory.__qualname__ = name
-    factory.__doc__ = f"Factory for {{identifier}}{kind}"
+    factory.__doc__ = (
+        f"[PREVIEW] Factory for {{identifier}}"
+        if preview_only
+        else f"Factory for {{identifier}}"
+    )
     return factory
 
 
 def __getattr__(name: str):
-    {ids_import}
+    from anvil.api.vanilla.{ids} import preview_vanilla_{ids}_ids, vanilla_{ids}_ids
 
-    identifier = _NAMES.get(name, f"minecraft:{{_to_snake(name)}}")
-    if name.startswith("_") or identifier not in {ids_function}():
+    if name.startswith("_"):
         raise AttributeError(f"module {{__name__!r}} has no attribute {{name!r}}")
-    func = _make_factory(name)
+    identifier = _NAMES.get(name, f"minecraft:{{_to_snake(name)}}")
+    if identifier in vanilla_{ids}_ids():
+        preview_only = False
+    elif identifier in preview_vanilla_{ids}_ids():
+        preview_only = True
+    else:
+        raise AttributeError(f"module {{__name__!r}} has no attribute {{name!r}}")
+    func = _make_factory(name, preview_only=preview_only)
     globals()[name] = func
     return func
 """
@@ -522,11 +524,12 @@ def block_stub(
     keys: list[str],
     blocks: list[dict],
     states: dict[str, dict],
-    docs: dict[str, str] | None = None,
+    preview_ids: set[str] | None = None,
+    state_docs: dict[str, str] | None = None,
 ) -> str:
-    """The typed factories of the blocks, after an enum of the state keys `keys`. `docs`
-    gives a docstring to the states of some blocks."""
-    docs = docs or {}
+    """The typed factories of the blocks, after an enum of the state keys `keys`."""
+    preview_set = preview_ids or set()
+    state_docs = state_docs or {}
     stub = [
         "from enum import StrEnum",
         "from typing import Literal, TypedDict, Unpack",
@@ -539,171 +542,193 @@ def block_stub(
     for block in blocks:
         if block["properties"]:
             stub.append(f"class {pascal(block['name'])}States(TypedDict, total=False):")
-            if block["name"] in docs:
-                stub += [f'    """{docs[block["name"]]}"""', ""]
+            if block["name"] in state_docs:
+                stub += [f'    """{state_docs[block["name"]]}"""', ""]
             for state in sorted(p["name"] for p in block["properties"]):
                 stub.append(f"    {keyword(state)}: {state_type(states[state])} | None")
             stub.append("")
     for block in blocks:
         name = pascal(block["name"])
-        if block["properties"]:
-            stub.append(
-                f"def {name}(**states: Unpack[{name}States]) -> Identifier | BlockDescriptor: ..."
-            )
+        if block["name"] in preview_set:
+            doc = "[PREVIEW] Requires features.preview."
         else:
-            stub.append(f"def {name}() -> Identifier: ...")
+            doc = state_docs.get(block["name"])
+        if block["properties"]:
+            sig = f"def {name}(**states: Unpack[{name}States]) -> Identifier | BlockDescriptor:"
+        else:
+            sig = f"def {name}() -> Identifier:"
+        if doc:
+            stub.append(sig)
+            stub.append(f'    """{doc}"""')
+            stub.append("")
+        else:
+            stub.append(f"{sig} ...")
     return "\n".join(stub) + "\n"
 
 
-def block_factories(
-    keys: dict[str, str], beta: bool = False, changed: list[str] | None = None
-) -> str:
-    """The block factory module. With `beta`, it is over `beta_vanilla_block_ids()` and
-    the public blocks `changed` whose preview adds states, and each factory needs
-    `features.experimental`."""
-    if beta:
-        config_import = "from anvil.lib.config import require_experimental\n"
-        listed = "".join(f'    "{i}",\n' for i in changed or [])
-        changed_list = (
-            "# Public blocks that Minecraft beta (preview) releases give new states.\n"
-            f"_CHANGED_BLOCKS: list[str] = [\n{listed}]\n\n"
-        )
-        gate = (
-            '        require_experimental(f"MinecraftBetaBlockTypes.{factory_name}")\n'
-        )
-        kind = ", of Minecraft beta (preview) releases"
-        ids_import = "from anvil.beta.vanilla.blocks import beta_vanilla_block_ids"
-        ids = "beta_vanilla_block_ids() + _CHANGED_BLOCKS"
-        factory_name = "    factory_name = name\n"
-    else:
-        config_import = changed_list = gate = kind = factory_name = ""
-        ids_import = "from anvil.api.vanilla.blocks import vanilla_block_ids"
-        ids = "vanilla_block_ids()"
+def block_factories(keys: dict[str, str], preview_states: dict[str, list[str]]) -> str:
+    """The unified block factory module covering release and preview blocks and preview states."""
+    preview_lines = "".join(
+        f"    {json.dumps(block)}: frozenset({{{', '.join(json.dumps(s) for s in states)}}}),\n"
+        for block, states in sorted(preview_states.items())
+    )
     return f"""import re
 from typing import Any
 
 from anvil.api.blocks.descriptor import BlockDescriptor
-{config_import}from anvil.lib.jsonmodel import Identifier
+from anvil.lib.config import require_preview
+from anvil.lib.jsonmodel import Identifier
 
-{changed_list}_STATE_KEYS: dict[str, str] = {json.dumps(keys, indent=4)}
+_PREVIEW_STATES: dict[str, frozenset[str]] = {{
+{preview_lines}}}
+
+_STATE_KEYS: dict[str, str] = {json.dumps(keys, indent=4)}
 
 
 {SNAKE}
 
-def _make_factory(name: str):
-{factory_name}    identifier = f"minecraft:{{_to_snake(name)}}"
+def _make_factory(name: str, *, preview_only: bool = False):
+    identifier = f"minecraft:{{_to_snake(name)}}"
+    preview_states = _PREVIEW_STATES.get(identifier, frozenset())
 
     def factory(**states: Any) -> Identifier | BlockDescriptor:
-{gate}        states = {{_STATE_KEYS.get(k, k): v for k, v in states.items() if v is not None}}
-        name = Identifier.parse(identifier, vanilla=True)
+        if preview_only:
+            require_preview(f"MinecraftBlockTypes.{{name}}")
+        states = {{_STATE_KEYS.get(k, k): v for k, v in states.items() if v is not None}}
+        if preview_states:
+            for key in states:
+                if key in preview_states:
+                    require_preview(f"MinecraftBlockTypes.{{name}}({{key}})")
+        block_id = Identifier.parse(identifier, vanilla=True)
         if states:
-            return BlockDescriptor(name=name, states=states)
-        return name
+            return BlockDescriptor(name=block_id, states=states)
+        return block_id
 
     factory.__name__ = name
     factory.__qualname__ = name
-    factory.__doc__ = f"Factory for {{identifier}}{kind}"
+    factory.__doc__ = (
+        f"[PREVIEW] Factory for {{identifier}}"
+        if preview_only
+        else f"Factory for {{identifier}}"
+    )
     return factory
 
 
 def __getattr__(name: str):
-    {ids_import}
+    from anvil.api.vanilla.blocks import preview_vanilla_block_ids, vanilla_block_ids
 
-    if name.startswith("_") or f"minecraft:{{_to_snake(name)}}" not in {ids}:
+    if name.startswith("_"):
         raise AttributeError(f"module {{__name__!r}} has no attribute {{name!r}}")
-    func = _make_factory(name)
+    identifier = f"minecraft:{{_to_snake(name)}}"
+    if identifier in vanilla_block_ids():
+        preview_only = False
+    elif identifier in preview_vanilla_block_ids():
+        preview_only = True
+    else:
+        raise AttributeError(f"module {{__name__!r}} has no attribute {{name!r}}")
+    func = _make_factory(name, preview_only=preview_only)
     globals()[name] = func
     return func
 """
 
 
-def blocks(
-    tag: str, preview: str | None, files: dict[str, str], beta_files: dict[str, str]
-) -> None:
+def blocks(tag: str, preview: str | None, files: dict[str, str]) -> None:
     states, release_blocks = block_metadata(tag)
     preview_states, preview_blocks = block_metadata(preview)
-    identifiers, beta_ids = split(
+    identifiers, preview_ids = split(
         [block["name"] for block in release_blocks],
         [block["name"] for block in preview_blocks],
     )
     public = set(identifiers)
-    blocks = [block for block in release_blocks if block["name"] in public]
+    release_list = [block for block in release_blocks if block["name"] in public]
+    every = {block["name"]: block for block in [*release_blocks, *preview_blocks]}
+    every_states = {**states, **preview_states}
+
+    changed_states: dict[str, list[str]] = {}
+    merged_blocks = []
+    for block in release_list:
+        updated = dict(block)
+        if block["name"] in every and preview:
+            preview_block = next(
+                (b for b in preview_blocks if b["name"] == block["name"]), None
+            )
+            if preview_block is not None:
+                old = {p["name"] for p in block["properties"]}
+                new = sorted(
+                    p["name"]
+                    for p in preview_block["properties"]
+                    if p["name"] not in old
+                )
+                if new:
+                    changed_states[block["name"]] = new
+                    updated["properties"] = preview_block["properties"]
+        merged_blocks.append(updated)
+    merged_blocks.extend(every[i] for i in preview_ids)
+
+    state_docs = {
+        block: f"Preview-only states (require features.preview): {', '.join(f'`{s}`' for s in names)}."
+        for block, names in changed_states.items()
+    }
     files["factories/minecraft_blocks.pyi"] = block_stub(
-        "Every vanilla block state name.", sorted(states), blocks, states
+        "Every vanilla block state name.",
+        sorted(every_states),
+        merged_blocks,
+        every_states,
+        preview_ids=set(preview_ids),
+        state_docs=state_docs,
     )
     files["factories/minecraft_blocks.py"] = block_factories(
-        {keyword(s): s for s in sorted(states) if ":" in s}
+        {keyword(s): s for s in sorted(every_states) if ":" in s},
+        changed_states,
     )
     files["blocks.py"] = (
         "from enum import StrEnum\n\n\n"
         + id_list("vanilla_block_ids", identifiers)
         + "\n\n"
+        + id_list(
+            "preview_vanilla_block_ids",
+            preview_ids,
+            PREVIEW_DOC.format(what="The vanilla block ids"),
+        )
+        + "\n\n"
         + enum("MinecraftBlockTags", "Vanilla block tags.", BLOCK_TAGS)
     )
 
-    # Beta: the beta blocks, and the public blocks the preview gives new states.
-    every = {block["name"]: block for block in [*release_blocks, *preview_blocks]}
-    release = {block["name"]: block for block in blocks}
-    every_states = {**states, **preview_states}
-    changed, docs = [], {}
-    for block in preview_blocks:
-        if block["name"] not in release:
-            continue
-        old = {p["name"] for p in release[block["name"]]["properties"]}
-        new = sorted(p["name"] for p in block["properties"] if p["name"] not in old)
-        if new:
-            changed.append(block)
-            plural = "key" if len(new) == 1 else "keys"
-            docs[block["name"]] = (
-                f"Beta introduced the {' and '.join(new)} state {plural} for "
-                f"{block['name'].split(':')[-1].replace('_', ' ')}."
-            )
-    beta_blocks = sorted(
-        [every[i] for i in beta_ids] + changed, key=lambda block: block["name"]
-    )
-    used = sorted({p["name"] for block in beta_blocks for p in block["properties"]})
-    beta_files["factories/minecraft_beta_blocks.pyi"] = block_stub(
-        "Newly introduced state keys in the beta vanilla blocks.",
-        sorted(set(every_states) - set(states)),
-        beta_blocks,
-        every_states,
-        docs,
-    )
-    beta_files["factories/minecraft_beta_blocks.py"] = block_factories(
-        {keyword(s): s for s in used if ":" in s},
-        beta=True,
-        changed=sorted(block["name"] for block in changed),
-    )
-    beta_files["blocks.py"] = id_list(
-        "beta_vanilla_block_ids",
-        beta_ids,
-        BETA_DOC.format(what="The vanilla block ids"),
-    )
 
-
-def simple_stub(identifiers: list[str]) -> str:
+def simple_stub(identifiers: list[str], preview_ids: set[str] | None = None) -> str:
     """The typed factories of ids that take no arguments."""
+    preview_set = preview_ids or set()
     stub = ["from anvil.lib.jsonmodel import Identifier", ""]
-    stub += [f"def {pascal(i)}() -> Identifier: ..." for i in identifiers]
+    for i in identifiers:
+        if i in preview_set:
+            stub.append(f"def {pascal(i)}() -> Identifier:")
+            stub.append('    """[PREVIEW] Requires features.preview."""')
+            stub.append("")
+        else:
+            stub.append(f"def {pascal(i)}() -> Identifier: ...")
     return "\n".join(stub) + "\n"
 
 
-def items(
-    tag: str, preview: str | None, files: dict[str, str], beta_files: dict[str, str]
-) -> None:
-    identifiers, beta = split(
+def items(tag: str, preview: str | None, files: dict[str, str]) -> None:
+    identifiers, preview_ids = split(
         [item["name"] for item in fetch(tag, "items")],
         [item["name"] for item in fetch(preview, "items")],
     )
+    preview_set = set(preview_ids)
+    all_ids = [*identifiers, *preview_ids]
     stub = [
         "from typing import Literal",
         "",
         "from anvil.lib.jsonmodel import Identifier",
         "",
     ]
-    for identifier in identifiers:
+    for identifier in all_ids:
         if identifier == "minecraft:potion":
             stub.append(potion_signature() + ": ...")
+        elif identifier in preview_set:
+            stub.append(f"def {pascal(identifier)}() -> Identifier:")
+            stub.append('    """[PREVIEW] Requires features.preview."""')
+            stub.append("")
         else:
             stub.append(f"def {pascal(identifier)}() -> Identifier: ...")
     files["factories/minecraft_items.pyi"] = "\n".join(stub) + "\n"
@@ -711,9 +736,10 @@ def items(
     runtime = factory_module(
         "Identifier",
         "Identifier.parse(identifier, vanilla=True)",
-        name_map(identifiers),
+        name_map(all_ids),
         "anvil.lib.jsonmodel",
         "items",
+        "MinecraftItemTypes",
     )
     runtime = runtime.replace(
         "import re\n",
@@ -737,60 +763,50 @@ _NAMES""",
     )
     files["factories/minecraft_items.py"] = runtime
     files["items.py"] = (
-        "from enum import StrEnum\n\n\n"
+        "from anvil.lib.jsonmodel.enums import PreviewStrEnum, preview_member\n\n\n"
         + id_list("vanilla_items_ids", [*identifiers, "minecraft:potion_type"])
         + "\n\n"
-        + enum("MinecraftItemTags", "Vanilla item tags.", ITEM_TAGS)
-    )
-
-    beta_files["factories/minecraft_beta_items.pyi"] = simple_stub(beta)
-    beta_files["factories/minecraft_beta_items.py"] = factory_module(
-        "Identifier",
-        "Identifier.parse(identifier, vanilla=True)",
-        name_map(beta),
-        "anvil.lib.jsonmodel",
-        "items",
-        beta="MinecraftBetaItemTypes",
-    )
-    beta_files["items.py"] = (
-        beta_enum("MinecraftBetaItemTags", "Vanilla item tags", BETA_ITEM_TAGS)
-        + "\n\n"
         + id_list(
-            "beta_vanilla_items_ids", beta, BETA_DOC.format(what="The vanilla item ids")
+            "preview_vanilla_items_ids",
+            preview_ids,
+            PREVIEW_DOC.format(what="The vanilla item ids"),
+        )
+        + "\n\n"
+        + enum(
+            "MinecraftItemTags",
+            "Vanilla item tags.",
+            [*ITEM_TAGS, *PREVIEW_ITEM_TAGS],
+            base="PreviewStrEnum",
+            preview_values=set(PREVIEW_ITEM_TAGS),
         )
     )
 
 
-def entities(
-    tag: str, preview: str | None, files: dict[str, str], beta_files: dict[str, str]
-) -> None:
-    identifiers, beta = split(
+def entities(tag: str, preview: str | None, files: dict[str, str]) -> None:
+    identifiers, preview_ids = split(
         [entity["name"] for entity in fetch(tag, "entities")],
         [entity["name"] for entity in fetch(preview, "entities")],
     )
-    files["factories/minecraft_entities.pyi"] = simple_stub(identifiers)
+    all_ids = [*identifiers, *preview_ids]
+    files["factories/minecraft_entities.pyi"] = simple_stub(
+        all_ids, preview_ids=set(preview_ids)
+    )
     files["factories/minecraft_entities.py"] = factory_module(
         "Identifier",
         "Identifier.parse(identifier, vanilla=True)",
-        name_map(identifiers),
+        name_map(all_ids),
         "anvil.lib.jsonmodel",
         "entities",
+        "MinecraftEntityTypes",
     )
-    files["entities.py"] = id_list("vanilla_entities_ids", identifiers)
-
-    beta_files["factories/minecraft_beta_entities.pyi"] = simple_stub(beta)
-    beta_files["factories/minecraft_beta_entities.py"] = factory_module(
-        "Identifier",
-        "Identifier.parse(identifier, vanilla=True)",
-        name_map(beta),
-        "anvil.lib.jsonmodel",
-        "entities",
-        beta="MinecraftBetaEntityTypes",
-    )
-    beta_files["entities.py"] = id_list(
-        "beta_vanilla_entities_ids",
-        beta,
-        BETA_DOC.format(what="The vanilla entity ids"),
+    files["entities.py"] = (
+        id_list("vanilla_entities_ids", identifiers)
+        + "\n\n"
+        + id_list(
+            "preview_vanilla_entities_ids",
+            preview_ids,
+            PREVIEW_DOC.format(what="The vanilla entity ids"),
+        )
     )
 
 
@@ -886,19 +902,19 @@ Import everything vanilla from here, e.g. `from anvil.api.vanilla import Minecra
 """
 
 from .biomes import MinecraftBiomeTags, MinecraftBiomeTypes
-from .blocks import MinecraftBlockTags, vanilla_block_ids
+from .blocks import MinecraftBlockTags, preview_vanilla_block_ids, vanilla_block_ids
 from .effects import (
     MinecraftEffects,
     MinecraftPotionEffectTypes,
     MinecraftPotionLiquidTypes,
 )
 from .enchantments import MinecraftEnchantments
-from .entities import vanilla_entities_ids
+from .entities import preview_vanilla_entities_ids, vanilla_entities_ids
 from .factories import minecraft_blocks as MinecraftBlockTypes
 from .factories import minecraft_entities as MinecraftEntityTypes
 from .factories import minecraft_items as MinecraftItemTypes
 from .features import MinecraftStructureTypes
-from .items import MinecraftItemTags, vanilla_items_ids
+from .items import MinecraftItemTags, preview_vanilla_items_ids, vanilla_items_ids
 from .textures import (
     MinecraftItemTextures,
     MinecraftTerrainTextures,
@@ -919,38 +935,12 @@ __all__ = [
     "MinecraftPotionLiquidTypes",
     "MinecraftStructureTypes",
     "MinecraftTerrainTextures",
+    "preview_vanilla_block_ids",
+    "preview_vanilla_entities_ids",
+    "preview_vanilla_items_ids",
     "vanilla_block_ids",
     "vanilla_entities_ids",
     "vanilla_items_ids",
-]
-'''
-
-BETA_INIT = '''"""Vanilla data of Minecraft beta (preview) releases, from Mojang/bedrock-samples {preview}
-minus {tag}. All of it needs `features.experimental` in anvilconfig.json: a factory is
-refused on call, an enum member on export.
-
-Import it from here, e.g. `from anvil.beta.vanilla import MinecraftBetaItemTypes`.
-"""
-
-from .biomes import MinecraftBetaBiomeTypes
-from .blocks import beta_vanilla_block_ids
-from .effects import MinecraftBetaEffects
-from .entities import beta_vanilla_entities_ids
-from .factories import minecraft_beta_blocks as MinecraftBetaBlockTypes
-from .factories import minecraft_beta_entities as MinecraftBetaEntityTypes
-from .factories import minecraft_beta_items as MinecraftBetaItemTypes
-from .items import MinecraftBetaItemTags, beta_vanilla_items_ids
-
-__all__ = [
-    "MinecraftBetaBiomeTypes",
-    "MinecraftBetaBlockTypes",
-    "MinecraftBetaEffects",
-    "MinecraftBetaEntityTypes",
-    "MinecraftBetaItemTags",
-    "MinecraftBetaItemTypes",
-    "beta_vanilla_block_ids",
-    "beta_vanilla_entities_ids",
-    "beta_vanilla_items_ids",
 ]
 '''
 
@@ -964,42 +954,40 @@ def main() -> None:
         "__init__.py": INIT.format(tag=tag),
         "factories/__init__.py": "",
     }
-    beta_files = {
-        "__init__.py": BETA_INIT.format(tag=tag, preview=preview or tag),
-        "factories/__init__.py": "",
-    }
-    blocks(tag, preview, files, beta_files)
-    items(tag, preview, files, beta_files)
-    entities(tag, preview, files, beta_files)
+    blocks(tag, preview, files)
+    items(tag, preview, files)
+    entities(tag, preview, files)
 
-    biomes, beta_biomes = split_members(tag, preview, "biomes")
+    biomes, preview_biomes = split_members(tag, preview, "biomes")
     files["biomes.py"] = (
-        "from enum import StrEnum\n\n\n"
-        + enum("MinecraftBiomeTypes", "Vanilla biome identifiers.", biomes)
+        "from enum import StrEnum\n\n"
+        "from anvil.lib.jsonmodel.enums import PreviewStrEnum, preview_member\n\n\n"
+        + enum(
+            "MinecraftBiomeTypes",
+            "Vanilla biome identifiers.",
+            {**biomes, **preview_biomes},
+            base="PreviewStrEnum",
+            preview_values=set(preview_biomes.values()),
+        )
         + "\n\n"
         + enum("MinecraftBiomeTags", "Vanilla biome tags.", BIOME_TAGS)
     )
-    beta_files["biomes.py"] = beta_enum(
-        "MinecraftBetaBiomeTypes", "Vanilla biome identifiers", beta_biomes
-    )
 
-    effects, beta_effects = split_members(tag, preview, "effects")
-    files["effects.py"] = (
-        "from enum import StrEnum\n\n\n"
-        + enum(
-            "MinecraftPotionEffectTypes", "Vanilla potion types.", POTION_EFFECT_TYPES
-        )
-        + "\n\n"
-        + enum(
-            "MinecraftPotionLiquidTypes",
-            "Vanilla potion deliveries.",
-            POTION_LIQUID_TYPES,
-        )
-        + "\n\n"
-        + enum("MinecraftEffects", "Vanilla effect identifiers.", effects)
-    )
-    beta_files["effects.py"] = beta_enum(
-        "MinecraftBetaEffects", "Vanilla effect identifiers", beta_effects
+    effects, preview_effects = split_members(tag, preview, "effects")
+    files[
+        "effects.py"
+    ] = "from enum import StrEnum\n\n" "from anvil.lib.jsonmodel.enums import PreviewStrEnum, preview_member\n\n\n" + enum(
+        "MinecraftPotionEffectTypes", "Vanilla potion types.", POTION_EFFECT_TYPES
+    ) + "\n\n" + enum(
+        "MinecraftPotionLiquidTypes",
+        "Vanilla potion deliveries.",
+        POTION_LIQUID_TYPES,
+    ) + "\n\n" + enum(
+        "MinecraftEffects",
+        "Vanilla effect identifiers.",
+        {**effects, **preview_effects},
+        base="PreviewStrEnum",
+        preview_values=set(preview_effects.values()),
     )
 
     files["enchantments.py"] = "from enum import StrEnum\n\n\n" + enum(
@@ -1014,7 +1002,6 @@ def main() -> None:
     )
     textures(tag, files)
     write(files, VANILLA)
-    write(beta_files, BETA_VANILLA)
 
 
 if __name__ == "__main__":

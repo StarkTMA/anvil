@@ -13,6 +13,7 @@ from anvil.api.actors.components import (
     ProjectileStickInGround,
 )
 from anvil.api.core.components import EventTrigger
+from anvil.api.vanilla import MinecraftEffects
 from anvil.lib.jsonmodel import JsonComponent
 from anvil.lib.lib import AnvilIO
 
@@ -93,7 +94,7 @@ def test_entity_projectile_on_hit_parts():
                 difficulty_randomization="additive",
             ),
             mob_effect=[
-                ProjectileMobEffect(effect="minecraft:poison", durationeasy=100)
+                ProjectileMobEffect(effect=MinecraftEffects.Poison, durationeasy=100)
             ],
             spawn_chance=ProjectileSpawnChance(
                 spawn_definition="minecraft:chicken",

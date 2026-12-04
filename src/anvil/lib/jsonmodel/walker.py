@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Annotated, Any, Literal, TypeAliasType, Union
 
-from anvil.lib.config import BetaError
+from anvil.lib.config import ExperimentalError, PreviewError
 
 from .jsontypes import JsonType, KeptObject
 
@@ -103,6 +103,8 @@ class FieldSpec:
     required: bool
     default: Callable[[], Any]
     init: bool
+    preview: bool = False
+    experimental: bool = False
 
 
 # region Nodes
@@ -144,21 +146,31 @@ def _plain(cls: type) -> Node:
 
         def check_str(name: str, value: Any) -> None:
             check(name, value)
-            _check_beta_vanilla(name, value)
+            check_preview_enum(name, value)
 
         node.check = check_str
     return node
 
 
-def _check_beta_vanilla(name: str, value: Any) -> None:
-    """Refuses a member of a vanilla enum of Minecraft beta (preview) releases, such as
-    `MinecraftBetaEffects.Freezing`, without `features.experimental`."""
+def check_preview_enum(name: str, value: Any, enum: type[Enum] | None = None) -> None:
+    """Refuses a preview-only member of a `PreviewStrEnum` without `features.preview`, or a
+    `BetaStrEnum` member without `features.experimental`. When `enum` is given, raw string
+    values matching a gated member are checked too."""
     from .enums import BetaStrEnum
 
-    if isinstance(value, BetaStrEnum):
+    member = value
+    if enum is not None and not isinstance(value, Enum):
+        member = enum._value2member_map_.get(value)
+        if member is None:
+            return
+    if isinstance(member, BetaStrEnum):
         from anvil.lib.config import require_experimental
 
-        require_experimental(f"{name} {value}")
+        require_experimental(f"{name} {member}")
+    if isinstance(member, Enum) and getattr(member, "_preview", False):
+        from anvil.lib.config import require_preview
+
+        require_preview(f"{name} {member}")
 
 
 def _choice(values: tuple[Any, ...], label: str, enum: type | None = None) -> Node:
@@ -169,7 +181,7 @@ def _choice(values: tuple[Any, ...], label: str, enum: type | None = None) -> No
 
     def check(name: str, value: Any) -> None:
         if enum is not None and isinstance(value, enum):
-            _check_beta_vanilla(name, value)
+            check_preview_enum(name, value)
             return
         for allowed in plain:
             if (
@@ -177,7 +189,7 @@ def _choice(values: tuple[Any, ...], label: str, enum: type | None = None) -> No
                 and value == allowed
             ):
                 if enum is not None:
-                    _check_beta_vanilla(name, value)
+                    check_preview_enum(name, value, enum)
                 return
         if not isinstance(value, kinds):
             raise _type_error(name, label, value)
@@ -291,7 +303,7 @@ def _union(arms: list[Node]) -> Node:
     label = " | ".join(arm.label for arm in arms)
 
     def matching(name: str, value: Any) -> Node:
-        _check_beta_vanilla(name, value)
+        check_preview_enum(name, value)
         refusal: ValueError | None = None
         for arm in arms:
             try:
@@ -299,7 +311,7 @@ def _union(arms: list[Node]) -> Node:
                 return arm
             except TypeError:
                 pass
-            except BetaError:
+            except PreviewError, ExperimentalError:
                 raise
             except ValueError as error:
                 refusal = refusal or error
@@ -459,6 +471,8 @@ def compile_fields(cls: type) -> tuple[FieldSpec, ...]:
                 and field.default_factory is dataclasses.MISSING,
                 default=default,
                 init=field.init,
+                preview=bool(field.metadata.get("preview")),
+                experimental=bool(field.metadata.get("experimental")),
             )
         )
     return tuple(specs)

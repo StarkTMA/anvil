@@ -125,9 +125,9 @@ def test_bare_value_components():
     assert _export(BlockDisplayName(value="Oak Door")) == {
         "minecraft:display_name": "Oak Door"
     }
-    from anvil.api.blocks import components
+    from anvil.lib.config import CONFIG
 
-    custom = f"{components.CONFIG.NAMESPACE}:planks"
+    custom = f"{CONFIG.NAMESPACE}:planks"
     assert _export(BlockTagComponent(value=[MinecraftBlockTags.Wood, custom])) == {
         "minecraft:tags": ["wood", custom]
     }
@@ -401,7 +401,7 @@ def test_block_names_are_keyed_from_the_identifier():
 
 
 def test_add_bone_visibility_is_keyed_by_bone(monkeypatch):
-    from anvil.api.blocks import components
+    from anvil.api.blocks.components import components
 
     monkeypatch.setattr(
         components,
@@ -534,12 +534,13 @@ def test_block_descriptor_multi_block_part():
 def test_part_builders_for_blocks_and_biomes():
     from anvil.api.biomes.components import BiomeMapTints, GrassTint
     from anvil.api.blocks.components import (
+        BlockEntity,
+        BlockEntityContainer,
         BlockGeometry,
         BlockRandomOffset,
         NWayVisualRotation,
         OffsetRange,
     )
-    from anvil.beta.blocks.components import BlockEntity, BlockEntityContainer
     from anvil.lib import config
 
     pairs = [
@@ -835,8 +836,8 @@ def test_vanilla_block_factories_and_descriptors():
 
 
 def test_block_entity_container_title_is_localized():
+    from anvil.api.blocks.components import BlockEntity
     from anvil.api.blocks.server import BlockServer
-    from anvil.beta.blocks.components import BlockEntity
     from anvil.lib import config
     from anvil.lib.translator import AnvilTranslator
 
@@ -844,7 +845,7 @@ def test_block_entity_container_title_is_localized():
     server.components.add(
         BlockEntity(dynamic_properties=True).set_container(slot_count=27, title="Crate")
     )
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         server._before_export()
         server._before_export()
         key = f"tile.{server.identifier}.container_title"
@@ -863,8 +864,8 @@ def test_block_entity_dynamic_properties():
     }
 
 
-def test_beta_block_entity_is_experimental():
-    from anvil.beta.blocks.components import BlockEntity
+def test_preview_block_entity_fields():
+    from anvil.api.blocks.components import BlockEntity
     from anvil.lib import config
 
     entities = [
@@ -873,9 +874,9 @@ def test_beta_block_entity_is_experimental():
         BlockEntity().set_container(slot_count=9, title="Crate"),
     ]
     for entity in entities:
-        with pytest.raises(ValueError, match="BlockEntity is experimental"):
+        with pytest.raises(ValueError, match="Preview"):
             _export(entity)
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         assert [_export(entity) for entity in entities] == [
             {"minecraft:block_entity": {"entity_storage": True}},
             {"minecraft:block_entity": {"container": {"slot_count": 9}}},
@@ -887,8 +888,8 @@ def test_beta_block_entity_is_experimental():
         ]
 
 
-def test_beta_block_components():
-    from anvil.beta.blocks.components import (
+def test_preview_block_components():
+    from anvil.api.blocks.components import (
         BlockEnchantmentPowerTransmitter,
         BlockNeighborChange,
         BlockVibrationProperties,
@@ -901,9 +902,9 @@ def test_beta_block_components():
         BlockNeighborChange(neighbor_directions=["up", "down"]),
     ]
     for component in components:
-        with pytest.raises(ValueError, match="experimental"):
+        with pytest.raises(ValueError, match="Preview"):
             _export(component)
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         assert [_export(component) for component in components] == [
             {"minecraft:enchantment_power_transmitter": True},
             {"minecraft:vibration_properties": {"dampen_vibrations": True}},
@@ -927,26 +928,26 @@ def test_beta_block_components():
             _export(BlockNeighborChange(neighbor_directions=["side"]))
 
 
-def test_jukebox_playlist_source_is_experimental():
-    from anvil.beta.blocks.components import BlockJukeBoxPlaylistSource
+def test_jukebox_playlist_source_requires_preview():
+    from anvil.api.blocks.components import BlockJukeBoxPlaylistSource
     from anvil.lib import config
 
-    with pytest.raises(ValueError, match="experimental"):
+    with pytest.raises(ValueError, match="Preview"):
         _export(BlockJukeBoxPlaylistSource())
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         assert _export(BlockJukeBoxPlaylistSource()) == {
             "minecraft:jukebox_playlist_source": {}
         }
 
 
-def test_climbable_is_experimental():
-    from anvil.beta.blocks.components import BlockClimbable
+def test_climbable_requires_preview():
+    from anvil.api.blocks.components import BlockClimbable
     from anvil.lib import config
 
     climbable = BlockClimbable(can_climb=False, can_hold_position_while_sneaking=True)
-    with pytest.raises(ValueError, match="experimental"):
+    with pytest.raises(ValueError, match="Preview"):
         _export(climbable)
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         assert _export(climbable) == {
             "minecraft:climbable": {
                 "can_climb": False,
@@ -961,14 +962,14 @@ def test_climbable_is_experimental():
         }
 
 
-def test_beta_flammable_infinite_burning():
-    from anvil.beta.blocks.components import BlockFlammable
+def test_preview_flammable_infinite_burning():
+    from anvil.api.blocks.components import BlockFlammable
     from anvil.lib import config
 
     flammable = BlockFlammable(catch_chance_modifier=5, infinite_burning=True)
-    with pytest.raises(ValueError, match="BlockFlammable is experimental"):
+    with pytest.raises(ValueError, match=r"BlockFlammable\.infinite_burning"):
         _export(flammable)
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         assert _export(flammable) == {
             "minecraft:flammable": {
                 "catch_chance_modifier": 5,
@@ -978,14 +979,14 @@ def test_beta_flammable_infinite_burning():
         assert _export(BlockFlammable(enabled=False)) == {"minecraft:flammable": False}
 
 
-def test_collision_box_min_max_is_experimental():
+def test_collision_box_min_max_requires_preview():
     from anvil.api.blocks.components import BlockCollisionBox
     from anvil.lib import config
 
     box = BlockCollisionBox().add_box(min=(4, 0, 0), max=(16, 24, 8))
-    with pytest.raises(ValueError, match="experimental"):
+    with pytest.raises(ValueError, match="Preview"):
         _export(box)
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         assert _export(box.add_box(min=(0, 0, 0), max=(4, 8, 4))) == {
             "minecraft:collision_box": [
                 {"min": [4, 0, 0], "max": [16, 24, 8]},
@@ -1066,7 +1067,7 @@ def test_collision_box_min_max_voxel_shape(tmp_path, monkeypatch):
     }
     (folder / "lantern.bbmodel").write_bytes(orjson.dumps(model))
 
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True, _EXPORT_TARGET="local"):
+    with config.override(_PREVIEW=True, _EXPORT_TARGET="local"):
         shape = VoxelShape("slab")
         assert _export(BlockCollisionBox().set_voxel_shape(shape)) == {
             "minecraft:collision_box": shape.shape_identifier
@@ -1091,13 +1092,15 @@ def test_collision_box_min_max_voxel_shape(tmp_path, monkeypatch):
             BlockCollisionBox().add_box(min=(0, 0, 0))
 
 
-def test_beta_destructible_by_mining_base_time_to_destroy():
-    from anvil.beta.blocks.components import BlockDestructibleByMining
+def test_preview_destructible_by_mining_base_time_to_destroy():
+    from anvil.api.blocks.components import BlockDestructibleByMining
     from anvil.lib import config
 
-    with pytest.raises(ValueError, match="BlockDestructibleByMining is experimental"):
+    with pytest.raises(
+        ValueError, match=r"BlockDestructibleByMining\.base_time_to_destroy"
+    ):
         _export(BlockDestructibleByMining(base_time_to_destroy=40))
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         mining = BlockDestructibleByMining(base_time_to_destroy=40)
         mining.add_item_specific_speed(item="minecraft:iron_axe", destroy_speed=1)
         mining.add_item_specific_speed(
@@ -1124,18 +1127,16 @@ def test_beta_destructible_by_mining_base_time_to_destroy():
             )
 
 
-def test_beta_block_entity_extends_the_public_one():
-    from anvil.api.blocks.components import BlockEntity as PublicBlockEntity
-    from anvil.beta.blocks.components import BlockEntity
+def test_block_entity_combines_release_and_preview_fields():
+    from anvil.api.blocks.components import BlockEntity
     from anvil.lib import config
 
-    assert issubclass(BlockEntity, PublicBlockEntity)
     entity = BlockEntity(dynamic_properties=True, entity_storage=True).set_container(
         slot_count=9
     )
-    with pytest.raises(ValueError, match="BlockEntity is experimental"):
+    with pytest.raises(ValueError, match="Preview"):
         _export(entity)
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+    with config.override(_PREVIEW=True):
         assert _export(entity) == {
             "minecraft:block_entity": {
                 "dynamic_properties": True,
@@ -1184,3 +1185,53 @@ def test_collision_box_origin_size_becomes_min_max_in_beta(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert out.count("[WARN]: BlockCollisionBox origin and size are deprecated") == 1
     assert "pass min and max instead" in out
+
+
+def test_block_culling_rule_cull_against_full_and_opaque_is_preview():
+    from anvil.lib import config
+    from anvil.lib.blockbench.model import (
+        _BlockCullingFile,
+        _CullingGeometryPart,
+        _CullingRule,
+    )
+    from anvil.lib.config import PreviewError
+    from anvil.lib.format_versions import BLOCK_CULLING_VERSION, MANIFEST_BUILD_PREVIEW
+    from anvil.lib.jsonmodel import Identifier
+
+    with config.override(_PREVIEW=False):
+        rule = _CullingRule(
+            direction=BlockFaceValues.Down,
+            geometry_part=_CullingGeometryPart(
+                bone="plate", face=BlockFaceValues.Down, cube=0
+            ),
+        )
+        assert rule.__json__() == {
+            "direction": "down",
+            "geometry_part": {"bone": "plate", "face": "down", "cube": 0},
+        }
+        doc = _BlockCullingFile()
+        doc.rules.set_description(Identifier.parse("plate"))
+        doc.rules.add_rule(rule)
+        assert doc.__json__()["format_version"] == BLOCK_CULLING_VERSION
+
+        preview_rule = _CullingRule(
+            direction=BlockFaceValues.Down,
+            geometry_part=_CullingGeometryPart(bone="plate"),
+            cull_against_full_and_opaque=False,
+        )
+        with pytest.raises(PreviewError, match="Preview"):
+            preview_rule.__json__()
+
+    with config.override(_PREVIEW=True):
+        doc = _BlockCullingFile()
+        doc.rules.set_description(Identifier.parse("plate"))
+        doc.rules.add_rule(preview_rule)
+        exported = doc.__json__()
+        assert exported["format_version"] == MANIFEST_BUILD_PREVIEW
+        assert exported["minecraft:block_culling_rules"]["rules"] == [
+            {
+                "direction": "down",
+                "geometry_part": {"bone": "plate"},
+                "cull_against_full_and_opaque": False,
+            }
+        ]

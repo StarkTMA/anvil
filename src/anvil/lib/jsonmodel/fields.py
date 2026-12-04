@@ -14,6 +14,8 @@ def json_field(
     init: bool = True,
     exclude: bool = False,
     positional: bool = False,
+    preview: bool = False,
+    experimental: bool = False,
 ) -> Any:
     """Declares a `JsonObject` field. The annotation says what the field accepts and how it is
     written; metadata in `Annotated` adds bounds and JSON shapes (see `jsontypes`).
@@ -27,11 +29,19 @@ def json_field(
         exclude: Keep the field out of the JSON: a constructor option that is not a JSON key,
             or state the object keeps for its own methods. Its annotation is still checked.
         positional: The field can also be given as the first argument, like the `name` of a file.
+        preview: Require `features.preview` in `anvilconfig.json` when this field is set.
+        experimental: Require `features.experimental` in `anvilconfig.json` when this field is set.
     """
     return dataclasses.field(
         default=default,
         default_factory=default_factory,
         init=init,
         kw_only=not positional,
-        metadata={"key": key, "omit_default": omit_default, "exclude": exclude},
+        metadata={
+            "key": key,
+            "omit_default": omit_default,
+            "exclude": exclude,
+            "preview": preview,
+            "experimental": experimental,
+        },
     )

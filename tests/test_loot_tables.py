@@ -275,10 +275,10 @@ def test_carry_over_block_entity_data(monkeypatch):
         {"function": "carry_over_block_entity_data", "dynamic_properties": True}
     ]
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         entry.functions.CarryOverBlockEntityData(entity_storage=True)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     entry.functions.CarryOverBlockEntityData(
         dynamic_properties=True, entity_storage=True
     )
@@ -294,11 +294,11 @@ def test_alternatives_entry(monkeypatch):
 
     table = LootTable("alternatives_table")
     pool = table.pool()
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         pool.alternatives()
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     alternatives = pool.alternatives()
     alternatives.entry("minecraft:diamond").conditions.killed_by_player_or_pets()
     alternatives.entry("minecraft:stick")
@@ -340,3 +340,19 @@ def test_alternatives_entry(monkeypatch):
     ]
     with pytest.raises(ValueError, match="at least one child"):
         _json(pool.alternatives())
+
+
+def test_set_potion_requires_valid_potion_effect():
+    from anvil.api.vanilla import MinecraftPotionEffectTypes
+
+    table = LootTable("potion_table")
+    entry = table.pool().entry("minecraft:potion")
+    entry.functions.SetPotion(MinecraftPotionEffectTypes.Healing)
+    assert _json(entry)["functions"] == [
+        {"function": "set_potion", "id": "minecraft:healing"}
+    ]
+
+    bad = LootTable("bad_potion_table").pool().entry("minecraft:potion")
+    bad.functions.SetPotion("healing")
+    with pytest.raises(ValueError):
+        _json(bad)

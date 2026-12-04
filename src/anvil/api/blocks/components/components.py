@@ -34,7 +34,7 @@ from anvil.lib.blockbench import (
     _BlockBenchSource,
     _geometry_block_culling,
 )
-from anvil.lib.config import CONFIG, require_experimental
+from anvil.lib.config import CONFIG, require_preview
 from anvil.lib.jsonmodel import (
     BlockId,
     BlockStateName,
@@ -60,6 +60,7 @@ from anvil.lib.jsonmodel import (
     RedstoneSignal,
     ShortTag,
     json_field,
+    preview,
 )
 from anvil.lib.jsonmodel.enums import (
     BlockFaceValues,
@@ -620,14 +621,10 @@ class BlockCollisionBox(_BlockBoxComponent):
 
     def __validate__(self) -> None:
         if isinstance(self._value, str):
-            require_experimental("BlockCollisionBox.set_voxel_shape")
+            require_preview("BlockCollisionBox.set_voxel_shape")
         elif isinstance(self._value, list) and self._value:
             if isinstance(self._value[0], BlockMinMaxBox):
-                require_experimental("BlockCollisionBox min/max")
-                if not CONFIG._PREVIEW:
-                    raise ValueError(
-                        "BlockCollisionBox min/max is only supported in preview builds."
-                    )
+                require_preview("BlockCollisionBox min/max")
             else:
                 for box in self._value:
                     self._check_box(box.origin, box.size)
@@ -752,9 +749,20 @@ class BlockDestructibleByMining(JsonSwitchableComponent):
     identifier = "minecraft:destructible_by_mining"
 
     seconds_to_destroy: Annotated[float, NonNegative] | None = json_field(default=None)
+    base_time_to_destroy: int | None = json_field(default=None, preview=True)
     item_specific_speeds: list[ItemSpecificSpeed] = json_field(
         default_factory=list, omit_default=True
     )
+
+    def __validate__(self) -> None:
+        super().__validate__()
+        if (
+            self.base_time_to_destroy is not None
+            and self.seconds_to_destroy is not None
+        ):
+            raise ValueError(
+                "BlockDestructibleByMining takes base_time_to_destroy or seconds_to_destroy, not both."
+            )
 
     def add_item_specific_speed(
         self,
@@ -848,13 +856,28 @@ class BlockEmbeddedVisual(_BlockVisual):
     identifier = "minecraft:embedded_visual"
 
 
+@preview
+class BlockEntityContainer(JsonObject):
+    """[PREVIEW] The inventory of a block entity.
+
+    Args:
+        slot_count (int): The number of slots, from 1 to 54.
+        show_ui_on_interaction (bool, optional): Determines whether interacting with this block opens its container UI. Defaults to true. When false, normal block interaction events can run instead.
+        title (str, optional): The title shown on the container, 1 to 256 characters. Anvil adds it to the language file under a key made from the block identifier. Leaving it out leaves the heading blank.
+    """
+
+    slot_count: Annotated[int, InRange(1, 54)] = json_field()
+    show_ui_on_interaction: bool | None = json_field(default=None)
+    title: Annotated[str, Length(1, 256)] | None = json_field(default=None)
+
+
 class BlockEntity(JsonComponent):
     """Gives each placed block its own data.
 
     Args:
         dynamic_properties (bool, optional): Whether scripts can store dynamic properties on the block. Game default false.
-
-    For an inventory or entity storage, use the experimental `anvil.beta.blocks.components.BlockEntity`.
+        container (BlockEntityContainer, optional): [PREVIEW] An inventory. Set it with `set_container`.
+        entity_storage (bool, optional): [PREVIEW] Whether scripts can store serialized entities in the block. Game default false.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_block_entity)
     """
@@ -862,6 +885,48 @@ class BlockEntity(JsonComponent):
     identifier = "minecraft:block_entity"
 
     dynamic_properties: bool | None = json_field(default=None)
+    container: BlockEntityContainer | None = json_field(default=None, preview=True)
+    entity_storage: bool | None = json_field(default=None, preview=True)
+
+    def set_container(
+        self,
+        *,
+        slot_count: int,
+        title: str | None = None,
+        show_ui_on_interaction: bool | None = None,
+    ) -> "BlockEntity":
+        """[PREVIEW] Gives the block an inventory.
+
+        Args:
+            slot_count (int): The number of slots, from 1 to 54.
+            title (str, optional): The title shown on the container, 1 to 256 characters. Anvil adds it to the language file under a key made from the block identifier. Leaving it out leaves the heading blank.
+            show_ui_on_interaction (bool, optional): Whether interacting with the block opens its container UI. When false, normal block interaction events run instead. Game default true.
+        """
+        self.container = BlockEntityContainer(
+            slot_count=slot_count,
+            title=title,
+            show_ui_on_interaction=show_ui_on_interaction,
+        )
+        return self
+
+    def __prepare_export__(self, owner: "BlockServer", *, root: bool = True) -> None:
+        if self.container is None or self.container.title is None:
+            return
+        prefix = f"tile.{owner.identifier}"
+        if self.container.title.startswith(f"{prefix}."):
+            return
+        if root:
+            key = f"{prefix}.container_title"
+            AnvilTranslator().add_localization_entry(key, self.container.title)
+        else:
+            key = AnvilTranslator().localize(
+                self.container.title, prefix=prefix, suffix="container_title"
+            )
+        self.container = BlockEntityContainer(
+            slot_count=self.container.slot_count,
+            title=key,
+            show_ui_on_interaction=self.container.show_ui_on_interaction,
+        )
 
 
 class BlockEntityFallOn(JsonComponent):
@@ -899,6 +964,7 @@ class BlockFlammable(JsonSwitchableComponent):
         default=None
     )
     lava_flammable: BlockLavaFlammable | None = json_field(default=None)
+    infinite_burning: bool | None = json_field(default=None, preview=True)
 
 
 class BlockFlowerPottable(JsonComponent):

@@ -8,6 +8,7 @@ from anvil.api.core.filters import Filter
 from anvil.api.items.items import Item
 from anvil.api.logic.molang import Molang
 from anvil.api.vanilla import MinecraftEffects
+from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
     AtLeastOne,
     BlockId,
@@ -25,6 +26,7 @@ from anvil.lib.jsonmodel import (
     JsonObject,
     Kept,
     MinMax,
+    NonEmpty,
     NonNegative,
     RangeMinMax,
     Trigger,
@@ -33,6 +35,7 @@ from anvil.lib.jsonmodel import (
     XpRange,
     YesNo,
     json_field,
+    preview,
 )
 from anvil.lib.jsonmodel.enums import (
     DamageCause,
@@ -46,6 +49,7 @@ from anvil.lib.jsonmodel.enums import (
     LootedAtSetTarget,
     Slots,
 )
+from anvil.lib.translator import AnvilTranslator
 
 # region Parts: objects nested inside components
 
@@ -221,7 +225,7 @@ class SpellEffect(JsonObject):
     """An effect `minecraft:spell_effects` adds.
 
     Args:
-        effect (MinecraftEffects | str): The effect.
+        effect (MinecraftEffects): The effect.
         duration (int | Literal["infinite"], optional): The duration in seconds. Game default 0.
         amplifier (int, optional): The amplifier. Game default 0.
         ambient (bool, optional): Whether the effect is ambient. Game default false.
@@ -229,7 +233,7 @@ class SpellEffect(JsonObject):
         display_on_screen_animation (bool, optional): Whether the effect plays an on-screen animation. Game default false.
     """
 
-    effect: Annotated[MinecraftEffects | str, EffectName] = json_field()
+    effect: Annotated[MinecraftEffects, EffectName] = json_field()
     duration: int | Literal["infinite"] | None = json_field(default=None)
     amplifier: int | None = json_field(default=None)
     ambient: bool | None = json_field(default=None)
@@ -393,20 +397,63 @@ class ProjectileImpactDamage(JsonObject):
     min_critical_damage: int | None = json_field(default=None)
     power_multiplier: float | None = json_field(default=None)
     set_last_hurt_requires_damage: bool | None = json_field(default=None)
+    death_message_override: str | None = json_field(default=None, preview=True)
+    scale_damage_with_difficulty: bool | None = json_field(default=None, preview=True)
+
+    def __post_init__(self) -> None:
+        if self.death_message_override is not None:
+            self.death_message_override = AnvilTranslator().localize(
+                self.death_message_override,
+                prefix=f"death.attack.{CONFIG.NAMESPACE}:{CONFIG.PROJECT_NAME}",
+            )
+
+
+@preview
+class ProjectileOnExpire(JsonObject):
+    """[PREVIEW] What happens at a projectile's position when its `lifetime` elapses, before it
+    is removed. A part set to an object with no options is written as `{}`, which turns it on
+    with the game's defaults.
+
+    Args:
+        spawn_aoe_cloud (ProjectileSpawnAoeCloud, optional): Spawns an area effect cloud.
+        spawn_chance (ProjectileSpawnChance, optional): Spawns entities.
+    """
+
+    spawn_aoe_cloud: Annotated[ProjectileSpawnAoeCloud, Kept] | None = json_field(
+        default=None
+    )
+    spawn_chance: ProjectileSpawnChance | None = json_field(default=None)
+
+
+@preview
+class TrailPlacementCondition(JsonObject):
+    """[PREVIEW] A block requirement of `minecraft:trail`, checked at a vertical offset from
+    each placement position. All conditions must pass; the block types of one condition are
+    alternatives.
+
+    Args:
+        block_types (list[str | Block | BlockDescriptor]): Blocks that satisfy the condition, at least one.
+        y_offset (int, optional): Vertical offset from the placement position, from -16 to 16. Game default 0.
+    """
+
+    block_types: Annotated[
+        list[Annotated[str | Block | BlockDescriptor, BlockId]], NonEmpty
+    ] = json_field()
+    y_offset: Annotated[int, InRange(-16, 16)] | None = json_field(default=None)
 
 
 class ProjectileMobEffect(JsonObject):
     """An effect a projectile applies to the entity hit.
 
     Args:
-        effect (MinecraftEffects | str): The effect.
+        effect (MinecraftEffects): The effect.
         amplifier (int, optional): The amplifier. Game default 1.
         durationeasy (int | Literal["infinite"], optional): Duration in ticks on easy.
         durationnormal (int | Literal["infinite"], optional): Duration in ticks on normal.
         durationhard (int | Literal["infinite"], optional): Duration in ticks on hard.
     """
 
-    effect: Annotated[MinecraftEffects | str, EffectName] = json_field()
+    effect: Annotated[MinecraftEffects, EffectName] = json_field()
     amplifier: int | None = json_field(default=None)
     durationeasy: int | Literal["infinite"] | None = json_field(default=None)
     durationnormal: int | Literal["infinite"] | None = json_field(default=None)
@@ -1198,7 +1245,7 @@ class EntityMobEffect(JsonComponent):
     """Applies a mob effect to entities that get within range.
 
     Args:
-        mob_effect (MinecraftEffects | str): The effect applied to entities in range.
+        mob_effect (MinecraftEffects): The effect applied to entities in range.
         entity_filter (Filter, optional): The entities the effect can be applied to.
         ambient (bool, optional): Renders the effect with the ambient background. Game default false.
         cooldown_time (int, optional): Seconds between applications. Game default 0.
@@ -1210,7 +1257,7 @@ class EntityMobEffect(JsonComponent):
 
     identifier = "minecraft:mob_effect"
 
-    mob_effect: MinecraftEffects | str = json_field()
+    mob_effect: MinecraftEffects = json_field()
     entity_filter: Filter | None = json_field(default=None)
     ambient: bool | None = json_field(default=None)
     cooldown_time: Annotated[int, NonNegative] | None = json_field(default=None)
@@ -1222,20 +1269,18 @@ class EntityMobEffectImmunity(JsonComponent):
     """Entities with this component will have an immunity to the provided mob effects.
 
     Args:
-        mob_effects (list[MinecraftEffects | str], optional): The effects the entity is immune to. Add more with `add_mob_effects`.
+        mob_effects (list[MinecraftEffects], optional): The effects the entity is immune to. Add more with `add_mob_effects`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_mob_effect_immunity)
     """
 
     identifier = "minecraft:mob_effect_immunity"
 
-    mob_effects: list[MinecraftEffects | str] = json_field(
+    mob_effects: list[MinecraftEffects] = json_field(
         default_factory=list, omit_default=True
     )
 
-    def add_mob_effects(
-        self, *effects: MinecraftEffects | str
-    ) -> "EntityMobEffectImmunity":
+    def add_mob_effects(self, *effects: MinecraftEffects) -> "EntityMobEffectImmunity":
         """Adds effects the entity is immune to."""
         self.mob_effects.extend(effects)
         return self
@@ -1550,6 +1595,27 @@ class EntityProjectile(JsonComponent):
         )
         return self
 
+    lifetime: (
+        Annotated[float | tuple[float, float], NonNegative, ExactMinMax] | None
+    ) = json_field(default=None, preview=True)
+    on_expire: ProjectileOnExpire | None = json_field(default=None, preview=True)
+
+    def set_on_expire(
+        self,
+        *,
+        spawn_aoe_cloud: ProjectileSpawnAoeCloud | None = None,
+        spawn_chance: ProjectileSpawnChance | None = None,
+    ) -> "EntityProjectile":
+        """[PREVIEW] Sets what happens when the projectile expires. See `ProjectileOnExpire`."""
+        self.on_expire = ProjectileOnExpire(
+            spawn_aoe_cloud=spawn_aoe_cloud, spawn_chance=spawn_chance
+        )
+        return self
+
+    def __validate__(self) -> None:
+        if self.on_expire is not None and self.lifetime is None:
+            raise ValueError("EntityProjectile on_expire requires lifetime.")
+
 
 class EntityRaidTrigger(JsonComponent):
     """Attempts to trigger a raid at the entity's location.
@@ -1831,7 +1897,7 @@ class EntitySpellEffects(JsonComponent):
 
     Args:
         add_effects (list[SpellEffect], optional): Effects to add. Add more with `add_effect`.
-        remove_effects (list[MinecraftEffects | str], optional): Effects to remove.
+        remove_effects (list[MinecraftEffects], optional): Effects to remove.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_spell_effects)
     """
@@ -1839,14 +1905,14 @@ class EntitySpellEffects(JsonComponent):
     identifier = "minecraft:spell_effects"
 
     add_effects: list[SpellEffect] = json_field(default_factory=list, omit_default=True)
-    remove_effects: list[Annotated[MinecraftEffects | str, EffectName]] | None = (
-        json_field(default=None)
+    remove_effects: list[Annotated[MinecraftEffects, EffectName]] | None = json_field(
+        default=None
     )
 
     def add_effect(
         self,
         *,
-        effect: MinecraftEffects | str,
+        effect: MinecraftEffects,
         duration: int | Literal["infinite"] | None = None,
         amplifier: int | None = None,
         ambient: bool | None = None,
@@ -1940,6 +2006,14 @@ class EntityTeleport(JsonComponent):
     target_distance: Annotated[float, NonNegative] | None = json_field(default=None)
     target_teleport_chance: Annotated[float, Chance] | None = json_field(default=None)
     teleports_on_projectile_hit: bool | None = json_field(default=None)
+    can_teleport_into_liquid: bool | None = json_field(default=None, preview=True)
+    on_teleport_sound: str | None = json_field(default=None, preview=True)
+    target_teleport_distance: (
+        Annotated[float | tuple[float, float], InRange(-32, 32), ExactMinMax] | None
+    ) = json_field(default=None, preview=True)
+    target_teleport_offset: (
+        Annotated[tuple[float, float, float], InRange(0, 32)] | None
+    ) = json_field(default=None, preview=True)
 
 
 class EntityTickWorld(JsonComponent):
@@ -2035,6 +2109,65 @@ class EntityTrail(JsonComponent):
     ) = json_field(default=None)
     spawn_filter: Filter | None = json_field(default=None)
     spawn_offset: tuple[float, float, float] | None = json_field(default=None)
+    extent: Annotated[int, InRange(0, 16)] | None = json_field(
+        default=None, preview=True
+    )
+    offset: tuple[float, float, float] | None = json_field(default=None, preview=True)
+    place_only_on_block_position_change: bool | None = json_field(
+        default=None, preview=True
+    )
+    placement_checks: Literal["none", "block", "standard"] | None = json_field(
+        default=None, preview=True
+    )
+    placement_conditions: Annotated[list[TrailPlacementCondition], NonEmpty] | None = (
+        json_field(default=None, preview=True)
+    )
+    placement_filter: Filter | None = json_field(default=None, preview=True)
+    shape: Literal["corners", "square", "circle"] | None = json_field(
+        default=None, preview=True
+    )
+
+    def add_placement_condition(
+        self,
+        *,
+        block_types: list[str | Block | BlockDescriptor],
+        y_offset: int | None = None,
+    ) -> "EntityTrail":
+        """[PREVIEW] Adds a block requirement checked at a vertical offset from each placement position."""
+        if self.placement_conditions is None:
+            self.placement_conditions = []
+        self.placement_conditions.append(
+            TrailPlacementCondition(block_types=block_types, y_offset=y_offset)
+        )
+        return self
+
+    def __validate__(self) -> None:
+        has_release = any(
+            v is not None
+            for v in (
+                self.force_replace_matched_blocks,
+                self.radius,
+                self.replaceable_blocks,
+                self.spawn_filter,
+                self.spawn_offset,
+            )
+        )
+        has_preview = any(
+            v is not None
+            for v in (
+                self.extent,
+                self.offset,
+                self.place_only_on_block_position_change,
+                self.placement_checks,
+                self.placement_conditions,
+                self.placement_filter,
+                self.shape,
+            )
+        )
+        if has_release and has_preview:
+            raise ValueError(
+                "EntityTrail cannot mix release options with preview options."
+            )
 
 
 class EntityTransformation(JsonComponent):

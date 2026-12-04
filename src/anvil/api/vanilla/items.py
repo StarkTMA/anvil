@@ -1,4 +1,4 @@
-from enum import StrEnum
+from anvil.lib.jsonmodel.enums import PreviewStrEnum, preview_member
 
 
 def vanilla_items_ids() -> list[str]:
@@ -1630,7 +1630,42 @@ def vanilla_items_ids() -> list[str]:
     ]
 
 
-class MinecraftItemTags(StrEnum):
+def preview_vanilla_items_ids() -> list[str]:
+    """The vanilla item ids of Minecraft Preview releases. They require `features.preview`
+    in anvilconfig.json."""
+    return [
+        "minecraft:brittle_ice",
+        "minecraft:calcite_pillar",
+        "minecraft:calcite_slab",
+        "minecraft:calcite_stairs",
+        "minecraft:calcite_wall",
+        "minecraft:chiseled_packed_ice",
+        "minecraft:chiseled_soulshale",
+        "minecraft:frostbite_spawn_egg",
+        "minecraft:ice_ball",
+        "minecraft:ice_crystal",
+        "minecraft:icicle",
+        "minecraft:music_disc_flurry",
+        "minecraft:packed_ice_brick_slab",
+        "minecraft:packed_ice_brick_stairs",
+        "minecraft:packed_ice_brick_wall",
+        "minecraft:packed_ice_bricks",
+        "minecraft:polished_calcite",
+        "minecraft:polished_calcite_brick_slab",
+        "minecraft:polished_calcite_brick_stairs",
+        "minecraft:polished_calcite_brick_wall",
+        "minecraft:polished_calcite_bricks",
+        "minecraft:polished_calcite_slab",
+        "minecraft:polished_calcite_stairs",
+        "minecraft:polished_calcite_wall",
+        "minecraft:snow_brick_slab",
+        "minecraft:snow_brick_stairs",
+        "minecraft:snow_brick_wall",
+        "minecraft:snow_bricks",
+    ]
+
+
+class MinecraftItemTags(PreviewStrEnum):
     """Vanilla item tags."""
 
     Arrow = "minecraft:arrow"
@@ -1713,3 +1748,8 @@ class MinecraftItemTags(StrEnum):
     SulfurCubeArchetypeHighResistance = (
         "minecraft:sulfur_cube_archetype_high_resistance"
     )
+    SulfurCubeArchetypeSlowBouncy = preview_member(
+        "minecraft:sulfur_cube_archetype_slow_bouncy"
+    )
+    SulfurCubeArchetypeHot = preview_member("minecraft:sulfur_cube_archetype_hot")
+    SulfurCubeArchetypeCold = preview_member("minecraft:sulfur_cube_archetype_cold")

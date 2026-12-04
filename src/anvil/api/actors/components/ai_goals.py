@@ -15,6 +15,7 @@ from anvil.api.core.filters import Filter
 from anvil.api.items.items import Item
 from anvil.api.logic.molang import Molang
 from anvil.api.world.loot_tables import LootTable
+from anvil.lib.config import require_preview
 from anvil.lib.jsonmodel import (
     AtLeastOne,
     BlockId,
@@ -221,6 +222,20 @@ class SendEventChoice(JsonObject):
         return self
 
 
+SummonFacing = Literal[
+    "default",
+    "toward_self",
+    "away_from_self",
+    "toward_target",
+    "away_from_target",
+    "up",
+    "down",
+]
+"""The direction a summoned entity faces once placed."""
+
+_MAX_SUMMON_WEIGHT_TOTAL = 2147483647
+
+
 class SummonStep(JsonObject):
     """A step of a summon spell.
 
@@ -230,13 +245,20 @@ class SummonStep(JsonObject):
         delay_per_summon (float, optional): Seconds between each summoned entity. Game default 0.
         entity_lifespan (float, optional): Seconds the summoned entity lives; -1 keeps it alive. Game default -1.
         num_entities_spawned (int, optional): Number of entities summoned in this step. Game default 1.
-        shape (Literal["circle", "line"], optional): The shape the entities are summoned in. Game default line.
+        shape (Literal["circle", "line", "sphere"], optional): The shape the entities are summoned in. `"sphere"` requires Minecraft Preview and `snap_to_ground_reach`. Game default line.
         size (float, optional): The base size of the shape. Game default 1.
         sound_event (str, optional): The sound event to play for this step.
         summon_cap (int, optional): Maximum number of summoned entities at a time. Game default 0.
         summon_cap_radius (float, optional): Radius in blocks the summon cap counts entities in. Game default 0.
         summon_event (str, optional): Event run on each summoned entity when it spawns.
         target (FilterSubject, optional): Where the spell starts: a line starts there, a circle is centered there. Game default self.
+        facing (SummonFacing, optional): [PREVIEW] Direction each summoned entity faces once placed.
+        on_step_start (str, optional): [PREVIEW] Event run on the summoner when this step summons its first entity.
+        random_offset (tuple[float, float], optional): [PREVIEW] Maximum random `(horizontal, vertical)` offset in blocks, each from 0 to 16.
+        randomize_rotation (bool, optional): [PREVIEW] Gives the shape a new random orientation each time the step runs.
+        shape_y_offset (float, optional): [PREVIEW] Vertical offset in blocks applied to the shape. Needs `snap_to_ground_reach`.
+        snap_to_ground_reach (int, optional): [PREVIEW] Maximum number of blocks, from 0 to 64, searched for ground snapping.
+        spawn_particle (str, optional): [PREVIEW] Particle type emitted at the center of each summoned entity.
     """
 
     entity_type: Annotated[str | Entity, EntityId] = json_field()
@@ -244,13 +266,37 @@ class SummonStep(JsonObject):
     delay_per_summon: Annotated[float, NonNegative] | None = json_field(default=None)
     entity_lifespan: float | None = json_field(default=None)
     num_entities_spawned: Annotated[int, NonNegative] | None = json_field(default=None)
-    shape: Literal["circle", "line"] | None = json_field(default=None)
+    shape: Literal["circle", "line", "sphere"] | None = json_field(default=None)
     size: float | None = json_field(default=None)
     sound_event: str | None = json_field(default=None)
     summon_cap: Annotated[int, NonNegative] | None = json_field(default=None)
     summon_cap_radius: Annotated[float, NonNegative] | None = json_field(default=None)
     summon_event: Annotated[str, EventName] | None = json_field(default=None)
     target: FilterSubject | None = json_field(default=None)
+    facing: SummonFacing | None = json_field(default=None, preview=True)
+    on_step_start: Annotated[str, EventName] | None = json_field(
+        default=None, preview=True
+    )
+    random_offset: Annotated[tuple[float, float], InRange(0, 16)] | None = json_field(
+        default=None, preview=True
+    )
+    randomize_rotation: bool | None = json_field(default=None, preview=True)
+    shape_y_offset: float | None = json_field(default=None, preview=True)
+    snap_to_ground_reach: Annotated[int, InRange(0, 64)] | None = json_field(
+        default=None, preview=True
+    )
+    spawn_particle: str | None = json_field(default=None, preview=True)
+
+    def __validate__(self) -> None:
+        if self.shape == "sphere":
+            require_preview("SummonStep.shape='sphere'")
+        if self.snap_to_ground_reach is None and (
+            self.shape == "sphere" or self.shape_y_offset is not None
+        ):
+            raise ValueError(
+                "SummonStep needs snap_to_ground_reach with the sphere shape or "
+                "shape_y_offset."
+            )
 
 
 class SummonChoice(JsonObject):
@@ -266,7 +312,7 @@ class SummonChoice(JsonObject):
         particle_color (str | tuple[int, int, int, int], optional): Color of the spell particles.
         sequence (list[SummonStep], optional): The steps of the spell. Add more with `add_step`.
         start_sound_event (str, optional): The sound event to play when the spell starts.
-        weight (float, optional): Weight of this spell when one is picked at random. Game default 0.
+        weight (int, optional): Weight of this spell when one is picked at random, from 1 to 10000000. Game default 1.
     """
 
     cast_duration: float | None = json_field(default=None)
@@ -282,7 +328,7 @@ class SummonChoice(JsonObject):
     particle_color: str | tuple[int, int, int, int] | None = json_field(default=None)
     sequence: list[SummonStep] = json_field(default_factory=list, omit_default=True)
     start_sound_event: str | None = json_field(default=None)
-    weight: Annotated[float, NonNegative] | None = json_field(default=None)
+    weight: Annotated[int, InRange(1, 10000000)] | None = json_field(default=None)
 
     def add_step(
         self,
@@ -292,13 +338,20 @@ class SummonChoice(JsonObject):
         delay_per_summon: float | None = None,
         entity_lifespan: float | None = None,
         num_entities_spawned: int | None = None,
-        shape: Literal["circle", "line"] | None = None,
+        shape: Literal["circle", "line", "sphere"] | None = None,
         size: float | None = None,
         sound_event: str | None = None,
         summon_cap: int | None = None,
         summon_cap_radius: float | None = None,
         summon_event: str | None = None,
         target: FilterSubject | None = None,
+        facing: SummonFacing | None = None,
+        on_step_start: str | None = None,
+        random_offset: tuple[float, float] | None = None,
+        randomize_rotation: bool | None = None,
+        shape_y_offset: float | None = None,
+        snap_to_ground_reach: int | None = None,
+        spawn_particle: str | None = None,
     ) -> "SummonChoice":
         """Adds a step. See `SummonStep` for the parameters."""
         self.sequence.append(
@@ -315,6 +368,13 @@ class SummonChoice(JsonObject):
                 summon_cap_radius=summon_cap_radius,
                 summon_event=summon_event,
                 target=target,
+                facing=facing,
+                on_step_start=on_step_start,
+                random_offset=random_offset,
+                randomize_rotation=randomize_rotation,
+                shape_y_offset=shape_y_offset,
+                snap_to_ground_reach=snap_to_ground_reach,
+                spawn_particle=spawn_particle,
             )
         )
         return self
@@ -2004,6 +2064,12 @@ class LookAtAIGoal(AIGoal, abstract=True):
         default=None
     )
     probability: Annotated[float, Chance] | None = json_field(default=None)
+    turn_speed_horizontal: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
+    turn_speed_vertical: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAILookAtEntity(LookAtAIGoal):
@@ -3288,6 +3354,12 @@ class EntityAIRandomLookAround(AIGoal):
     max_angle_of_view_horizontal: float | None = json_field(default=None)
     min_angle_of_view_horizontal: float | None = json_field(default=None)
     probability: float | None = json_field(default=None)
+    turn_speed_horizontal: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
+    turn_speed_vertical: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAIRandomLookAroundAndSit(AIGoal):
@@ -3322,6 +3394,12 @@ class EntityAIRandomLookAroundAndSit(AIGoal):
     min_look_time: int | None = json_field(default=None)
     probability: float | None = json_field(default=None)
     random_look_around_cooldown: int | None = json_field(default=None)
+    turn_speed_horizontal: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
+    turn_speed_vertical: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAIRandomSearchAndDig(AIGoal):
@@ -4259,6 +4337,31 @@ class EntityAISummonEntity(AIGoal):
     summon_choices: list[SummonChoice] = json_field(
         default_factory=list, omit_default=True
     )
+    look_at_target: bool | None = json_field(default=None, preview=True)
+    require_target_to_continue: bool | None = json_field(default=None, preview=True)
+    require_target_to_start: bool | None = json_field(default=None, preview=True)
+
+    def __validate__(self) -> None:
+        total = sum(
+            1 if choice.weight is None else choice.weight
+            for choice in self.summon_choices
+        )
+        if total > _MAX_SUMMON_WEIGHT_TOTAL:
+            raise ValueError(
+                f"EntityAISummonEntity weights add up to {total}, above "
+                f"{_MAX_SUMMON_WEIGHT_TOTAL}."
+            )
+        if self.require_target_to_start is False or (
+            self.require_target_to_continue is False
+        ):
+            for choice in self.summon_choices:
+                for step in choice.sequence:
+                    facing = getattr(step, "facing", None)
+                    if facing in ("toward_target", "away_from_target"):
+                        raise ValueError(
+                            f"SummonStep facing {facing!r} needs require_target_to_start "
+                            "and require_target_to_continue left true."
+                        )
 
     def add_summon_choice(
         self,
@@ -4272,7 +4375,7 @@ class EntityAISummonEntity(AIGoal):
         particle_color: str | tuple[int, int, int, int] | None = None,
         sequence: list[SummonStep] | None = None,
         start_sound_event: str | None = None,
-        weight: float | None = None,
+        weight: int | None = None,
     ) -> "EntityAISummonEntity":
         """Adds a spell. See `SummonChoice` for the parameters."""
         self.summon_choices.append(
@@ -4577,6 +4680,9 @@ class EntityAITimerFlag1(AIGoal):
     )
     on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    trigger_on_end_when_interrupted: bool | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAITimerFlag2(AIGoal):
@@ -4603,6 +4709,9 @@ class EntityAITimerFlag2(AIGoal):
     )
     on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    trigger_on_end_when_interrupted: bool | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAITimerFlag3(AIGoal):
@@ -4629,6 +4738,9 @@ class EntityAITimerFlag3(AIGoal):
     )
     on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    trigger_on_end_when_interrupted: bool | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAITradeInterest(AIGoal):

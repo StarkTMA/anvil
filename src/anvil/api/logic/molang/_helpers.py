@@ -33,11 +33,11 @@ _HAND_NAMES = ("main_hand", "off_hand")
 
 
 def _hand(query: str, value):
-    """A hand slot: 0 or 1, 'main_hand' or 'off_hand', or, in Minecraft beta (preview)
-    releases, `Slots.Mainhand` or `Slots.Offhand`, refused without `features.experimental`.
+    """A hand slot: 0 or 1, 'main_hand' or 'off_hand', or, in Minecraft Preview releases,
+    `Slots.Mainhand` or `Slots.Offhand`, refused without `features.preview`.
     Molang passes as is."""
     from anvil.api.logic.molang.core import Molang
-    from anvil.lib.config import require_experimental
+    from anvil.lib.config import require_preview
 
     if isinstance(value, str) and not isinstance(value, Molang):
         if value in _HAND_NAMES:
@@ -46,6 +46,6 @@ def _hand(query: str, value):
             raise ValueError(
                 f"{query} takes a hand: 0, 1, 'main_hand', 'off_hand', Slots.Mainhand or Slots.Offhand, got {value!r}."
             )
-        require_experimental(f"{query} {value}")
+        require_preview(f"{query} {value}")
         return value
     return _in_range("hand", value, 0, 1)

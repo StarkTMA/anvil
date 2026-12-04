@@ -327,6 +327,7 @@ from anvil.api.actors.components.combat import (
     ProjectileHurtOwner,
     ProjectileImpactDamage,
     ProjectileMobEffect,
+    ProjectileOnExpire,
     ProjectileOnHit,
     ProjectileParticleOnHit,
     ProjectileSpawnAoeCloud,
@@ -339,6 +340,7 @@ from anvil.api.actors.components.combat import (
     SpellEffect,
     Subsensor,
     TimeChoice,
+    TrailPlacementCondition,
     TransformationDelay,
 )
 from anvil.api.actors.components.interaction import (
@@ -465,4 +467,16 @@ from anvil.api.actors.components.movement import (
     PreferredPathBlocks,
     Rider,
     Seat,
+)
+from anvil.api.actors.components.preview import (
+    EntityCanStandOnBrittleIce,
+    EntityDealsNoCollisionDamage,
+    EntityImmovable,
+    EntityOnCollision,
+    EntityReflectProjectiles,
+    EntityRotationAlwaysFollowsHead,
+    EntitySphericalLookControl,
+    EntityTimeMarkerSensor,
+    OnCollisionTrigger,
+    TimeMarkerSensorTrigger,
 )
