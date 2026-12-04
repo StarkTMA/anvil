@@ -175,7 +175,7 @@ Behaviour-pack animations run **commands** on a timeline. Behaviour-pack control
 wind_down = server.description.animation("wind_down", loop=False)
 wind_down.set_animation_length(3)
 wind_down.add_timeline(0, ["playsound random.click @a[r=8]"])
-wind_down.add_timeline(2.5, ["event entity @s rust"])
+wind_down.add_timeline(2.5, ["event entity @s tut:rust"])
 
 guard = server.description.animation_controller("guard", animate=True)
 guard.add_state("default").transition("alert", Query.HasTarget())
@@ -190,7 +190,7 @@ entity.queue("golems")
 "animation.tut.clockwork_golem.wind_down": {
   "loop": false,
   "animation_length": 3,
-  "timeline": {"0": ["/playsound random.click @a[r=8]"], "2.5": ["/event entity @s rust"]}
+  "timeline": {"0": ["/playsound random.click @a[r=8]"], "2.5": ["/event entity @s tut:rust"]}
 }
 ```
 
@@ -284,7 +284,7 @@ def clockwork_golem():
     wind_down = server.description.animation("wind_down", loop=False)
     wind_down.set_animation_length(3)
     wind_down.add_timeline(0, ["playsound random.click @a[r=8]"])
-    wind_down.add_timeline(2.5, ["event entity @s rust"])
+    wind_down.add_timeline(2.5, ["event entity @s tut:rust"])
 
     guard = server.description.animation_controller("guard", animate=True)
     guard.add_state("default").transition("alert", Query.HasTarget())
