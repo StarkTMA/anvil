@@ -11,6 +11,7 @@ from anvil.lib.config import Pack
 from anvil.lib.format_versions import SPAWN_RULES_VERSION
 from anvil.lib.jsonmodel import (
     BlockId,
+    EventName,
     Identifier,
     InRange,
     JsonComponent,
@@ -18,6 +19,7 @@ from anvil.lib.jsonmodel import (
     JsonObject,
     JsonValue,
     JsonValueComponent,
+    LightLevel,
     Merged,
     NonNegative,
     json_field,
@@ -50,8 +52,8 @@ class _SpawnBrightnessFilter(JsonComponent):
 
     identifier = "minecraft:brightness_filter"
 
-    min: Annotated[int, InRange(0, 15)] | None = None
-    max: Annotated[int, InRange(0, 15)] | None = None
+    min: Annotated[int, LightLevel] | None = None
+    max: Annotated[int, LightLevel] | None = None
     adjust_for_weather: bool | None = None
 
 
@@ -131,7 +133,7 @@ class _Herd(JsonObject):
 
     min_size: Annotated[int, NonNegative] | None = None
     max_size: Annotated[int, NonNegative] | None = None
-    event: str | None = None
+    event: Annotated[str, EventName] | None = None
     event_skip_count: Annotated[int, NonNegative] | None = None
 
 
@@ -291,7 +293,7 @@ class _SpawnEvent(JsonComponent):
 
     identifier = "minecraft:spawn_event"
 
-    event: str = json_field()
+    event: Annotated[str, EventName] = json_field()
 
 
 # endregion
@@ -302,7 +304,7 @@ class _SpawnRuleCondition(JsonValue):
     Each builder replaces the condition it sets, except `biome_filter`, `herd` and
     `permute_type`, which add to theirs."""
 
-    conditions: Annotated[list[JsonComponent], Merged()] = json_field(
+    conditions: Annotated[list[JsonComponent], Merged] = json_field(
         default_factory=list
     )
 
@@ -501,7 +503,10 @@ class _SpawnRuleCondition(JsonValue):
         ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/definitions/nestedtables/permute_type)
         """
         if entity_type is not None and spawn_event is not None:
-            entity_type = f"{entity_type}<{spawn_event}>"
+            resolved_event = Identifier.resolve(
+                spawn_event, allow_vanilla=True, object_type="Event"
+            )
+            entity_type = f"{entity_type}<{resolved_event}>"
         permutation = _PermuteType(
             weight=weight, entity_type=entity_type, guaranteed_count=guaranteed_count
         )

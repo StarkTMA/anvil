@@ -15,12 +15,14 @@ from anvil.api.core.filters import Filter
 from anvil.api.items.items import Item
 from anvil.api.logic.molang import Molang
 from anvil.api.world.loot_tables import LootTable
+from anvil.lib.config import require_preview
 from anvil.lib.jsonmodel import (
     AtLeastOne,
     BlockId,
     BlockObject,
     Chance,
     EntityId,
+    EventName,
     InRange,
     ItemId,
     JsonObject,
@@ -140,7 +142,7 @@ class PlaceableBlock(JsonObject):
         weight (int, optional): Weight of this entry. Game default 1.
     """
 
-    block: Annotated[str | Block | BlockDescriptor, BlockId, BlockObject] = json_field()
+    block: Annotated[str | Block | BlockDescriptor, BlockObject] = json_field()
     filter: Filter | None = json_field(default=None)
     weight: Annotated[int, NonNegative] | None = json_field(default=None)
 
@@ -168,7 +170,7 @@ class SendEventStep(JsonObject):
         sound_event (str, optional): The sound event to play when this step happens.
     """
 
-    event: str = json_field()
+    event: Annotated[str, EventName] = json_field()
     base_delay: Annotated[float, NonNegative] | None = json_field(default=None)
     sound_event: str | None = json_field(default=None)
 
@@ -220,6 +222,20 @@ class SendEventChoice(JsonObject):
         return self
 
 
+SummonFacing = Literal[
+    "default",
+    "toward_self",
+    "away_from_self",
+    "toward_target",
+    "away_from_target",
+    "up",
+    "down",
+]
+"""The direction a summoned entity faces once placed."""
+
+_MAX_SUMMON_WEIGHT_TOTAL = 2147483647
+
+
 class SummonStep(JsonObject):
     """A step of a summon spell.
 
@@ -229,13 +245,20 @@ class SummonStep(JsonObject):
         delay_per_summon (float, optional): Seconds between each summoned entity. Game default 0.
         entity_lifespan (float, optional): Seconds the summoned entity lives; -1 keeps it alive. Game default -1.
         num_entities_spawned (int, optional): Number of entities summoned in this step. Game default 1.
-        shape (Literal["circle", "line"], optional): The shape the entities are summoned in. Game default line.
+        shape (Literal["circle", "line", "sphere"], optional): The shape the entities are summoned in. `"sphere"` requires Minecraft Preview and `snap_to_ground_reach`. Game default line.
         size (float, optional): The base size of the shape. Game default 1.
         sound_event (str, optional): The sound event to play for this step.
         summon_cap (int, optional): Maximum number of summoned entities at a time. Game default 0.
         summon_cap_radius (float, optional): Radius in blocks the summon cap counts entities in. Game default 0.
         summon_event (str, optional): Event run on each summoned entity when it spawns.
         target (FilterSubject, optional): Where the spell starts: a line starts there, a circle is centered there. Game default self.
+        facing (SummonFacing, optional): [PREVIEW] Direction each summoned entity faces once placed.
+        on_step_start (str, optional): [PREVIEW] Event run on the summoner when this step summons its first entity.
+        random_offset (tuple[float, float], optional): [PREVIEW] Maximum random `(horizontal, vertical)` offset in blocks, each from 0 to 16.
+        randomize_rotation (bool, optional): [PREVIEW] Gives the shape a new random orientation each time the step runs.
+        shape_y_offset (float, optional): [PREVIEW] Vertical offset in blocks applied to the shape. Needs `snap_to_ground_reach`.
+        snap_to_ground_reach (int, optional): [PREVIEW] Maximum number of blocks, from 0 to 64, searched for ground snapping.
+        spawn_particle (str, optional): [PREVIEW] Particle type emitted at the center of each summoned entity.
     """
 
     entity_type: Annotated[str | Entity, EntityId] = json_field()
@@ -243,13 +266,37 @@ class SummonStep(JsonObject):
     delay_per_summon: Annotated[float, NonNegative] | None = json_field(default=None)
     entity_lifespan: float | None = json_field(default=None)
     num_entities_spawned: Annotated[int, NonNegative] | None = json_field(default=None)
-    shape: Literal["circle", "line"] | None = json_field(default=None)
+    shape: Literal["circle", "line", "sphere"] | None = json_field(default=None)
     size: float | None = json_field(default=None)
     sound_event: str | None = json_field(default=None)
     summon_cap: Annotated[int, NonNegative] | None = json_field(default=None)
     summon_cap_radius: Annotated[float, NonNegative] | None = json_field(default=None)
-    summon_event: str | None = json_field(default=None)
+    summon_event: Annotated[str, EventName] | None = json_field(default=None)
     target: FilterSubject | None = json_field(default=None)
+    facing: SummonFacing | None = json_field(default=None, preview=True)
+    on_step_start: Annotated[str, EventName] | None = json_field(
+        default=None, preview=True
+    )
+    random_offset: Annotated[tuple[float, float], InRange(0, 16)] | None = json_field(
+        default=None, preview=True
+    )
+    randomize_rotation: bool | None = json_field(default=None, preview=True)
+    shape_y_offset: float | None = json_field(default=None, preview=True)
+    snap_to_ground_reach: Annotated[int, InRange(0, 64)] | None = json_field(
+        default=None, preview=True
+    )
+    spawn_particle: str | None = json_field(default=None, preview=True)
+
+    def __validate__(self) -> None:
+        if self.shape == "sphere":
+            require_preview("SummonStep.shape='sphere'")
+        if self.snap_to_ground_reach is None and (
+            self.shape == "sphere" or self.shape_y_offset is not None
+        ):
+            raise ValueError(
+                "SummonStep needs snap_to_ground_reach with the sphere shape or "
+                "shape_y_offset."
+            )
 
 
 class SummonChoice(JsonObject):
@@ -265,7 +312,7 @@ class SummonChoice(JsonObject):
         particle_color (str | tuple[int, int, int, int], optional): Color of the spell particles.
         sequence (list[SummonStep], optional): The steps of the spell. Add more with `add_step`.
         start_sound_event (str, optional): The sound event to play when the spell starts.
-        weight (float, optional): Weight of this spell when one is picked at random. Game default 0.
+        weight (int, optional): Weight of this spell when one is picked at random, from 1 to 10000000. Game default 1.
     """
 
     cast_duration: float | None = json_field(default=None)
@@ -281,7 +328,7 @@ class SummonChoice(JsonObject):
     particle_color: str | tuple[int, int, int, int] | None = json_field(default=None)
     sequence: list[SummonStep] = json_field(default_factory=list, omit_default=True)
     start_sound_event: str | None = json_field(default=None)
-    weight: Annotated[float, NonNegative] | None = json_field(default=None)
+    weight: Annotated[int, InRange(1, 10000000)] | None = json_field(default=None)
 
     def add_step(
         self,
@@ -291,13 +338,20 @@ class SummonChoice(JsonObject):
         delay_per_summon: float | None = None,
         entity_lifespan: float | None = None,
         num_entities_spawned: int | None = None,
-        shape: Literal["circle", "line"] | None = None,
+        shape: Literal["circle", "line", "sphere"] | None = None,
         size: float | None = None,
         sound_event: str | None = None,
         summon_cap: int | None = None,
         summon_cap_radius: float | None = None,
         summon_event: str | None = None,
         target: FilterSubject | None = None,
+        facing: SummonFacing | None = None,
+        on_step_start: str | None = None,
+        random_offset: tuple[float, float] | None = None,
+        randomize_rotation: bool | None = None,
+        shape_y_offset: float | None = None,
+        snap_to_ground_reach: int | None = None,
+        spawn_particle: str | None = None,
     ) -> "SummonChoice":
         """Adds a step. See `SummonStep` for the parameters."""
         self.sequence.append(
@@ -314,6 +368,13 @@ class SummonChoice(JsonObject):
                 summon_cap_radius=summon_cap_radius,
                 summon_event=summon_event,
                 target=target,
+                facing=facing,
+                on_step_start=on_step_start,
+                random_offset=random_offset,
+                randomize_rotation=randomize_rotation,
+                shape_y_offset=shape_y_offset,
+                snap_to_ground_reach=snap_to_ground_reach,
+                spawn_particle=spawn_particle,
             )
         )
         return self
@@ -456,9 +517,7 @@ class EntityAIAvoidMobType(EntityTypesAIGoal):
     on_escape_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
         default=None
     )
-    probability_per_strength: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    probability_per_strength: Annotated[float, Chance] | None = json_field(default=None)
     remove_target: bool | None = json_field(default=None)
     river_speed_multiplier: float | None = json_field(default=None)
     sound_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
@@ -756,9 +815,7 @@ class EntityAIDefendVillageTarget(EntityTypesAIGoal):
 
     identifier = "minecraft:behavior.defend_village_target"
 
-    attack_chance: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    attack_chance: Annotated[float, Chance] | None = json_field(default=None)
     attack_owner: bool | None = json_field(default=None)
     must_reach: bool | None = json_field(default=None)
     must_see: bool | None = json_field(default=None)
@@ -806,9 +863,7 @@ class EntityAIDelayedAttack(AIGoal):
     attack_once: bool | None = json_field(default=None)
     attack_types: str | None = json_field(default=None)
     can_spread_on_fire: bool | None = json_field(default=None)
-    hit_delay_pct: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    hit_delay_pct: Annotated[float, Chance] | None = json_field(default=None)
     inner_boundary_time_increase: float | None = json_field(default=None)
     max_path_time: float | None = json_field(default=None)
     melee_fov: float | None = json_field(default=None)
@@ -947,9 +1002,7 @@ class EntityAIDropItemFor(EntityTypesAIGoal):
     identifier = "minecraft:behavior.drop_item_for"
 
     cooldown: float | None = json_field(default=None)
-    drop_item_chance: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    drop_item_chance: Annotated[float, Chance] | None = json_field(default=None)
     goal_radius: Annotated[float, Positive] | None = json_field(default=None)
     loot_table: LootTable | str | None = json_field(default=None)
     max_head_look_at_height: float | None = json_field(default=None)
@@ -1863,16 +1916,10 @@ class EntityAIJumpToBlock(AIGoal):
     preferred_blocks: list[Annotated[str | Block | BlockDescriptor, BlockId]] | None = (
         json_field(default=None)
     )
-    preferred_blocks_chance: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    preferred_blocks_chance: Annotated[float, Chance] | None = json_field(default=None)
     scale_factor: float | None = json_field(default=None)
-    search_height: Annotated[int, InRange(minimum=1, maximum=15)] | None = json_field(
-        default=None
-    )
-    search_width: Annotated[int, InRange(minimum=1, maximum=15)] | None = json_field(
-        default=None
-    )
+    search_height: Annotated[int, InRange(1, 15)] | None = json_field(default=None)
+    search_width: Annotated[int, InRange(1, 15)] | None = json_field(default=None)
 
 
 class EntityAIKnockbackRoar(AIGoal):
@@ -1995,7 +2042,37 @@ class EntityAILeapAtTarget(AIGoal):
     yd: float | None = json_field(default=None)
 
 
-class EntityAILookAtEntity(AIGoal):
+class LookAtAIGoal(AIGoal, abstract=True):
+    """Base of the AI goals that turn the entity's head toward another entity.
+
+    Args:
+        angle_of_view_horizontal (int, optional): The angle in degrees that the mob can see rotated on the Y-axis (left-right). Game default 360.
+        angle_of_view_vertical (int, optional): The angle in degrees that the mob can see rotated on the X-axis (up-down). Game default 360.
+        look_distance (float, optional): The distance in blocks from which the entity will look at the nearest entity. Game default 8.
+        look_time (float | tuple[float, float], optional): Time range to look at the nearest entity.
+        probability (float, optional): The probability of looking at the target. A value of 1.00 is 100%. Game default 0.02.
+    """
+
+    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
+        default=None
+    )
+    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
+        default=None
+    )
+    look_distance: float | None = json_field(default=None)
+    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
+        default=None
+    )
+    probability: Annotated[float, Chance] | None = json_field(default=None)
+    turn_speed_horizontal: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
+    turn_speed_vertical: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
+
+
+class EntityAILookAtEntity(LookAtAIGoal):
     """Compels an entity to look at a specific entity by rotating the `head` bone pose within a set limit.
 
     Args:
@@ -2013,21 +2090,10 @@ class EntityAILookAtEntity(AIGoal):
 
     identifier = "minecraft:behavior.look_at_entity"
 
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
     filters: Filter | None = json_field(default=None)
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
 
 
-class EntityAILookAtPlayer(AIGoal):
+class EntityAILookAtPlayer(LookAtAIGoal):
     """Compels an entity to look at the player by rotating the `head` bone pose within a set limit.
 
     Args:
@@ -2037,8 +2103,6 @@ class EntityAILookAtPlayer(AIGoal):
         angle_of_view_vertical (int, optional): The angle in degrees that the mob can see rotated on the X-axis (up-down). Game default 360.
         look_distance (float, optional): The distance in blocks from which the entity will look at the nearest entity. Game default 8.
         look_time (float | tuple[float, float], optional): Time range to look at the nearest entity.
-        max_look_time (float, optional):
-        min_look_time (float, optional):
         probability (float, optional): The probability of looking at the target. A value of 1.00 is 100%. Game default 0.02.
         target_distance (float, optional):
 
@@ -2047,23 +2111,10 @@ class EntityAILookAtPlayer(AIGoal):
 
     identifier = "minecraft:behavior.look_at_player"
 
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    max_look_time: float | None = json_field(default=None)
-    min_look_time: float | None = json_field(default=None)
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
     target_distance: float | None = json_field(default=None)
 
 
-class EntityAILookAtTarget(AIGoal):
+class EntityAILookAtTarget(LookAtAIGoal):
     """Compels an entity to look at the target by rotating the head bone pose within a set limit.
 
     Args:
@@ -2080,20 +2131,8 @@ class EntityAILookAtTarget(AIGoal):
 
     identifier = "minecraft:behavior.look_at_target"
 
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
 
-
-class EntityAILookAtTradingPlayer(AIGoal):
+class EntityAILookAtTradingPlayer(LookAtAIGoal):
     """Compels an entity to look at the player that is currently trading with the entity.
 
     Args:
@@ -2109,18 +2148,6 @@ class EntityAILookAtTradingPlayer(AIGoal):
     """
 
     identifier = "minecraft:behavior.look_at_trading_player"
-
-    angle_of_view_horizontal: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    angle_of_view_vertical: Annotated[int, InRange(maximum=360)] | None = json_field(
-        default=None
-    )
-    look_distance: float | None = json_field(default=None)
-    look_time: Annotated[float | tuple[float, float], MinMax] | None = json_field(
-        default=None
-    )
-    probability: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
 
 
 class EntityAIMakeLove(AIGoal):
@@ -2846,9 +2873,7 @@ class EntityAIOfferFlower(AIGoal):
 
     identifier = "minecraft:behavior.offer_flower"
 
-    chance_to_start: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    chance_to_start: Annotated[float, Chance] | None = json_field(default=None)
     filters: Filter | None = json_field(default=None)
     max_head_rotation_y: float | None = json_field(default=None)
     max_offer_flower_duration: float | None = json_field(default=None)
@@ -3022,10 +3047,10 @@ class EntityAIPlaceBlock(AIGoal):
 
     affected_by_griefing_rule: bool | None = json_field(default=None)
     can_place: Filter | None = json_field(default=None)
-    chance: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
+    chance: Annotated[float, Chance] | None = json_field(default=None)
     on_place: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     placeable_carried_blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
     randomly_placeable_blocks: list[PlaceableBlock] = json_field(
         default_factory=list, omit_default=True
@@ -3067,9 +3092,7 @@ class EntityAIPlay(AIGoal):
 
     identifier = "minecraft:behavior.play"
 
-    chance_to_start: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    chance_to_start: Annotated[float, Chance] | None = json_field(default=None)
     follow_distance: int | None = json_field(default=None)
     friend_search_area: tuple[float, float, float] | None = json_field(default=None)
     friend_types: list[GoalEntityType] = json_field(
@@ -3331,6 +3354,12 @@ class EntityAIRandomLookAround(AIGoal):
     max_angle_of_view_horizontal: float | None = json_field(default=None)
     min_angle_of_view_horizontal: float | None = json_field(default=None)
     probability: float | None = json_field(default=None)
+    turn_speed_horizontal: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
+    turn_speed_vertical: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAIRandomLookAroundAndSit(AIGoal):
@@ -3365,6 +3394,12 @@ class EntityAIRandomLookAroundAndSit(AIGoal):
     min_look_time: int | None = json_field(default=None)
     probability: float | None = json_field(default=None)
     random_look_around_cooldown: int | None = json_field(default=None)
+    turn_speed_horizontal: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
+    turn_speed_vertical: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAIRandomSearchAndDig(AIGoal):
@@ -3428,7 +3463,7 @@ class EntityAIRandomSearchAndDig(AIGoal):
     spawn_item_pos_offset: float | None = json_field(default=None)
     speed_multiplier: float | None = json_field(default=None)
     target_blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
     target_dig_position_offset: float | None = json_field(default=None)
 
@@ -4302,6 +4337,31 @@ class EntityAISummonEntity(AIGoal):
     summon_choices: list[SummonChoice] = json_field(
         default_factory=list, omit_default=True
     )
+    look_at_target: bool | None = json_field(default=None, preview=True)
+    require_target_to_continue: bool | None = json_field(default=None, preview=True)
+    require_target_to_start: bool | None = json_field(default=None, preview=True)
+
+    def __validate__(self) -> None:
+        total = sum(
+            1 if choice.weight is None else choice.weight
+            for choice in self.summon_choices
+        )
+        if total > _MAX_SUMMON_WEIGHT_TOTAL:
+            raise ValueError(
+                f"EntityAISummonEntity weights add up to {total}, above "
+                f"{_MAX_SUMMON_WEIGHT_TOTAL}."
+            )
+        if self.require_target_to_start is False or (
+            self.require_target_to_continue is False
+        ):
+            for choice in self.summon_choices:
+                for step in choice.sequence:
+                    facing = getattr(step, "facing", None)
+                    if facing in ("toward_target", "away_from_target"):
+                        raise ValueError(
+                            f"SummonStep facing {facing!r} needs require_target_to_start "
+                            "and require_target_to_continue left true."
+                        )
 
     def add_summon_choice(
         self,
@@ -4315,7 +4375,7 @@ class EntityAISummonEntity(AIGoal):
         particle_color: str | tuple[int, int, int, int] | None = None,
         sequence: list[SummonStep] | None = None,
         start_sound_event: str | None = None,
-        weight: float | None = None,
+        weight: int | None = None,
     ) -> "EntityAISummonEntity":
         """Adds a spell. See `SummonChoice` for the parameters."""
         self.summon_choices.append(
@@ -4491,11 +4551,11 @@ class EntityAITakeBlock(AIGoal):
     identifier = "minecraft:behavior.take_block"
 
     affected_by_griefing_rule: bool | None = json_field(default=None)
-    blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
-    ) = json_field(default=None)
+    blocks: list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None = (
+        json_field(default=None)
+    )
     can_take: Filter | None = json_field(default=None)
-    chance: Annotated[float, InRange(maximum=1)] | None = json_field(default=None)
+    chance: Annotated[float, Chance] | None = json_field(default=None)
     on_take: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     requires_line_of_sight: bool | None = json_field(default=None)
     xz_range: Annotated[tuple[int, int], MinMax] | None = json_field(default=None)
@@ -4620,6 +4680,9 @@ class EntityAITimerFlag1(AIGoal):
     )
     on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    trigger_on_end_when_interrupted: bool | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAITimerFlag2(AIGoal):
@@ -4646,6 +4709,9 @@ class EntityAITimerFlag2(AIGoal):
     )
     on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    trigger_on_end_when_interrupted: bool | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAITimerFlag3(AIGoal):
@@ -4672,6 +4738,9 @@ class EntityAITimerFlag3(AIGoal):
     )
     on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
     on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    trigger_on_end_when_interrupted: bool | None = json_field(
+        default=None, preview=True
+    )
 
 
 class EntityAITradeInterest(AIGoal):
@@ -4744,7 +4813,7 @@ class EntityAITransportItems(AIGoal):
     allow_simultaneous_interaction: bool | None = json_field(default=None)
     allowed_items: list[Annotated[str | Item, ItemId]] | None = json_field(default=None)
     destination_container_types: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
     disallowed_items: list[Annotated[str | Item, ItemId]] | None = json_field(
         default=None
@@ -4752,9 +4821,7 @@ class EntityAITransportItems(AIGoal):
     idle_cooldown: int | None = json_field(default=None)
     initial_cooldown: int | None = json_field(default=None)
     interaction_time: float | None = json_field(default=None)
-    max_stack_size: Annotated[int, InRange(minimum=1, maximum=64)] | None = json_field(
-        default=None
-    )
+    max_stack_size: Annotated[int, InRange(1, 64)] | None = json_field(default=None)
     max_visited_containers: int | None = json_field(default=None)
     place_strategy: Literal["any", "with_matching", "with_matching_or_empty"] | None = (
         json_field(default=None)
@@ -4762,7 +4829,7 @@ class EntityAITransportItems(AIGoal):
     search_distance: tuple[int, int] | None = json_field(default=None)
     search_strategy: Literal["nearest", "random"] | None = json_field(default=None)
     source_container_types: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId, BlockObject]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
 
     def __validate__(self) -> None:

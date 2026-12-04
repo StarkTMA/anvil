@@ -1,8 +1,7 @@
-from enum import StrEnum
 from typing import TYPE_CHECKING, Literal, overload
 from warnings import deprecated
 
-from anvil.api.logic.molang._helpers import _in_range, _list_of
+from anvil.api.logic.molang._helpers import _hand, _in_range, _list_of
 from anvil.api.logic.molang.core import Molang
 from anvil.api.logic.molang.structs import (
     _AabbStruct,
@@ -13,6 +12,7 @@ from anvil.api.logic.molang.structs import (
 )
 from anvil.lib.config import CONFIG
 from anvil.lib.format_versions import MANIFEST_VERSION
+from anvil.lib.jsonmodel import BlockStateName, Identifier
 from anvil.lib.jsonmodel.enums import InputModes, Slots
 
 if TYPE_CHECKING:
@@ -240,29 +240,31 @@ class Query(Molang):
         """Returns the value of the associated block's Block State.
 
         Args:
-            state (str): The block state to query, no namespace.
+            state (str): The block state to query, with or without namespace.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
-        state = (
-            f"{state}" if isinstance(state, StrEnum) else f"{CONFIG.NAMESPACE}:{state}"
+        return cls.__query__(
+            cls, cls.handle, "block_state", BlockStateName.encode(state)
         )
-        return cls.__query__(cls, cls.handle, "block_state", state)
 
     @classmethod
     def Property(cls, property: str) -> Molang:
         """Returns the value of the associated property.
 
         Args:
-            property (str): The property to query, no namespace.
+            property (str): The property to query, with or without namespace.
 
 
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "property", f"{CONFIG.NAMESPACE}:{property}"
+            cls,
+            cls.handle,
+            "property",
+            Identifier.resolve(property, object_type="Entity Property"),
         )
 
     @classmethod
@@ -270,13 +272,16 @@ class Query(Molang):
         """Returns true if the entity has the property.
 
         Args:
-            property (str): The block property to query, no namespace.
+            property (str): The entity property to query, with or without namespace.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "has_property", f"{CONFIG.NAMESPACE}:{property}"
+            cls,
+            cls.handle,
+            "has_property",
+            Identifier.resolve(property, object_type="Entity Property"),
         )
 
     @classmethod
@@ -615,11 +620,15 @@ class Query(Molang):
         )
 
     @classmethod
-    def EquippedItemIsAttachable(cls, hand: int = 0) -> Molang:
+    def EquippedItemIsAttachable(
+        cls, hand: int | Literal[Slots.Mainhand, Slots.Offhand] = 0
+    ) -> Molang:
         """Takes the desired hand slot as a parameter and returns whether the item is an attachable or not.
 
         Args:
             hand (int, optional): 0 for main hand, 1 for off hand
+
+        [BETA] `Slots.Mainhand` and `Slots.Offhand` name the hand by slot, in Minecraft beta (preview) releases. They need `features.experimental`.
 
         Returns:
             Molang(Molang): A Molang Instance
@@ -628,7 +637,7 @@ class Query(Molang):
             cls,
             cls.handle,
             "equipped_item_is_attachable",
-            _in_range("hand", hand, 0, 1),
+            _hand("Query.EquippedItemIsAttachable", hand),
         )
 
     @classmethod
@@ -707,8 +716,12 @@ class Query(Molang):
     @deprecated(
         "Query.GetEquippedItemName is deprecated by Minecraft. Use Query.IsItemNameAny instead."
     )
-    def GetEquippedItemName(cls, hand_slot: int, index=0) -> Molang:
+    def GetEquippedItemName(
+        cls, hand_slot: int | Literal[Slots.Mainhand, Slots.Offhand], index=0
+    ) -> Molang:
         """DEPRECATED (Use query.is_item_name_any instead if possible so names can be changed later without breaking content.) Takes one optional hand slot as a parameter (0 or 'main_hand' for main hand, 1 or 'off_hand' for off hand), and a second parameter (0=default) if you would like the equipped item or any non-zero number for the currently rendered item, and returns the name of the item in the requested slot (defaulting to the main hand if no parameter is supplied) if there is one, otherwise returns ''.
+
+        [BETA] `Slots.Mainhand` and `Slots.Offhand` name the hand by slot, in Minecraft beta (preview) releases. They need `features.experimental`.
 
         Returns:
             Molang(Molang): A Molang Instance
@@ -717,7 +730,7 @@ class Query(Molang):
             cls,
             cls.handle,
             "get_equipped_item_name",
-            _in_range("hand_slot", hand_slot, 0, 1),
+            _hand("Query.GetEquippedItemName", hand_slot),
             index,
         )
 
@@ -769,7 +782,12 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
-        return cls.__query__(cls, cls.handle, "had_component_group", component_group)
+        return cls.__query__(
+            cls,
+            cls.handle,
+            "had_component_group",
+            Identifier.resolve(component_group, object_type="Component Group"),
+        )
 
     @classmethod
     def HasAnyFamily(cls, *family: str) -> Molang:
@@ -803,13 +821,13 @@ class Query(Molang):
         """Returns 1.0 if the associated block has the given block state or 0.0 if not.
 
         Args:
-            state (str): The block state to query, no namespace.
+            state (str): The block state to query, with or without namespace.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "has_block_state", f"{CONFIG.NAMESPACE}:{state}"
+            cls, cls.handle, "has_block_state", BlockStateName.encode(state)
         )
 
     @classmethod
@@ -1346,17 +1364,21 @@ class Query(Molang):
         return cls.__query__(cls, cls.handle, "is_invisible")
 
     @classmethod
-    def IsItemEquipped(cls, hand: int = 0) -> Molang:
+    def IsItemEquipped(
+        cls, hand: int | Literal[Slots.Mainhand, Slots.Offhand] = 0
+    ) -> Molang:
         """Takes one optional hand slot as a parameter and returns 1.0 if there is an item in the requested slot, otherwise returns 0.0.
 
         - 0 = main_hand
         - 1 = off_hand
 
+        [BETA] `Slots.Mainhand` and `Slots.Offhand` name the hand by slot, in Minecraft beta (preview) releases. They need `features.experimental`.
+
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "is_item_equipped", _in_range("hand", hand, 0, 1)
+            cls, cls.handle, "is_item_equipped", _hand("Query.IsItemEquipped", hand)
         )
 
     @classmethod
@@ -1824,17 +1846,21 @@ class Query(Molang):
         return cls.__query__(cls, cls.handle, "item_in_use_duration") / 200
 
     @classmethod
-    def ItemIsCharged(cls, hand: int = 0) -> Molang:
+    def ItemIsCharged(
+        cls, hand: int | Literal[Slots.Mainhand, Slots.Offhand] = 0
+    ) -> Molang:
         """Takes one optional hand slot as a parameter and returns 1.0 if the item is charged in the requested slot (defaulting to the main hand if no parameter is supplied), otherwise returns 0.0.
 
         - 0 = main_hand
         - 1 = off_hand
 
+        [BETA] `Slots.Mainhand` and `Slots.Offhand` name the hand by slot, in Minecraft beta (preview) releases. They need `features.experimental`.
+
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "item_is_charged", _in_range("hand", hand, 0, 1)
+            cls, cls.handle, "item_is_charged", _hand("Query.ItemIsCharged", hand)
         )
 
     @classmethod
@@ -1847,11 +1873,15 @@ class Query(Molang):
         return cls.__query__(cls, cls.handle, "item_max_use_duration")
 
     @classmethod
-    def ItemRemainingUseDuration(cls, hand: int = 0) -> Molang:
+    def ItemRemainingUseDuration(
+        cls, hand: int | Literal[Slots.Mainhand, Slots.Offhand] = 0
+    ) -> Molang:
         """Returns the amount of time an item has left to use, else 0.0 if it doesn't make sense. Time remaining is normalized using the normalization value, only if one is given, else it is returned in seconds.
 
         - main_hand = 0
         - off_hand = 1
+
+        [BETA] `Slots.Mainhand` and `Slots.Offhand` name the hand by slot, in Minecraft beta (preview) releases. They need `features.experimental`.
 
         Returns:
             Molang(Molang): A Molang Instance
@@ -1860,7 +1890,7 @@ class Query(Molang):
             cls,
             cls.handle,
             "item_remaining_use_duration",
-            _in_range("hand", hand, 0, 1),
+            _hand("Query.ItemRemainingUseDuration", hand),
         )
 
     @classmethod

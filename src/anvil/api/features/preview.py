@@ -1,4 +1,6 @@
-"""The `minecraft:crevasse_feature`."""
+"""World generation features of Minecraft Preview releases. Everything here requires
+`features.preview` in `anvilconfig.json` and is re-exported from `anvil.api.features`.
+"""
 
 from typing import Annotated, ClassVar
 
@@ -12,7 +14,10 @@ from anvil.lib.jsonmodel import (
     InRange,
     JsonObject,
     json_field,
+    preview,
 )
+
+__all__ = ["CrevasseFeature"]
 
 
 class _CrevasseFeature(_Feature):
@@ -54,8 +59,9 @@ class _CrevasseFeatureFile(JsonObject):
         self.feature = feature
 
 
+@preview
 class CrevasseFeature(Feature[_CrevasseFeatureFile]):
-    """[UNAVAILABLE] Carves a winding, tapered crevasse into an exposed terrain surface.
+    """[PREVIEW] [UNAVAILABLE] Carves a winding, tapered crevasse into an exposed terrain surface.
 
     The crevasse follows nearby terrain and extends in opposite directions from its
     placement position. Its width and depth taper toward both ends, and its lower portion
@@ -63,7 +69,7 @@ class CrevasseFeature(Feature[_CrevasseFeatureFile]):
     enough valid carve columns are found.
 
     Minecraft keeps this feature internal: it is not available for creator content yet, so
-    using one always raises ValueError, with or without `features.experimental`.
+    using one always raises ValueError, with or without `features.preview`.
 
     Example:
         >>> CrevasseFeature("ice_crevasse", carve_depth=(6, 10), fill_depth=(4, 6), surface_block="minecraft:ice", fill_block="minecraft:water")

@@ -1,5 +1,7 @@
 from enum import StrEnum
 
+from anvil.lib.jsonmodel.enums import PreviewStrEnum, preview_member
+
 
 class MinecraftPotionEffectTypes(StrEnum):
     """Vanilla potion types."""
@@ -61,7 +63,7 @@ class MinecraftPotionLiquidTypes(StrEnum):
     ThrownSplash = "ThrownSplash"
 
 
-class MinecraftEffects(StrEnum):
+class MinecraftEffects(PreviewStrEnum):
     """Vanilla effect identifiers."""
 
     Absorption = "minecraft:absorption"
@@ -101,3 +103,4 @@ class MinecraftEffects(StrEnum):
     Weaving = "minecraft:weaving"
     WindCharged = "minecraft:wind_charged"
     Wither = "minecraft:wither"
+    Freezing = preview_member("minecraft:freezing")

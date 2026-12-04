@@ -12,7 +12,7 @@ from anvil.lib.jsonmodel import (
     BlockId,
     Chance,
     JsonObject,
-    Length,
+    NonEmpty,
     json_field,
 )
 
@@ -22,9 +22,7 @@ class _OreReplaceRule(JsonObject):
 
     places_block: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     may_replace: (
-        Annotated[
-            list[Annotated[str | Block | BlockDescriptor, BlockId]], Length(minimum=1)
-        ]
+        Annotated[list[Annotated[str | Block | BlockDescriptor, BlockId]], NonEmpty]
         | None
     ) = None
 
@@ -36,7 +34,7 @@ class _OreFeature(_Feature):
 
     count: Annotated[int, AtLeastOne] | None = None
     discard_chance_on_air_exposure: Annotated[float, Chance] | None = None
-    replace_rules: Annotated[list[_OreReplaceRule], Length(minimum=1)] | None = None
+    replace_rules: Annotated[list[_OreReplaceRule], NonEmpty] | None = None
 
     def set_count(self, count: int) -> None:
         """Sets the number of blocks placed."""

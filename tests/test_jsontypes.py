@@ -9,8 +9,7 @@ from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.core.components import EventTrigger
 from anvil.lib.jsonmodel import (
-    AsObject,
-    AsString,
+    AsIdentifier,
     BlockObject,
     Bounds,
     Chance,
@@ -27,11 +26,14 @@ from anvil.lib.jsonmodel import (
     Kept,
     KeptObject,
     Keyed,
+    KeyFramed,
+    KeyFramedColor,
     Length,
     MetersPerSecond,
     MinMax,
     NonNegative,
     Ordered,
+    Pairs,
     Positive,
     PropertyName,
     RangeMinMax,
@@ -137,7 +139,7 @@ def test_aliases_and_string_annotations():
 
     assert _json(_Late, color="#fff", on_hit=EventTrigger(event="hit")) == {
         "color": "#fff",
-        "on_hit": {"event": "hit"},
+        "on_hit": {"event": "test:hit"},
     }
     _refused(TypeError, _Late, color=3)
     _refused(TypeError, _Late, on_hit="hit")
@@ -240,7 +242,7 @@ def test_triggers_and_kept_parts():
         switch: Annotated[bool, Kept] | None = json_field(default=None)
 
     exported = _json(_Events, on_hit="explode", part=_Part(name="x"), switch=True)
-    assert exported["on_hit"] == {"event": "explode", "target": "self"}
+    assert exported["on_hit"] == {"event": "test:explode", "target": "self"}
     assert isinstance(exported["part"], KeptObject) and exported["part"] == {"size": 1}
     assert isinstance(exported["switch"], KeptObject) and exported["switch"] == {}
     assert _json(_Events, switch=False) == {"switch": None}
@@ -256,9 +258,7 @@ def test_keyed_wrapped_and_object_shapes():
         block: Annotated[str | Block | BlockDescriptor, BlockObject] | None = (
             json_field(default=None)
         )
-        pairs: Annotated[list[tuple[str, str]], AsObject] | None = json_field(
-            default=None
-        )
+        pairs: Annotated[list[tuple[str, str]], Pairs] | None = json_field(default=None)
 
     exported = _json(
         _Shaped,
@@ -295,7 +295,7 @@ def test_value_formats():
             json_field(default=None)
         )
         frame: Annotated[bool, FitToFrame] | None = json_field(default=None)
-        name: Annotated[int, AsString] | None = json_field(default=None)
+        name: Annotated[str, AsIdentifier] | None = json_field(default=None)
 
     assert _json(
         _Formats,
@@ -306,7 +306,7 @@ def test_value_formats():
         anchor=1,
         hurts=False,
         frame=True,
-        name=3,
+        name="fog",
     ) == {
         "tint": "#ff0000",
         "potion": [1.0, 0.0, 0.0, 1.0],
@@ -315,7 +315,7 @@ def test_value_formats():
         "anchor": "eye",
         "hurts": "no",
         "frame": {},
-        "name": "3",
+        "name": "fog",
     }
 
 
@@ -337,6 +337,218 @@ def test_faces_and_project_names(monkeypatch):
         "faces": ["north", "south", "east", "west"],
         "properties": ["proj:size", "minecraft:x"],
     }
+
+
+def test_fit_to_frame_survives_normalization():
+    from anvil.lib.lib import AnvilIO
+
+    class _Gui(JsonObject):
+        fit_to_frame: Annotated[bool, FitToFrame] | None = json_field(default=None)
+
+    exported = _json(_Gui, fit_to_frame=True)
+    assert isinstance(exported["fit_to_frame"], KeptObject)
+    assert AnvilIO._normalize_json_like(exported) == {"fit_to_frame": {}}
+    assert AnvilIO._normalize_json_like(_json(_Gui, fit_to_frame=False)) == {
+        "fit_to_frame": False
+    }
+
+
+def test_keyframed_validation_and_encoding():
+    class _Animated(JsonObject):
+        strength: (
+            Annotated[float | list[tuple[float, float]], KeyFramed(0, 5)] | None
+        ) = json_field(default=None)
+        tint: Annotated[Color | list[tuple[float, Color]], KeyFramedColor] | None = (
+            json_field(default=None)
+        )
+
+    assert _json(
+        _Animated,
+        strength=[(0.0, 1.0), (1.0, 4.0)],
+        tint=[(0.0, "#FF0000"), (0.5, (255, 255, 0))],
+    ) == {
+        "strength": {"0.0": 1.0, "1.0": 4.0},
+        "tint": {"0.0": "#ff0000", "0.5": [255, 255, 0]},
+    }
+    assert _json(_Animated, strength=2.5, tint="#00FF00") == {
+        "strength": 2.5,
+        "tint": "#00ff00",
+    }
+    with pytest.raises(ValueError, match="strength"):
+        _Animated(strength=[]).__json__()
+    with pytest.raises(ValueError, match="strength"):
+        _Animated(strength=()).__json__()
+    with pytest.raises(ValueError, match="tint"):
+        _Animated(tint=[]).__json__()
+    with pytest.raises(ValueError, match=r"strength\[0\] time"):
+        _Animated(strength=[(1.5, 1.0)]).__json__()
+    with pytest.raises(ValueError, match=r"strength\[0\] value"):
+        _Animated(strength=[(0.5, 6.0)]).__json__()
+
+
+def test_meters_per_second_rejects_negative_and_bounds_schema():
+    class _Mover(JsonObject):
+        speed: Annotated[float | tuple[float, float], MetersPerSecond(2)] = json_field()
+
+    with pytest.raises(ValueError, match="speed"):
+        _Mover(speed=-1.0).__json__()
+    with pytest.raises(ValueError, match=r"speed\[1\]"):
+        _Mover(speed=(1.0, -2.0)).__json__()
+    schema = _Mover.__schema__()["properties"]["speed"]
+    assert schema["anyOf"][0]["minimum"] == 0
+
+
+def test_uninstantiated_jsontype_class_is_refused():
+    class _Bad(JsonObject):
+        value: Annotated[int, InRange] = json_field()
+
+    with pytest.raises(TypeError, match="must be instantiated"):
+        _Bad(value=1).__json__()
+
+
+def test_checked_composes_check_schema():
+    from anvil.lib.jsonmodel.jsontypes import _Checked
+
+    bounded_wrap = _Checked(NonNegative, Wrapped("count"))
+
+    class _Box(JsonObject):
+        item: Annotated[int, bounded_wrap] = json_field()
+
+    prop = _Box.__schema__()["properties"]["item"]
+    assert prop["properties"]["count"] == {"type": "integer", "minimum": 0}
+
+
+def test_fixed_tuple_decode_checks_length():
+    class _Vec(JsonObject):
+        pos: tuple[float, float, float] = json_field()
+
+    assert _Vec.__from_json__({"pos": [1, 2, 3]}).pos == (1, 2, 3)
+    with pytest.raises(ValueError, match="Expected 3 items"):
+        _Vec.__from_json__({"pos": [1, 2]})
+
+
+def test_unified_identifier_resolution_for_properties_and_states():
+    from anvil.api.actors.server import EntityServer
+    from anvil.api.blocks.components import NWayVisualRotation
+    from anvil.api.blocks.server import BlockServer
+    from anvil.api.core.filters import Filter
+    from anvil.api.logic.molang import Query
+    from anvil.lib import config
+    from anvil.lib.jsonmodel.enums import PlacementDirectionTrait
+
+    with config.override(NAMESPACE="proj"):
+        assert Identifier.resolve("size") == "proj:size"
+        assert Identifier.resolve("proj:size") == "proj:size"
+        assert Identifier.resolve("minecraft:size") == "minecraft:size"
+        with pytest.raises(ValueError, match="Invalid namespace"):
+            Identifier.resolve("other:size")
+        with pytest.raises(ValueError, match="Invalid namespace"):
+            Identifier.resolve("minecraft:size", allow_vanilla=False)
+
+        assert str(Query.Property("stage")) == "q.property('proj:stage')"
+        assert str(Query.Property("proj:stage")) == "q.property('proj:stage')"
+        assert (
+            str(Query.HasProperty("minecraft:has_nectar"))
+            == "q.has_property('minecraft:has_nectar')"
+        )
+        assert str(Query.BlockState("open")) == "q.block_state('proj:open')"
+        assert str(Query.BlockState("proj:open")) == "q.block_state('proj:open')"
+        assert (
+            str(Query.BlockState("minecraft:cardinal_direction"))
+            == "q.block_state('minecraft:cardinal_direction')"
+        )
+        assert (
+            str(Query.HasBlockState(PlacementDirectionTrait.CardinalDirection))
+            == "q.has_block_state('minecraft:cardinal_direction')"
+        )
+        assert Filter.bool_property(True, "proj:lit").__export_dict__()["domain"] == (
+            "proj:lit"
+        )
+        assert Filter.has_property("lit").__export_dict__()["value"] == "proj:lit"
+
+        entity = EntityServer("mob")
+        entity.description.add_bool_property("lit", default=False).add_bool_property(
+            "proj:lit", default=True
+        )
+        assert [p.name for p in entity.description.properties] == ["proj:lit"]
+
+        block = BlockServer("lamp")
+        block.description.add_state("lit", [False, True]).add_state(
+            "proj:lit", [True, False]
+        )
+        assert list(block.description.states) == ["proj:lit"]
+        assert NWayVisualRotation(
+            x="rotation", y="minecraft:cardinal_direction"
+        ).__json__() == {"x": "proj:rotation", "y": "minecraft:cardinal_direction"}
+
+
+def test_event_and_component_group_namespacing():
+    from anvil.api.actors.components import EntityTransformation
+    from anvil.api.actors.server import EntityServer
+    from anvil.api.logic.molang import Query
+    from anvil.lib import config
+    from anvil.lib.jsonmodel import ComponentGroupName, EventName
+
+    class _Refs(JsonObject):
+        event: Annotated[str, EventName] = json_field()
+        group: Annotated[str, ComponentGroupName] = json_field()
+
+    with config.override(NAMESPACE="proj"):
+        assert _json(_Refs, event="explode", group="adult") == {
+            "event": "proj:explode",
+            "group": "proj:adult",
+        }
+        assert _json(
+            _Refs,
+            event="minecraft:entity_spawned",
+            group="minecraft:adult",
+        ) == {
+            "event": "minecraft:entity_spawned",
+            "group": "minecraft:adult",
+        }
+        assert _json(_Refs, event="proj:explode", group="proj:adult") == {
+            "event": "proj:explode",
+            "group": "proj:adult",
+        }
+        _refused(ValueError, _Refs, event="other:explode", group="adult")
+        _refused(ValueError, _Refs, event="explode", group="other:adult")
+        assert (
+            str(Query.HadComponentGroup("adult"))
+            == "q.had_component_group('proj:adult')"
+        )
+        assert (
+            str(Query.HadComponentGroup("minecraft:adult"))
+            == "q.had_component_group('minecraft:adult')"
+        )
+        assert EntityTransformation(
+            into="minecraft:cow", add=["adult", "minecraft:baby"]
+        ).__json__()["minecraft:transformation"]["add"] == {
+            "component_groups": ["proj:adult", "minecraft:baby"]
+        }
+
+        entity = EntityServer("mob")
+        group = entity.component_group("adult")
+        assert group is entity.component_group("proj:adult")
+        assert group.name == "proj:adult"
+
+        event = entity.event("grow")
+        assert event is entity.event("proj:grow")
+        event.add_component_groups(["adult", "minecraft:baby"])
+        event.remove_component_groups(["baby"])
+        event.set_trigger("on_grown")
+        spawned = entity.event("minecraft:entity_spawned")
+        assert spawned.name == "minecraft:entity_spawned"
+
+        exported = entity._document.__json__()["minecraft:entity"]
+        assert "proj:despawn" in exported["component_groups"]
+        assert "proj:adult" in exported["component_groups"]
+        assert "proj:grow" in exported["events"]
+        assert "minecraft:entity_spawned" in exported["events"]
+        assert exported["events"]["proj:grow"] == {
+            "add": {"component_groups": ["proj:adult", "minecraft:baby"]},
+            "remove": {"component_groups": ["proj:baby"]},
+            "trigger": "proj:on_grown",
+        }
 
 
 # endregion

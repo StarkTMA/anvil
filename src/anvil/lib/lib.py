@@ -16,11 +16,8 @@ import requests
 
 from anvil.lib.format_versions import (
     MANIFEST_BUILD,
-    MODULE_MINECRAFT_SERVER,
-    MODULE_MINECRAFT_SERVER_PREVIEW,
-    MODULE_MINECRAFT_SERVER_UI,
-    MODULE_MINECRAFT_SERVER_UI_PREVIEW,
     MODULE_MINECRAFT_VANILLA_DATA_PREVIEW,
+    script_module_versions,
 )
 
 from ..__version__ import __version__
@@ -817,21 +814,27 @@ class AnvilFormatter:
 
 class AnvilValidator:
     @staticmethod
-    def _version_key(version: str) -> tuple[int, int, int, bool] | None:
-        """Orders npm versions by major.minor.patch.
+    def _version_key(version: str) -> tuple[int, int, int, int] | None:
+        """Orders npm versions by major.minor.patch and release channel.
 
-        A pre-release (`-beta`, `-preview`) sorts above the release of the same number,
-        because it carries APIs that release does not have.
+        An `-rc` sorts below the final release of the same number, while `-beta` and
+        `-preview` sort above it because they carry APIs that release does not have.
 
         Returns:
-            tuple[int, int, int, bool] | None: The sort key, or None when `version` is not
+            tuple[int, int, int, int] | None: The sort key, or None when `version` is not
                 a `major.minor.patch` version.
         """
         core, _, prerelease = version.partition("-")
         parts = core.split(".")
         if len(parts) != 3 or not all(part.isdigit() for part in parts):
             return None
-        return int(parts[0]), int(parts[1]), int(parts[2]), bool(prerelease)
+        if not prerelease:
+            rank = 0
+        elif prerelease.startswith("rc"):
+            rank = -1
+        else:
+            rank = 1
+        return int(parts[0]), int(parts[1]), int(parts[2]), rank
 
     @classmethod
     def supported_npm_versions(
@@ -839,24 +842,17 @@ class AnvilValidator:
     ) -> dict[str, str]:
         """The newest version of each Script API npm package that Anvil targets.
 
-        `@minecraft/server` and `@minecraft/server-ui` follow the behavior pack manifest's
-        module dependencies, which use the beta modules only for preview projects with
-        experimental features. `@minecraft/vanilla-data` follows the game version.
+        `@minecraft/server` and `@minecraft/server-ui` follow the 4-way `(preview, experimental)`
+        track from `script_module_versions`. `@minecraft/vanilla-data` follows `preview`.
 
         Args:
             preview (bool, optional): The project builds for Minecraft Preview.
             experimental (bool, optional): The project uses experimental features.
         """
-        beta = preview and experimental
+        server, server_ui = script_module_versions(preview, experimental)
         return {
-            "@minecraft/server": (
-                MODULE_MINECRAFT_SERVER_PREVIEW if beta else MODULE_MINECRAFT_SERVER
-            ),
-            "@minecraft/server-ui": (
-                MODULE_MINECRAFT_SERVER_UI_PREVIEW
-                if beta
-                else MODULE_MINECRAFT_SERVER_UI
-            ),
+            "@minecraft/server": server,
+            "@minecraft/server-ui": server_ui,
             "@minecraft/vanilla-data": (
                 MODULE_MINECRAFT_VANILLA_DATA_PREVIEW if preview else MANIFEST_BUILD
             ),

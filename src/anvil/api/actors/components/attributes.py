@@ -13,8 +13,8 @@ from anvil.lib.jsonmodel import (
     InRange,
     JsonComponent,
     JsonObject,
-    Length,
     MinMax,
+    NonEmpty,
     NonNegative,
     Ordered,
     RangeMinMax,
@@ -168,7 +168,7 @@ class EntityAttack(JsonComponent):
         damage (float | tuple[float, float]): The damage the melee attack deals, or a `(min, max)` range of the random amount. A negative value heals the entity instead. A range is written as `{min, max}`.
         effect_amplifier (int, optional): Amplifier level (potion tier) of the status ailment applied to the damaged entity. Game default 0.
         effect_duration (float, optional): Duration in seconds of the status ailment applied to the damaged entity. Game default 0.
-        effect_name (MinecraftEffects | str, optional): Identifier of the status ailment to apply to an entity attacked by this entity's melee attack.
+        effect_name (MinecraftEffects, optional): Status ailment to apply to an entity attacked by this entity's melee attack.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_attack)
     """
@@ -178,7 +178,7 @@ class EntityAttack(JsonComponent):
     damage: Annotated[float | tuple[float, float], MinMax] = json_field()
     effect_amplifier: Annotated[int, NonNegative] | None = json_field(default=None)
     effect_duration: Annotated[float, NonNegative] | None = json_field(default=None)
-    effect_name: MinecraftEffects | str | None = json_field(default=None)
+    effect_name: MinecraftEffects | None = json_field(default=None)
 
 
 class EntityAttackCooldown(JsonComponent):
@@ -1190,7 +1190,7 @@ class EntityTypeFamily(JsonComponent):
 
     identifier = "minecraft:type_family"
 
-    family: Annotated[list[str], Length(minimum=1)] = json_field()
+    family: Annotated[list[str], NonEmpty] = json_field()
 
 
 class EntityUnderwaterMountBreathing(JsonComponent):

@@ -221,13 +221,13 @@ entity.server.event("restore_health").add_queue_command(["effect @s regeneration
 entity.server.event("minecraft:entity_spawned").add_component_groups(["phase_1"])
 ```
 
-The event above exports as:
+The event above exports as (custom events and component groups automatically receive your project namespace, while `minecraft:` names are kept as-is):
 
 ```json
-"transform_to_phase_2": {
+"namespace:transform_to_phase_2": {
   "sequence": [
-    {"add": {"component_groups": ["phase_2"]}, "remove": {"component_groups": ["phase_1"]}},
-    {"trigger": "restore_health"}
+    {"add": {"component_groups": ["namespace:phase_2"]}, "remove": {"component_groups": ["namespace:phase_1"]}},
+    {"trigger": "namespace:restore_health"}
   ]
 }
 ```

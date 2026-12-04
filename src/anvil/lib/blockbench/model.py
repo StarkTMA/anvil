@@ -1,6 +1,6 @@
 """Converts Blockbench models into geometries, voxel shapes and block culling rules."""
 
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Literal
 
 from anvil.api.logic.molang import Molang
 from anvil.api.models.geometry import (
@@ -16,13 +16,13 @@ from anvil.api.models.geometry import (
 from anvil.api.models.voxel_shape import VoxelShape, _VoxelGroup
 from anvil.lib.blockbench.common import _blockbench_geometry_name, _BlockBenchSource
 from anvil.lib.blockbench.mesh import _Mesh
-from anvil.lib.config import Pack
-from anvil.lib.format_versions import BLOCK_CULLING_VERSION
+from anvil.lib.config import CONFIG, Pack
+from anvil.lib.format_versions import BLOCK_CULLING_VERSION, MANIFEST_BUILD_PREVIEW
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     JsonFile,
     JsonObject,
-    Wrapped,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import BlockFaceValues
@@ -43,6 +43,11 @@ class _CullingRule(JsonObject):
 
     direction: BlockFaceValues = json_field()
     geometry_part: _CullingGeometryPart = json_field()
+    cull_against_full_and_opaque: bool | None = json_field(default=None, preview=True)
+    condition: (
+        Literal["default", "same_block", "same_block_permutation", "same_culling_layer"]
+        | None
+    ) = json_field(default=None)
 
 
 class _BlockCullingRules(JsonObject):
@@ -50,7 +55,7 @@ class _BlockCullingRules(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description", "rules")
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     rules: list[_CullingRule] = json_field(default_factory=list)
 
     def set_description(self, identifier: Identifier) -> None:
@@ -80,7 +85,12 @@ class _BlockCullingFile(JsonObject):
         "minecraft:block_culling_rules",
     )
 
-    format_version: str = json_field(default=BLOCK_CULLING_VERSION, init=False)
+    format_version: str = json_field(
+        default_factory=lambda: (
+            MANIFEST_BUILD_PREVIEW if CONFIG._PREVIEW else BLOCK_CULLING_VERSION
+        ),
+        init=False,
+    )
     rules: _BlockCullingRules = json_field(
         key="minecraft:block_culling_rules", default_factory=_BlockCullingRules
     )
@@ -109,6 +119,14 @@ class _BlockCulling(JsonFile[_BlockCullingFile]):
         bone: str,
         face: BlockFaceValues | None = None,
         cube_index: int | None = None,
+        *,
+        cull_against_full_and_opaque: bool | None = None,
+        condition: (
+            Literal[
+                "default", "same_block", "same_block_permutation", "same_culling_layer"
+            ]
+            | None
+        ) = None,
     ) -> None:
         geometry_bone = self._geometry.find(bone)
         if geometry_bone is None:
@@ -140,6 +158,8 @@ class _BlockCulling(JsonFile[_BlockCullingFile]):
             geometry_part=_CullingGeometryPart(
                 bone=bone, face=face or None, cube=cube_index
             ),
+            cull_against_full_and_opaque=cull_against_full_and_opaque,
+            condition=condition,
         )
         self._document.rules.add_rule(rule)
 

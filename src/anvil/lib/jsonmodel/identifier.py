@@ -91,6 +91,31 @@ class Identifier(str):
             )
         return identifier
 
+    @classmethod
+    def resolve(
+        cls,
+        text: str,
+        *,
+        allow_vanilla: bool = True,
+        object_type: str = "Name",
+    ) -> Identifier:
+        """Resolves `name` or `namespace:name` into an `Identifier`.
+
+        A name without a namespace gets the project namespace (`CONFIG.NAMESPACE`). When
+        `allow_vanilla` is True, a `minecraft:` name is kept as a vanilla identifier; any
+        other foreign namespace or invalid name is refused.
+
+        Args:
+            text (str): The name, with or without its namespace.
+            allow_vanilla (bool, optional): Keep `minecraft:` names when True. Defaults to True.
+            object_type (str, optional): What the name is for, used in the errors.
+
+        Raises:
+            ValueError: When the text is not a valid name, or its namespace is not allowed.
+        """
+        vanilla = allow_vanilla and str(text).startswith(f"{VANILLA_NAMESPACE}:")
+        return cls.parse(text, vanilla=vanilla, object_type=object_type)
+
     @property
     def is_vanilla(self) -> bool:
         """If the identifier is in the `minecraft` namespace."""

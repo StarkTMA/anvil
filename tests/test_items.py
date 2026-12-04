@@ -33,12 +33,12 @@ from anvil.api.items.components import (
     ItemWearable,
 )
 from anvil.api.items.items import Item
+from anvil.api.vanilla import MinecraftItemTags
 from anvil.api.vanilla.factories.minecraft_items import (
     MusicDiscBounce,
     Potion,
     SulfurSpike,
 )
-from anvil.api.vanilla import MinecraftItemTags
 from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import Identifier, json_field
 from anvil.lib.jsonmodel.enums import DamageCause, Slots

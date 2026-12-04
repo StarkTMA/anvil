@@ -763,7 +763,15 @@ class TestQuery:
             Query.GetEquippedItemName(5)
 
     def test_HadComponentGroup(self):
-        assert str(Query.HadComponentGroup("adult")) == "q.had_component_group('adult')"
+        with config.override(NAMESPACE="myns"):
+            assert (
+                str(Query.HadComponentGroup("adult"))
+                == "q.had_component_group('myns:adult')"
+            )
+            assert (
+                str(Query.HadComponentGroup("minecraft:adult"))
+                == "q.had_component_group('minecraft:adult')"
+            )
 
     def test_HasAnyFamily(self):
         assert (
@@ -1394,3 +1402,22 @@ def test_arrow_operator_with_molang():
         Molang.arrow(Molang("context.other"), Molang("q.is_alive"))
         == "((context.other) -> (q.is_alive))"
     )
+
+
+def test_preview_hand_slot_names(monkeypatch):
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        Query.IsItemEquipped(Slots.Offhand)
+    assert str(Query.IsItemEquipped(1)) == "q.is_item_equipped(1)"
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+    assert str(Query.IsItemEquipped(Slots.Offhand)) == (
+        "q.is_item_equipped('slot.weapon.offhand')"
+    )
+    assert str(Query.ItemIsCharged(Slots.Mainhand)) == (
+        "q.item_is_charged('slot.weapon.mainhand')"
+    )
+    with pytest.raises(ValueError, match="takes a hand"):
+        Query.IsItemEquipped(Slots.Head)

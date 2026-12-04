@@ -401,7 +401,7 @@ def test_brarchive_build_archives_from_memory(tmp_path, monkeypatch):
     with config.override(
         NAMESPACE="testns",
         PROJECT_NAME="proj",
-        _LOCAL_EXPORT=True,
+        _EXPORT_TARGET="local",
         _BRARCHIVE=True,
         _MINIFY=True,
         _ADD_STAMP=False,

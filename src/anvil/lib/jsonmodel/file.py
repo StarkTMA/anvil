@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, get_args, get_origin
+from typing import TYPE_CHECKING, Any, Self, get_args, get_origin
 
 from anvil.lib.config import CONFIG, ConfigPackageTarget, Pack
 from anvil.lib.lib import AnvilIO
@@ -133,7 +133,7 @@ class JsonFile[D: JsonObject]:
             **schema,
         }
 
-    def queue(self, directory: str | None = None) -> "JsonFile[D]":
+    def queue(self, directory: str | None = None) -> Self:
         """
         Queues the addon object for processing and logs the event.
 

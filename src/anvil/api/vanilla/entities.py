@@ -130,3 +130,12 @@ def vanilla_entities_ids() -> list[str]:
         "minecraft:zombie_villager",
         "minecraft:zombie_villager_v2",
     ]
+
+
+def preview_vanilla_entities_ids() -> list[str]:
+    """The vanilla entity ids of Minecraft Preview releases. They require `features.preview`
+    in anvilconfig.json."""
+    return [
+        "minecraft:frostbite",
+        "minecraft:ice_ball",
+    ]

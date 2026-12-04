@@ -13,10 +13,10 @@ from anvil.api.core.core import ANVIL
 from anvil.api.items.components import ItemIcon
 from anvil.api.pbr.texture_set import TextureSet
 from anvil.api.textures import (
+    BlockTexture,
     FlipBookTexturesObject,
     ItemTexturesObject,
     TerrainTexturesObject,
-    BlockTexture,
 )
 from anvil.api.vanilla import MinecraftItemTextures, MinecraftTerrainTextures
 from anvil.lib import config
@@ -71,7 +71,7 @@ def project(tmp_path, monkeypatch):
         (tmp_path / "assets" / folder).mkdir(parents=True, exist_ok=True)
         Image.new("RGBA", (16, 16)).save(tmp_path / "assets" / folder / f"{name}.png")
 
-    with config.override(PBR=True, NAMESPACE="testns", _LOCAL_EXPORT=True):
+    with config.override(PBR=True, NAMESPACE="testns", _EXPORT_TARGET="local"):
         yield
 
 

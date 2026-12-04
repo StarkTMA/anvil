@@ -343,11 +343,11 @@ def test_tree_mega_trunk_width_range_must_be_at_least_one():
 
 
 def test_crevasse_feature_is_unavailable():
-    from anvil.beta.features import CrevasseFeature
+    from anvil.api.features import CrevasseFeature
     from anvil.lib import config
 
-    for experimental in (False, True):
-        with config.override(_PREVIEW=experimental, _EXPERIMENTAL=experimental):
+    for preview_on in (False, True):
+        with config.override(_PREVIEW=preview_on, _EXPERIMENTAL=False):
             with pytest.raises(ValueError, match="unavailable"):
                 feature = CrevasseFeature(
                     "ice_crevasse",

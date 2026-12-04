@@ -57,18 +57,18 @@ def test_clear_behaviors_on_component_changes_is_experimental(monkeypatch):
     )
 
 
-def test_beta_timer_flag_trigger_on_end_when_interrupted(monkeypatch):
-    from anvil.beta.actors.components import (
+def test_preview_timer_flag_trigger_on_end_when_interrupted(monkeypatch):
+    from anvil.api.actors.components import (
         EntityAITimerFlag1,
         EntityAITimerFlag2,
         EntityAITimerFlag3,
     )
     from anvil.lib.config import CONFIG
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         payload(EntityAITimerFlag1(trigger_on_end_when_interrupted=False))
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     for goal in (EntityAITimerFlag1, EntityAITimerFlag2, EntityAITimerFlag3):
         assert (
             payload(goal(on_end="test:on_end", trigger_on_end_when_interrupted=False))[
@@ -115,6 +115,41 @@ def test_ai_goal_entity_types():
     }
 
 
+def test_preview_look_goals_turn_speed(monkeypatch):
+    from anvil.api.actors.components import (
+        EntityAILookAtEntity,
+        EntityAILookAtPlayer,
+        EntityAILookAtTarget,
+        EntityAILookAtTradingPlayer,
+        EntityAIRandomLookAround,
+        EntityAIRandomLookAroundAndSit,
+    )
+    from anvil.lib.config import CONFIG
+
+    goals = (
+        EntityAILookAtEntity,
+        EntityAILookAtPlayer,
+        EntityAILookAtTarget,
+        EntityAILookAtTradingPlayer,
+        EntityAIRandomLookAround,
+        EntityAIRandomLookAroundAndSit,
+    )
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        payload(EntityAILookAtTarget(turn_speed_horizontal=90))
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+    for goal in goals:
+        assert payload(goal(turn_speed_horizontal=90, turn_speed_vertical=45.5)) == {
+            "turn_speed_horizontal": 90,
+            "turn_speed_vertical": 45.5,
+        }
+        assert payload(goal()) == {}
+        with pytest.raises(ValueError):
+            payload(goal(turn_speed_horizontal=-1))
+        with pytest.raises(ValueError):
+            payload(goal(turn_speed_vertical=3601))
+
+
 def test_ai_goal_ranges_and_triggers():
     from anvil.api.actors.components import (
         EntityAIGoHome,
@@ -127,7 +162,7 @@ def test_ai_goal_ranges_and_triggers():
     assert payload(timer) == {
         "cooldown_range": {"min": 5, "max": 10},
         "duration_range": 2,
-        "on_end": {"event": "ended", "target": "self"},
+        "on_end": {"event": "test:ended", "target": "self"},
     }
     assert payload(EntityAIRandomLookAround(look_time=(2, 4))) == {
         "look_time": {"min": 2, "max": 4}
@@ -140,10 +175,10 @@ def test_ai_goal_ranges_and_triggers():
     )
     assert AnvilIO._normalize_json_like(payload(home)) == {
         "on_home": [
-            {"event": "home", "target": "self"},
-            {"event": "arrived", "target": "self"},
+            {"event": "test:home", "target": "self"},
+            {"event": "test:arrived", "target": "self"},
         ],
-        "on_failed": {"event": "lost", "target": "self"},
+        "on_failed": {"event": "test:lost", "target": "self"},
     }
 
 
@@ -173,7 +208,7 @@ def test_ai_goal_summon_and_send_event():
     send = EntityAISendEvent().add_event_choice(weight=1, particle_color="#FFB38033")
     send.event_choices[0].add_step(event="wololo", base_delay=1)
     assert payload(send)["event_choices"][0]["sequence"] == [
-        {"event": "wololo", "base_delay": 1}
+        {"event": "test:wololo", "base_delay": 1}
     ]
 
 
@@ -369,7 +404,7 @@ def test_entity_trigger_components():
     on_death = EntityOnDeath(event="die", target=FilterSubject.Holder)
     assert isinstance(on_death, EventTrigger)
     assert on_death.__json__() == {
-        "minecraft:on_death": {"event": "die", "target": "holder"}
+        "minecraft:on_death": {"event": "test:die", "target": "holder"}
     }
     assert EntityOnTargetEscape.identifier == "minecraft:on_target_escape"
 
@@ -381,8 +416,8 @@ def test_entity_event_parts():
 
     sittable = EntitySittable(sit_event="sit", stand_event=EventTrigger(event="stand"))
     assert payload(sittable) == {
-        "sit_event": {"event": "sit", "target": "self"},
-        "stand_event": {"event": "stand"},
+        "sit_event": {"event": "test:sit", "target": "self"},
+        "stand_event": {"event": "test:stand"},
     }
 
     giveable = EntityGiveable(
@@ -390,7 +425,7 @@ def test_entity_event_parts():
     ).add_items("minecraft:apple", "minecraft:bread")
     assert payload(giveable) == {
         "items": ["minecraft:apple", "minecraft:bread"],
-        "on_give": {"event": "given", "target": "self"},
+        "on_give": {"event": "test:given", "target": "self"},
     }
 
 
@@ -402,7 +437,7 @@ def test_entity_environment_sensor_triggers():
         event="wet", filters=Filter.in_water(True)
     )
     exported = payload(sensor)
-    assert exported["triggers"][0]["event"] == "wet"
+    assert exported["triggers"][0]["event"] == "test:wet"
     assert isinstance(exported["triggers"][0]["filters"], Filter)
 
 
@@ -414,7 +449,7 @@ def test_entity_on_equipment_changed_slots():
 
     changed = EntityOnEquipmentChanged().add_slot(slot=Slots.Head, on_equip="hat_on")
     assert payload(changed) == {
-        "slots": [{"slot": "slot.armor.head", "on_equip": "hat_on"}]
+        "slots": [{"slot": "slot.armor.head", "on_equip": "test:hat_on"}]
     }
     changed.add_slot(slot=Slots.Head, on_unequip="hat_off")
     with pytest.raises(ValueError):
@@ -459,7 +494,11 @@ def test_entity_damage_sensor_triggers():
     assert payload(sensor) == {
         "triggers": [
             {"deals_damage": "no"},
-            {"cause": "fall", "deals_damage": "no", "on_damage": {"event": "landed"}},
+            {
+                "cause": "fall",
+                "deals_damage": "no",
+                "on_damage": {"event": "test:landed"},
+            },
         ]
     }
 
@@ -471,7 +510,7 @@ def test_entity_timer_time_or_choices():
 
     timer = EntityTimer(time_down_event="ring", time=(1, 3), looping=False)
     assert payload(timer) == {
-        "time_down_event": {"event": "ring", "target": "self"},
+        "time_down_event": {"event": "test:ring", "target": "self"},
         "looping": False,
         "time": {"min": 1, "max": 3},
     }
@@ -530,7 +569,7 @@ def test_entity_inside_block_notifier_block_object():
         "block_list": [
             {
                 "block": {"name": "minecraft:bubble_column"},
-                "entered_block_event": {"event": "in", "target": "self"},
+                "entered_block_event": {"event": "test:in", "target": "self"},
             }
         ]
     }
@@ -640,7 +679,7 @@ def test_entity_transformation():
     ).add_component_groups("converted")
     assert payload(transformation) == {
         "into": "minecraft:zombie<minecraft:entity_spawned>",
-        "add": {"component_groups": ["converted"]},
+        "add": {"component_groups": ["test:converted"]},
         "delay": {"value": 10, "block_types": ["minecraft:iron_bars"]},
     }
     assert payload(EntityTransformation(into="minecraft:zombie", delay=5)) == {
@@ -682,7 +721,7 @@ def test_entity_interact():
         "interactions": [
             {
                 "add_items": {"table": "loot_tables/a.json"},
-                "on_interact": {"event": "fed", "target": "self"},
+                "on_interact": {"event": "test:fed", "target": "self"},
                 "repair_entity_item": {"slot": "slot.weapon.mainhand", "amount": 5},
                 "spawn_items": {"table": "loot_tables/b.json"},
                 "swing": False,
@@ -705,7 +744,10 @@ def test_entity_genetics():
                 "allele_range": {"range_min": 0, "range_max": 3},
                 "genetic_variants": [
                     {
-                        "birth_event": {"event": "set_variant_1", "target": "self"},
+                        "birth_event": {
+                            "event": "test:set_variant_1",
+                            "target": "self",
+                        },
                         "main_allele": 1,
                     }
                 ],
@@ -755,7 +797,7 @@ def test_entity_ageable_feed_items():
     assert payload(ageable) == {
         "duration": 1200,
         "feed_items": ["minecraft:wheat", {"item": "minecraft:carrot", "growth": 0.1}],
-        "grow_up": {"event": "grow_up", "target": "self"},
+        "grow_up": {"event": "test:grow_up", "target": "self"},
     }
 
 
@@ -772,8 +814,8 @@ def test_entity_spawn_entity():
     }
 
 
-def test_reflect_projectiles_needs_experimental(monkeypatch):
-    from anvil.beta.actors.components import EntityReflectProjectiles
+def test_reflect_projectiles_needs_preview(monkeypatch):
+    from anvil.api.actors.components import EntityReflectProjectiles
     from anvil.lib.config import CONFIG
 
     component = EntityReflectProjectiles(
@@ -781,10 +823,10 @@ def test_reflect_projectiles_needs_experimental(monkeypatch):
         reflected_projectiles=["minecraft:arrow"],
         reflection_sound="reflect",
     )
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         AnvilIO._normalize_json_like(component)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert AnvilIO._normalize_json_like(component) == {
         "minecraft:reflect_projectiles": {
             "azimuth_angle": "math.random(-10, 10)",
@@ -794,17 +836,17 @@ def test_reflect_projectiles_needs_experimental(monkeypatch):
     }
 
 
-def test_time_marker_sensor_needs_experimental(monkeypatch):
-    from anvil.beta.actors.components import EntityTimeMarkerSensor
+def test_time_marker_sensor_needs_preview(monkeypatch):
+    from anvil.api.actors.components import EntityTimeMarkerSensor
     from anvil.lib.config import CONFIG
 
     component = EntityTimeMarkerSensor().add_trigger(
         clock="day", time_marker="noon", event="test:on_noon"
     )
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         AnvilIO._normalize_json_like(component)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert AnvilIO._normalize_json_like(component) == {
         "minecraft:time_marker_sensor": {
             "triggers": [
@@ -820,21 +862,21 @@ def test_time_marker_sensor_needs_experimental(monkeypatch):
         AnvilIO._normalize_json_like(EntityTimeMarkerSensor())
 
 
-def test_can_stand_on_brittle_ice_needs_experimental(monkeypatch):
-    from anvil.beta.actors.components import EntityCanStandOnBrittleIce
+def test_can_stand_on_brittle_ice_needs_preview(monkeypatch):
+    from anvil.api.actors.components import EntityCanStandOnBrittleIce
     from anvil.lib.config import CONFIG
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         AnvilIO._normalize_json_like(EntityCanStandOnBrittleIce())
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert AnvilIO._normalize_json_like(EntityCanStandOnBrittleIce()) == {
         "minecraft:can_stand_on_brittle_ice": {}
     }
 
 
-def test_beta_impact_damage_scales_with_difficulty(monkeypatch):
-    from anvil.beta.actors.components import EntityProjectile, ProjectileImpactDamage
+def test_preview_impact_damage_scales_with_difficulty(monkeypatch):
+    from anvil.api.actors.components import EntityProjectile, ProjectileImpactDamage
     from anvil.lib.config import CONFIG
 
     projectile = EntityProjectile().set_on_hit(
@@ -842,18 +884,18 @@ def test_beta_impact_damage_scales_with_difficulty(monkeypatch):
             damage=4, scale_damage_with_difficulty=False
         )
     )
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         AnvilIO._normalize_json_like(projectile)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     impact = AnvilIO._normalize_json_like(projectile)["minecraft:projectile"]["on_hit"][
         "impact_damage"
     ]
     assert impact["scale_damage_with_difficulty"] is False
 
 
-def test_beta_impact_damage_death_message_override(monkeypatch):
-    from anvil.beta.actors.components import EntityProjectile, ProjectileImpactDamage
+def test_preview_impact_damage_death_message_override(monkeypatch):
+    from anvil.api.actors.components import EntityProjectile, ProjectileImpactDamage
     from anvil.lib.config import CONFIG
     from anvil.lib.translator import AnvilTranslator
 
@@ -866,10 +908,10 @@ def test_beta_impact_damage_death_message_override(monkeypatch):
         f"death.attack.{CONFIG.NAMESPACE}:{CONFIG.PROJECT_NAME}"
         "._1_s_was_hit_by_a_dart_from_2_s"
     )
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         AnvilIO._normalize_json_like(projectile)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     impact = AnvilIO._normalize_json_like(projectile)["minecraft:projectile"]["on_hit"][
         "impact_damage"
     ]
@@ -880,30 +922,30 @@ def test_beta_impact_damage_death_message_override(monkeypatch):
     )
 
 
-def test_entity_rotation_always_follows_head_needs_experimental(monkeypatch):
-    from anvil.beta.actors.components import EntityRotationAlwaysFollowsHead
+def test_entity_rotation_always_follows_head_needs_preview(monkeypatch):
+    from anvil.api.actors.components import EntityRotationAlwaysFollowsHead
     from anvil.lib.config import CONFIG
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         AnvilIO._normalize_json_like(EntityRotationAlwaysFollowsHead())
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert AnvilIO._normalize_json_like(EntityRotationAlwaysFollowsHead()) == {
         "minecraft:entity_rotation_always_follows_head": {}
     }
 
 
-def test_spherical_look_control_needs_experimental(monkeypatch):
-    from anvil.beta.actors.components import EntitySphericalLookControl
+def test_spherical_look_control_needs_preview(monkeypatch):
+    from anvil.api.actors.components import EntitySphericalLookControl
     from anvil.lib.config import CONFIG
 
     look = EntitySphericalLookControl(
         pitch_recovery_speed=0, reference_distance=8, pitch_limits=(-30, 45)
     )
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         payload(look)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert payload(look) == {
         "pitch_recovery_speed": 0,
         "reference_distance": 8,
@@ -936,8 +978,8 @@ def test_filter_has_component_takes_component_classes():
 def test_entity_sensor_subsensor_event_is_a_name():
     from anvil.api.actors.components import EntitySensor
 
-    sensor = EntitySensor().add_subsensor(event="stark:seen", range=(2, 2))
-    assert str(sensor.__json__()).count("'event': 'stark:seen'") == 1
+    sensor = EntitySensor().add_subsensor(event="test:seen", range=(2, 2))
+    assert str(sensor.__json__()).count("'event': 'test:seen'") == 1
 
 
 def test_part_builders_match_constructor_parts():
@@ -1073,15 +1115,15 @@ def test_entity_trail_radius_range():
 
 
 @pytest.mark.parametrize("test", ["speed", "horizontal_speed", "vertical_speed"])
-def test_beta_speed_filters_need_experimental(monkeypatch, test):
-    from anvil.beta.core.filters import Filter
+def test_preview_speed_filters_need_preview(monkeypatch, test):
+    from anvil.api.core.filters import Filter
     from anvil.lib.config import CONFIG
     from anvil.lib.jsonmodel.enums import FilterOperation
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         getattr(Filter, test)(1.5)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     filt = getattr(Filter, test)(-1.5, operator=FilterOperation.Less)
     assert isinstance(filt, Filter)
     assert filt.test == test
@@ -1089,8 +1131,24 @@ def test_beta_speed_filters_need_experimental(monkeypatch, test):
     assert filt.operator == FilterOperation.Less
 
 
-def test_beta_teleport_has_the_1_26_70_fields(monkeypatch):
-    from anvil.beta.actors.components import EntityTeleport
+def test_preview_is_owned_by_self_filter(monkeypatch):
+    from anvil.api.core.filters import Filter
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        Filter.is_owned_by_self()
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+    filt = Filter.is_owned_by_self(subject=FilterSubject.Target)
+    assert (filt.test, filt.subject, filt.value) == (
+        "is_owned_by_self",
+        FilterSubject.Target,
+        True,
+    )
+
+
+def test_preview_teleport_has_the_1_26_70_fields(monkeypatch):
+    from anvil.api.actors.components import EntityTeleport
     from anvil.lib.config import CONFIG
 
     teleport = EntityTeleport(
@@ -1100,10 +1158,10 @@ def test_beta_teleport_has_the_1_26_70_fields(monkeypatch):
         target_teleport_distance=(-8, 12),
         target_teleport_offset=(4, 8, 4),
     )
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         payload(teleport)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert payload(teleport) == {
         "target_distance": 10,
         "can_teleport_into_liquid": True,
@@ -1120,12 +1178,10 @@ def test_beta_teleport_has_the_1_26_70_fields(monkeypatch):
         payload(EntityTeleport(target_teleport_offset=(4, 33, 4)))
 
 
-def test_beta_trail_writes_the_1_26_70_form(monkeypatch):
-    from anvil.api.actors.components import EntityTrail as PublicEntityTrail
+def test_preview_trail_writes_the_1_26_70_form(monkeypatch):
+    from anvil.api.actors.components import EntityTrail, TrailPlacementCondition
     from anvil.api.core.filters import Filter
-    from anvil.beta.actors.components import EntityTrail, TrailPlacementCondition
     from anvil.lib.config import CONFIG
-    from anvil.lib.jsonmodel import JsonContainer
 
     trail = (
         EntityTrail(
@@ -1142,10 +1198,10 @@ def test_beta_trail_writes_the_1_26_70_form(monkeypatch):
             block_types=["minecraft:grass_block", "minecraft:dirt"], y_offset=-1
         )
     )
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         payload(trail)
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     exported = AnvilIO._normalize_json_like(trail)["minecraft:trail"]
     assert exported["block_type"] == "minecraft:snow_layer"
     assert exported["extent"] == 2
@@ -1170,14 +1226,12 @@ def test_beta_trail_writes_the_1_26_70_form(monkeypatch):
         payload(TrailPlacementCondition(block_types=[]))
     with pytest.raises(ValueError, match="at least 1 items"):
         payload(EntityTrail(placement_conditions=[]))
-
-    components = JsonContainer(name="components").add(PublicEntityTrail(radius=1))
-    with pytest.raises(ValueError, match="clashes"):
-        components.add(EntityTrail(shape="square"))
+    with pytest.raises(ValueError, match="cannot mix"):
+        payload(EntityTrail(radius=1, shape="square"))
 
 
 @pytest.mark.parametrize("experimental", [False, True])
-def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
+def test_internal_event_responses_are_unavailable(monkeypatch, experimental):
     from anvil.api.actors.entity import Entity
     from anvil.lib.config import CONFIG
 
@@ -1190,11 +1244,185 @@ def test_place_feature_event_response_is_unavailable(monkeypatch, experimental):
         with pytest.raises(ValueError, match="place_feature is unavailable"):
             node.set_place_feature(feature="testns:spike", target=FilterSubject.Self)
         assert node.place_feature is None
+        with pytest.raises(ValueError, match="spawn_group is unavailable"):
+            node.set_spawn_group(spawn_group="testns:raiders", spawn_offset=(4, 8))
+        assert node.spawn_group is None
     spawned.add_component_groups(["adult"])
     events = AnvilIO._normalize_json_like(entity.server._document)["minecraft:entity"][
         "events"
     ]
     assert events["minecraft:entity_spawned"] == {
-        "add": {"component_groups": ["adult"]},
+        "add": {"component_groups": ["test:adult"]},
         "sequence": [{"randomize": [{"weight": 1}]}],
     }
+
+
+def test_preview_summon_entity(monkeypatch):
+    from anvil.api.actors.components import (
+        EntityAISummonEntity,
+        SummonChoice,
+        SummonStep,
+    )
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        payload(EntityAISummonEntity(look_at_target=False))
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+
+    summon = EntityAISummonEntity(
+        look_at_target=False, require_target_to_start=False
+    ).add_summon_choice(weight=3)
+    summon.summon_choices[0].add_step(
+        entity_type="minecraft:evocation_fang",
+        shape="sphere",
+        size=3,
+        facing="up",
+        on_step_start="started",
+        random_offset=(1, 0.5),
+        randomize_rotation=True,
+        shape_y_offset=2,
+        snap_to_ground_reach=8,
+        spawn_particle="explode",
+    )
+    assert isinstance(summon.summon_choices[0], SummonChoice)
+    assert payload(summon) == {
+        "look_at_target": False,
+        "require_target_to_start": False,
+        "summon_choices": [
+            {
+                "sequence": [
+                    {
+                        "entity_type": "minecraft:evocation_fang",
+                        "shape": "sphere",
+                        "size": 3,
+                        "facing": "up",
+                        "on_step_start": "test:started",
+                        "random_offset": [1, 0.5],
+                        "randomize_rotation": True,
+                        "shape_y_offset": 2,
+                        "snap_to_ground_reach": 8,
+                        "spawn_particle": "explode",
+                    }
+                ],
+                "weight": 3,
+            }
+        ],
+    }
+
+    with pytest.raises(ValueError, match="snap_to_ground_reach"):
+        payload(SummonStep(entity_type="minecraft:vex", shape="sphere"))
+    with pytest.raises(ValueError, match="snap_to_ground_reach"):
+        payload(SummonStep(entity_type="minecraft:vex", shape_y_offset=1))
+    with pytest.raises(ValueError):
+        payload(SummonStep(entity_type="minecraft:vex", snap_to_ground_reach=65))
+    with pytest.raises(ValueError):
+        payload(SummonChoice(weight=0))
+    with pytest.raises(TypeError):
+        payload(SummonChoice(weight=1.5))
+
+    too_heavy = EntityAISummonEntity()
+    for _ in range(215):
+        too_heavy.add_summon_choice(weight=10000000)
+    with pytest.raises(ValueError, match="add up to"):
+        payload(too_heavy)
+
+    lost = EntityAISummonEntity(require_target_to_continue=False).add_summon_choice(
+        sequence=[SummonStep(entity_type="minecraft:vex", facing="toward_target")]
+    )
+    with pytest.raises(ValueError, match="toward_target"):
+        payload(lost)
+
+
+def test_preview_projectile_lifetime_and_on_expire(monkeypatch):
+    from anvil.api.actors.components import EntityProjectile, ProjectileSpawnAoeCloud
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        payload(EntityProjectile(lifetime=2))
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+
+    projectile = EntityProjectile(power=1.5, lifetime=(1, 3)).set_on_expire(
+        spawn_aoe_cloud=ProjectileSpawnAoeCloud()
+    )
+    assert payload(projectile) == {
+        "power": 1.5,
+        "lifetime": {"min": 1, "max": 3},
+        "on_expire": {"spawn_aoe_cloud": {}},
+    }
+    assert payload(EntityProjectile(lifetime=2))["lifetime"] == {"min": 2, "max": 2}
+    with pytest.raises(ValueError, match="requires lifetime"):
+        payload(
+            EntityProjectile().set_on_expire(spawn_aoe_cloud=ProjectileSpawnAoeCloud())
+        )
+    with pytest.raises(ValueError):
+        payload(EntityProjectile(lifetime=-1))
+
+
+def test_preview_on_collision(monkeypatch):
+    from anvil.api.actors.components import EntityIsCollidable, EntityOnCollision
+    from anvil.api.core.filters import Filter
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        payload(EntityOnCollision().add_trigger(event="bumped"))
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+
+    collision = EntityOnCollision().add_trigger(
+        event="bounce",
+        filters=Filter.is_family("player", subject=FilterSubject.Other),
+        target=FilterSubject.Other,
+        trigger_mode="continuous",
+    )
+    collision.add_trigger(event="bumped")
+    exported = AnvilIO._normalize_json_like(payload(collision))
+    assert exported["triggers"][1] == {
+        "event": "test:bumped",
+        "collides_with": "entity",
+    }
+    assert exported["triggers"][0]["target"] == "other"
+    assert exported["triggers"][0]["trigger_mode"] == "continuous"
+    assert exported["triggers"][0]["filters"]["subject"] == "other"
+    assert EntityIsCollidable in EntityOnCollision._requires
+
+    with pytest.raises(ValueError, match="at least one trigger"):
+        payload(EntityOnCollision())
+    with pytest.raises(ValueError, match="self or other"):
+        payload(EntityOnCollision().add_trigger(event="x", target=FilterSubject.Target))
+
+
+def test_preview_immovable(monkeypatch):
+    from anvil.api.actors.components import EntityImmovable
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        EntityImmovable().__json__()
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+    assert EntityImmovable().__json__() == {"minecraft:immovable": {}}
+
+
+def test_preview_deals_no_collision_damage(monkeypatch):
+    from anvil.api.actors.components import (
+        EntityDealsNoCollisionDamage,
+        EntityIsCollidable,
+    )
+    from anvil.api.core.filters import Filter
+    from anvil.lib.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
+        payload(EntityDealsNoCollisionDamage())
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
+    assert payload(EntityDealsNoCollisionDamage()) == {}
+    exported = AnvilIO._normalize_json_like(
+        payload(
+            EntityDealsNoCollisionDamage(
+                filters=Filter.is_family("player", subject=FilterSubject.Other)
+            )
+        )
+    )
+    assert exported["filters"]["subject"] == "other"
+    assert EntityIsCollidable in EntityDealsNoCollisionDamage._requires

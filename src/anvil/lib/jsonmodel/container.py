@@ -94,7 +94,7 @@ class JsonContainer(JsonObject):
         name (str): The group name: `components` for the root, or the key under `component_groups`.
     """
 
-    _components: Annotated[list[JsonComponent], Merged()] = json_field(
+    _components: Annotated[list[JsonComponent], Merged] = json_field(
         default_factory=list, init=False, key="components"
     )
 
@@ -150,7 +150,7 @@ class JsonContainer(JsonObject):
 
     def __payload__(self) -> dict[str, Any]:
         """The components only, as one object keyed by identifier, without the container name."""
-        return Merged().encode(self._components)
+        return Merged.encode(self._components)
 
     def __iter__(self) -> Iterator[JsonComponent]:
         return iter(self._components)

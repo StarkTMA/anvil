@@ -4,10 +4,10 @@ from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import WATER_SETTINGS_VERSION
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     InRange,
     JsonFile,
     JsonObject,
-    Wrapped,
     json_field,
 )
 
@@ -135,7 +135,7 @@ class _WaterSettings(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     particle_concentrations: _ParticleConcentrations = json_field(
         default_factory=_ParticleConcentrations
     )

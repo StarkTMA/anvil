@@ -17,7 +17,7 @@ def test_pack_art_compiles_world_icon(tmp_path, monkeypatch):
     keyart_img.save(marketing_dir / "keyart.png")
 
     # Call pack_art
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         core.pack_art()
         world_icon_path = config.CONFIG._WORLD_PATH / "world_icon.jpeg"
 
@@ -39,7 +39,7 @@ def test_pack_art_compiles_world_icon_with_overlay(tmp_path, monkeypatch):
         marketing_dir / "overlay.png"
     )
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True, _OVERLAY=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local", _OVERLAY=True):
         core.pack_art()
         world_icon_path = config.CONFIG._WORLD_PATH / "world_icon.jpeg"
 
@@ -57,7 +57,7 @@ def test_pack_art_overlay_must_match_keyart_size(tmp_path, monkeypatch):
     Image.new("RGB", (100, 100)).save(marketing_dir / "keyart.png")
     Image.new("RGBA", (50, 50)).save(marketing_dir / "overlay.png")
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True, _OVERLAY=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local", _OVERLAY=True):
         with pytest.raises(core.MarketingArtError, match="50x50.*100x100"):
             core.pack_art()
 
@@ -70,6 +70,6 @@ def test_pack_art_ignores_old_overlay_name(tmp_path, monkeypatch):
     Image.new("RGB", (100, 100)).save(marketing_dir / "keyart.png")
     Image.new("RGBA", (100, 100)).save(marketing_dir / "keyart_overlay.png")
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True, _OVERLAY=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local", _OVERLAY=True):
         with pytest.raises(core.MarketingArtError, match="overlay.png does not exist"):
             core.pack_art()

@@ -2,7 +2,7 @@
 site_name = "Anvil Documentation"
 site_description = "Anvil documentation."
 site_author = "StarkTMA"
-site_url = "https://anvil.starktma.net"
+site_url = "https://anvil.starktma.com"
 repo_url = "https://github.com/StarkTMA/Anvil"
 copyright = "Copyright © 2026 StarkTMA"
 
@@ -31,6 +31,7 @@ nav = [
   ] },
   { "Migrations" = [
     { "1.1.2 to 1.1.3" = "migrations/1.1.3.md" },
+    { "1.1.4 to 1.1.5" = "migrations/1.1.5.md" },
   ] },
   { "API Reference" = [
     { "Overview" = "api/index.md" },
@@ -131,20 +132,6 @@ nav = [
       { "Format Versions" = "api/core/format_versions.md" },
     ] },
   ] },
-  { "Beta API Reference" = [
-    { "Core" = [
-      { "Filters" = "beta/core/filters.md" },
-    ] },
-    { "Actors" = [
-      { "Components" = "beta/actors/components.md" },
-    ] },
-    { "Blocks" = [
-      { "Components" = "beta/blocks/components.md" },
-    ] },
-    { "Features" = [
-      { "Features" = "beta/features/features.md" },
-    ] },
-  ] },
 ]
 
 [project.theme]
@@ -163,7 +150,7 @@ scheme = "slate"
 primary = "black"
 
 [project.extra]
-homepage = "https://starktma.net"
+homepage = "https://starktma.com"
 generator = false
 
 [[project.extra.social]]

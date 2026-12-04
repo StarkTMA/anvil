@@ -11,7 +11,7 @@ from anvil.api.pbr.lighting import LightingSettings
 from anvil.api.pbr.water import WaterSettings
 from anvil.api.vanilla import MinecraftBiomeTags, MinecraftBiomeTypes
 from anvil.lib.jsonmodel import (
-    AsString,
+    AsIdentifier,
     BlockId,
     Chance,
     ColorMap,
@@ -22,6 +22,7 @@ from anvil.lib.jsonmodel import (
     JsonObject,
     Length,
     MinMax,
+    NonEmpty,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import Dimension, MusicCategory
@@ -54,7 +55,7 @@ class NoiseDescriptor(JsonObject):
 
     name: str = json_field()
     first_octave: int = json_field()
-    amplitudes: Annotated[list[float], Length(minimum=1)] = json_field()
+    amplitudes: Annotated[list[float], NonEmpty] = json_field()
 
 
 class NoiseBlockSpecifier(JsonObject):
@@ -181,11 +182,11 @@ class CappedSurface(Surface):
     )
     ceiling_materials: Annotated[
         list[Annotated[Identifier | Block | BlockDescriptor, BlockId]],
-        Length(minimum=1),
+        NonEmpty,
     ] = json_field()
     floor_materials: Annotated[
         list[Annotated[Identifier | Block | BlockDescriptor, BlockId]],
-        Length(minimum=1),
+        NonEmpty,
     ] = json_field()
 
 
@@ -206,7 +207,7 @@ class NoiseGradientSurface(Surface):
 
     type: str = json_field(default="minecraft:noise_gradient", init=False)
     noise_descriptor: NoiseDescriptor = json_field()
-    noise_block_specifiers: Annotated[list[NoiseBlockSpecifier], Length(minimum=1)] = (
+    noise_block_specifiers: Annotated[list[NoiseBlockSpecifier], NonEmpty] = (
         json_field()
     )
     non_replaceable_blocks: (
@@ -252,9 +253,7 @@ class BiomeReplacement(JsonObject):
         dimension (Dimension, optional): Dimension in which this replacement can happen: 'minecraft:overworld' or 'minecraft:nether'. Defaults to "minecraft:overworld".
     """
 
-    targets: Annotated[list[MinecraftBiomeTypes | str], Length(minimum=1)] = (
-        json_field()
-    )
+    targets: Annotated[list[MinecraftBiomeTypes | str], NonEmpty] = json_field()
     amount: Annotated[float, InRange(0.0, 1.0, min_exclusive=True)] = json_field()
     noise_frequency_scale: Annotated[float, InRange(0.0, 100.0, min_exclusive=True)] = (
         json_field()
@@ -916,7 +915,9 @@ class BiomeClientAtmosphereIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:atmosphere_identifier"
 
-    atmosphere_identifier: Annotated[AtmosphericSettings | str, AsString] = json_field()
+    atmosphere_identifier: Annotated[AtmosphericSettings | str, AsIdentifier] = (
+        json_field()
+    )
 
 
 class BiomeClientMusic(BiomeClientComponent):
@@ -950,7 +951,7 @@ class BiomeClientColorGradingIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:color_grading_identifier"
 
-    color_grading_identifier: Annotated[ColorGradingSettings | str, AsString] = (
+    color_grading_identifier: Annotated[ColorGradingSettings | str, AsIdentifier] = (
         json_field()
     )
 
@@ -966,7 +967,7 @@ class BiomeClientCubemapIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:cubemap_identifier"
 
-    cubemap_identifier: Annotated[CubeMapSettings | str, AsString] = json_field()
+    cubemap_identifier: Annotated[CubeMapSettings | str, AsIdentifier] = json_field()
 
 
 class BiomeClientDryFoliageColor(BiomeClientComponent):
@@ -996,7 +997,7 @@ class BiomeClientFogAppearance(BiomeClientComponent):
 
     identifier = "minecraft:fog_appearance"
 
-    fog_identifier: Annotated[FogSettings | str, AsString] = json_field()
+    fog_identifier: Annotated[FogSettings | str, AsIdentifier] = json_field()
 
 
 class BiomeClientFoliageAppearance(BiomeClientComponent):
@@ -1046,7 +1047,7 @@ class BiomeClientLightingIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:lighting_identifier"
 
-    lighting_identifier: Annotated[LightingSettings | str, AsString] = json_field()
+    lighting_identifier: Annotated[LightingSettings | str, AsIdentifier] = json_field()
 
 
 class BiomeClientPrecipitation(BiomeClientComponent):
@@ -1121,7 +1122,7 @@ class BiomeClientWaterIdentifier(BiomeClientComponent):
 
     identifier = "minecraft:water_identifier"
 
-    water_identifier: Annotated[WaterSettings | str, AsString] = json_field()
+    water_identifier: Annotated[WaterSettings | str, AsIdentifier] = json_field()
 
 
 # endregion

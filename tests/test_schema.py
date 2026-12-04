@@ -209,3 +209,74 @@ def test_particle_schema():
     assert schema["x-anvil-file"]["extension"] == ".particle.json"
     components = schema["$defs"]["_ParticleComponents"]["properties"]
     assert "minecraft:emitter_rate_steady" in components
+
+
+def test_switchable_and_collision_box_schemas():
+    from anvil.api.blocks.components import (
+        BlockCollisionBox,
+        BlockDestructibleByExplosion,
+        BlockDestructibleByMining,
+        BlockFlammable,
+        BlockSelectionBox,
+    )
+    from anvil.api.models.voxel_shape import VoxelShape
+
+    for component in (
+        BlockSelectionBox(),
+        BlockSelectionBox(enabled=False),
+        BlockSelectionBox().set_box(origin=(-8, 0, -8), size=(16, 16, 16)),
+        BlockDestructibleByExplosion(),
+        BlockDestructibleByExplosion(enabled=False),
+        BlockDestructibleByExplosion(explosion_resistance=6.0),
+        BlockDestructibleByMining(),
+        BlockDestructibleByMining(enabled=False),
+        BlockDestructibleByMining(seconds_to_destroy=1.5),
+        BlockFlammable(),
+        BlockFlammable(enabled=False),
+        BlockFlammable(catch_chance_modifier=5, destroy_chance_modifier=20),
+        BlockCollisionBox(),
+        BlockCollisionBox(enabled=False),
+        BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 16, 16)),
+        BlockCollisionBox()
+        .add_box(origin=(-8, 0, -8), size=(8, 8, 8))
+        .add_box(origin=(0, 0, 0), size=(8, 16, 8)),
+    ):
+        _check(component)
+
+    with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
+        _check(BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 16, 16)))
+        _check(
+            BlockCollisionBox()
+            .add_box(min=(0, 0, 0), max=(16, 16, 16))
+            .add_box(min=(0, 16, 0), max=(8, 24, 8))
+        )
+        shape = VoxelShape("slab")
+        shape.group("base").box((0, 0, 0), (16, 8, 16))
+        _check(BlockCollisionBox().set_voxel_shape(shape))
+
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {
+                "minecraft:collision_box": [
+                    {"origin": [-8, 0, -8], "size": [16, 8, 16]},
+                    {"min": [0, 0, 0], "max": [16, 8, 16]},
+                ]
+            },
+            BlockCollisionBox.__schema__(),
+            cls=jsonschema.Draft202012Validator,
+        )
+
+
+def test_breed_partner_without_event_and_render_controller_schemas():
+    from anvil.api.actors.components.interaction import BreedPartner
+    from anvil.api.actors.render_controller import _RenderController
+    from anvil.lib.jsonmodel import Identifier
+
+    _check(BreedPartner(mate_type="minecraft:cow"))
+    _check(BreedPartner(mate_type="minecraft:cow", breed_event="become_baby"))
+    _check(EntityBreedable().add_breeds_with(mate_type="minecraft:cow"))
+
+    rc = _RenderController("default", owner=Identifier("testns", "mob"))
+    schema = _check(rc)
+    assert schema["required"] == ["materials"]
+    jsonschema.validate(rc.__json__(), schema, cls=jsonschema.Draft202012Validator)

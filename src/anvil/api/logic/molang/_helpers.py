@@ -27,3 +27,25 @@ class _VarMeta(type):
         setattr(cls, name, val)
         return val
 
+
+_HAND_SLOT_NAMES = ("slot.weapon.mainhand", "slot.weapon.offhand")
+_HAND_NAMES = ("main_hand", "off_hand")
+
+
+def _hand(query: str, value):
+    """A hand slot: 0 or 1, 'main_hand' or 'off_hand', or, in Minecraft Preview releases,
+    `Slots.Mainhand` or `Slots.Offhand`, refused without `features.preview`.
+    Molang passes as is."""
+    from anvil.api.logic.molang.core import Molang
+    from anvil.lib.config import require_preview
+
+    if isinstance(value, str) and not isinstance(value, Molang):
+        if value in _HAND_NAMES:
+            return value
+        if value not in _HAND_SLOT_NAMES:
+            raise ValueError(
+                f"{query} takes a hand: 0, 1, 'main_hand', 'off_hand', Slots.Mainhand or Slots.Offhand, got {value!r}."
+            )
+        require_preview(f"{query} {value}")
+        return value
+    return _in_range("hand", value, 0, 1)

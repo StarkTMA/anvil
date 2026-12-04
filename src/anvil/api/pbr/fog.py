@@ -4,11 +4,11 @@ from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import FOG_VERSION
 from anvil.lib.jsonmodel import (
     Identifier,
+    IdentifierObject,
     InRange,
     JsonFile,
     JsonObject,
     RGBColor,
-    Wrapped,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import FogCameraLocation, RenderDistanceType
@@ -253,7 +253,7 @@ class _FogSettings(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     distance: _FogDistances = json_field(default_factory=_FogDistances)
     volumetric: _Volumetric = json_field(default_factory=_Volumetric)
 

@@ -1,4 +1,4 @@
-"""Tests for cross-platform support and local_export flag."""
+"""Tests for cross-platform support, export_target, and config auto-upgrade."""
 
 import sys
 from pathlib import Path
@@ -9,7 +9,14 @@ import pytest
 from anvil.api.core.core import clean_old_dev
 from anvil.cli_commands.clear_cmd import get_project_dev_pack_paths
 from anvil.cli_commands.init_cmd import handle_configuration
-from anvil.lib.config import Config, ConfigOption, ConfigSection, load_project
+from anvil.lib.config import (
+    AnvilConfig,
+    Config,
+    ConfigExportTarget,
+    ConfigOption,
+    ConfigSection,
+    load_project,
+)
 from anvil.lib.lib import PREVIEW_COM_MOJANG, RELEASE_COM_MOJANG
 
 
@@ -17,7 +24,7 @@ from anvil.lib.lib import PREVIEW_COM_MOJANG, RELEASE_COM_MOJANG
 def make_project(tmp_path, monkeypatch):
     """Factory fixture to create an anvilconfig.json in tmp_path."""
 
-    def _create(local_export=None, preview=False):
+    def _create(export_target=None, preview=False, legacy=None, extra_sections=None):
         data = {
             "package": {
                 "namespace": "test_ns",
@@ -41,10 +48,10 @@ def make_project(tmp_path, monkeypatch):
                 "scriptui": False,
                 "pbr": False,
                 "random_seed": False,
+                "preview": preview,
                 "experimental": False,
             },
             "build": {
-                "preview": preview,
                 "entry_point": "scripts/python/main.py",
                 "minify": False,
                 "add_stamp": True,
@@ -54,8 +61,13 @@ def make_project(tmp_path, monkeypatch):
                 "vanilla_version": "1.21.0",
             },
         }
-        if local_export is not None:
-            data["build"]["local_export"] = local_export
+        if export_target is not None:
+            data["build"]["export_target"] = export_target
+        if legacy:
+            for section, entries in legacy.items():
+                data.setdefault(section, {}).update(entries)
+        if extra_sections:
+            data.update(extra_sections)
 
         cfg_path = tmp_path / "anvilconfig.json"
         cfg_path.write_bytes(orjson.dumps(data, option=orjson.OPT_INDENT_2))
@@ -65,34 +77,43 @@ def make_project(tmp_path, monkeypatch):
     return _create
 
 
-def test_windows_local_export_false_defaults_to_mojang(make_project, monkeypatch):
-    """On Windows when local_export is false, export to default com.mojang paths."""
-    make_project(local_export=False, preview=False)
+def test_windows_export_target_release(make_project, monkeypatch):
+    make_project(export_target="release", preview=False)
     monkeypatch.setattr(sys, "platform", "win32")
 
     cfg = load_project()
-    expected_rp = RELEASE_COM_MOJANG / "development_resource_packs" / "RP_test_proj"
-    expected_bp = RELEASE_COM_MOJANG / "development_behavior_packs" / "BP_test_proj"
-    assert cfg.RP_PATH == expected_rp
-    assert cfg.BP_PATH == expected_bp
-    assert cfg._LOCAL_EXPORT is False
+    assert (
+        cfg.RP_PATH
+        == RELEASE_COM_MOJANG / "development_resource_packs" / "RP_test_proj"
+    )
+    assert (
+        cfg.BP_PATH
+        == RELEASE_COM_MOJANG / "development_behavior_packs" / "BP_test_proj"
+    )
+    assert cfg._EXPORT_TARGET == ConfigExportTarget.RELEASE
 
 
-def test_windows_preview_effective_only_with_default_paths(make_project, monkeypatch):
-    """On Windows without local_export, preview chooses PREVIEW_COM_MOJANG."""
-    make_project(local_export=False, preview=True)
+def test_windows_export_target_preview_independent_of_features_preview(
+    make_project, monkeypatch
+):
+    make_project(export_target="preview", preview=False)
     monkeypatch.setattr(sys, "platform", "win32")
 
     cfg = load_project()
-    expected_rp = PREVIEW_COM_MOJANG / "development_resource_packs" / "RP_test_proj"
-    expected_bp = PREVIEW_COM_MOJANG / "development_behavior_packs" / "BP_test_proj"
-    assert cfg.RP_PATH == expected_rp
-    assert cfg.BP_PATH == expected_bp
+    assert cfg._PREVIEW is False
+    assert (
+        cfg.RP_PATH
+        == PREVIEW_COM_MOJANG / "development_resource_packs" / "RP_test_proj"
+    )
+    assert (
+        cfg.BP_PATH
+        == PREVIEW_COM_MOJANG / "development_behavior_packs" / "BP_test_proj"
+    )
+    assert cfg._EXPORT_TARGET == ConfigExportTarget.PREVIEW
 
 
-def test_windows_local_export_true_exports_to_output(make_project, monkeypatch):
-    """On Windows when local_export is true, export to output/com.mojang folder."""
-    make_project(local_export=True, preview=True)
+def test_windows_export_target_local_exports_to_output(make_project, monkeypatch):
+    make_project(export_target="local", preview=True)
     monkeypatch.setattr(sys, "platform", "win32")
 
     cfg = load_project()
@@ -104,89 +125,161 @@ def test_windows_local_export_true_exports_to_output(make_project, monkeypatch):
         cfg.BP_PATH == expected_mojang / "development_behavior_packs" / "BP_test_proj"
     )
     assert cfg._WORLD_PATH == expected_mojang / "minecraftWorlds" / "test_proj"
-    assert cfg._LOCAL_EXPORT is True
+    assert cfg._EXPORT_TARGET == ConfigExportTarget.LOCAL
 
 
-def test_non_windows_always_exports_to_output(make_project, monkeypatch):
-    """On non-Windows, even if local_export is false or true, export to output/com.mojang folder."""
-    # Test with local_export=False on Linux
-    make_project(local_export=False, preview=True)
+def test_export_target_refuses_paths_and_unknown_values(make_project, monkeypatch):
+    make_project(export_target="D:/custom/com.mojang")
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    with pytest.raises(ValueError, match="Invalid export target"):
+        load_project()
+
+
+def test_non_windows_falls_back_to_local_with_warning(
+    make_project, monkeypatch, capsys
+):
+    make_project(export_target="preview", preview=True)
     monkeypatch.setattr(sys, "platform", "linux")
 
     cfg = load_project()
+    out = capsys.readouterr().out
     expected_mojang = Path.cwd() / "output" / "com.mojang"
+    assert "falling back to 'local'" in out
     assert (
         cfg.RP_PATH == expected_mojang / "development_resource_packs" / "RP_test_proj"
     )
-    assert (
-        cfg.BP_PATH == expected_mojang / "development_behavior_packs" / "BP_test_proj"
-    )
-    assert cfg._WORLD_PATH == expected_mojang / "minecraftWorlds" / "test_proj"
-    assert cfg._LOCAL_EXPORT is True
+    assert cfg._EXPORT_TARGET == ConfigExportTarget.LOCAL
 
-    # Test with local_export=True on macOS
-    make_project(local_export=True, preview=False)
+    make_project(export_target="local", preview=False)
     monkeypatch.setattr(sys, "platform", "darwin")
+    capsys.readouterr()
 
     cfg2 = load_project()
-    assert (
-        cfg2.RP_PATH == expected_mojang / "development_resource_packs" / "RP_test_proj"
-    )
-    assert (
-        cfg2.BP_PATH == expected_mojang / "development_behavior_packs" / "BP_test_proj"
-    )
-    assert cfg2._WORLD_PATH == expected_mojang / "minecraftWorlds" / "test_proj"
-    assert cfg2._LOCAL_EXPORT is True
+    out2 = capsys.readouterr().out
+    assert "falling back to 'local'" not in out2
+    assert cfg2._EXPORT_TARGET == ConfigExportTarget.LOCAL
 
 
-def test_init_sets_local_export_based_on_platform(tmp_path, monkeypatch):
-    """init_cmd sets local_export=False on Windows and True on non-Windows."""
+def test_auto_upgrade_legacy_config_and_prune_obsolete_keys(tmp_path, monkeypatch):
+    legacy = {
+        "package": {
+            "namespace": "test_ns",
+            "project_name": "test_proj",
+            "company": "TestCo",
+            "display_name": "Test Project",
+            "project_description": "desc",
+            "behavior_description": "bp",
+            "resource_description": "rp",
+            "target": "world",
+            "removed_pkg_key": "stale",
+        },
+        "manifest": {
+            "release": "1.0.0",
+            "rp_uuid": ["00000000-0000-0000-0000-000000000001"],
+            "bp_uuid": ["00000000-0000-0000-0000-000000000002"],
+            "pack_uuid": "00000000-0000-0000-0000-000000000003",
+            "data_module_uuid": "00000000-0000-0000-0000-000000000004",
+        },
+        "features": {
+            "scriptapi": False,
+            "scriptui": False,
+            "pbr": False,
+            "random_seed": False,
+            "experimental": False,
+        },
+        "build": {
+            "preview": True,
+            "local_export": False,
+            "entry_point": "scripts/python/main.py",
+            "minify": False,
+            "add_stamp": True,
+            "obsolete_build_flag": 123,
+        },
+        "anvil": {
+            "last_check": "2099-01-01 00:00:00",
+            "vanilla_version": "1.21.0",
+        },
+        "custom_section": {"keep_me": True},
+    }
+    cfg_path = tmp_path / "anvilconfig.json"
+    cfg_path.write_bytes(orjson.dumps(legacy))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    cfg = load_project()
+    assert cfg._PREVIEW is True
+    assert cfg._EXPORT_TARGET == ConfigExportTarget.PREVIEW
+
+    saved = orjson.loads(cfg_path.read_bytes())
+    assert saved["features"]["preview"] is True
+    assert "preview" not in saved["build"]
+    assert "local_export" not in saved["build"]
+    assert saved["build"]["export_target"] == "preview"
+    assert "obsolete_build_flag" not in saved["build"]
+    assert "removed_pkg_key" not in saved["package"]
+    assert saved["custom_section"] == {"keep_me": True}
+
+    legacy["build"]["local_export"] = True
+    upgraded_local = AnvilConfig.from_dict(legacy)
+    assert upgraded_local._EXPORT_TARGET == ConfigExportTarget.LOCAL
+
+
+def test_init_sets_export_target_and_features_preview(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.chdir(tmp_path)
     cfg_win = handle_configuration("my_ns", "my_pack", "My Pack", False, False, False)
-    assert cfg_win.get_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT) is False
+    assert cfg_win.get_option(ConfigSection.FEATURES, ConfigOption.PREVIEW) is False
+    assert cfg_win.get_option(ConfigSection.BUILD, ConfigOption.STRICT_RULES) is True
+    assert (
+        cfg_win.get_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET) == "release"
+    )
+
+    cfg_preview = handle_configuration(
+        "my_ns", "my_pack", "My Pack", True, False, False
+    )
+    assert cfg_preview.get_option(ConfigSection.FEATURES, ConfigOption.PREVIEW) is True
+    assert (
+        cfg_preview.get_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET)
+        == "preview"
+    )
 
     tmp_path_posix = tmp_path / "posix"
     tmp_path_posix.mkdir()
     monkeypatch.chdir(tmp_path_posix)
     monkeypatch.setattr(sys, "platform", "linux")
-    cfg_posix = handle_configuration("my_ns", "my_pack", "My Pack", False, False, False)
-    assert cfg_posix.get_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT) is True
+    cfg_posix = handle_configuration("my_ns", "my_pack", "My Pack", True, False, False)
+    assert (
+        cfg_posix.get_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET) == "local"
+    )
 
 
 def test_clear_cmd_get_project_dev_pack_paths(make_project, monkeypatch):
-    """clear_cmd respects local_export and platform."""
-    # Windows with local_export=False -> com.mojang
-    make_project(local_export=False, preview=False)
+    make_project(export_target="release", preview=False)
     monkeypatch.setattr(sys, "platform", "win32")
     cfg = Config()
-    paths = get_project_dev_pack_paths(cfg)
-    assert paths == [
+    assert get_project_dev_pack_paths(cfg) == [
         RELEASE_COM_MOJANG / "development_resource_packs" / "RP_test_proj",
         RELEASE_COM_MOJANG / "development_behavior_packs" / "BP_test_proj",
     ]
 
-    # Windows with local_export=True -> output/com.mojang
-    cfg.add_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT, True)
-    paths_local = get_project_dev_pack_paths(cfg)
+    cfg.add_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET, "local")
     expected_mojang = Path.cwd() / "output" / "com.mojang"
-    assert paths_local == [
+    assert get_project_dev_pack_paths(cfg) == [
         expected_mojang / "development_resource_packs" / "RP_test_proj",
         expected_mojang / "development_behavior_packs" / "BP_test_proj",
     ]
 
-    # Non-Windows -> output/com.mojang
+    cfg.add_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET, "preview")
     monkeypatch.setattr(sys, "platform", "darwin")
-    paths_mac = get_project_dev_pack_paths(cfg)
-    assert paths_mac == [
+    assert get_project_dev_pack_paths(cfg) == [
         expected_mojang / "development_resource_packs" / "RP_test_proj",
         expected_mojang / "development_behavior_packs" / "BP_test_proj",
     ]
 
 
 def test_clean_old_dev_removes_configured_paths(make_project, tmp_path, monkeypatch):
-    """clean_old_dev removes packs located at config.RP_PATH and config.BP_PATH."""
-    make_project(local_export=True)
+    make_project(export_target="local")
     monkeypatch.setattr(sys, "platform", "win32")
     cfg = load_project()
     Path(cfg.RP_PATH).mkdir(parents=True, exist_ok=True)

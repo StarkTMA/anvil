@@ -96,7 +96,12 @@ def test_spawn_rule_conditions():
             "minecraft:weight": {"default": 40},
             "minecraft:herd": [
                 {"min_size": 2, "max_size": 4},
-                {"min_size": 1, "max_size": 1, "event": "grow", "event_skip_count": 1},
+                {
+                    "min_size": 1,
+                    "max_size": 1,
+                    "event": "testns:grow",
+                    "event_skip_count": 1,
+                },
             ],
             "minecraft:biome_filter": [{"test": "has_biome_tag", "value": "beach"}],
             "minecraft:density_limit": {"surface": 5},
@@ -118,6 +123,31 @@ def test_spawn_rule_refuses_values_out_of_range():
 
 def test_spawn_rule_without_conditions_is_not_queued():
     assert SpawnRule("testns:none").queue() is None
+
+
+def test_spawn_rule_permute_type_resolves_spawn_event():
+    rule = SpawnRule("testns:crab")
+    condition = rule.add_condition
+    condition.permute_type("testns:crab", weight=50, spawn_event="grow")
+    condition.permute_type(
+        "minecraft:zombie", weight=50, spawn_event="minecraft:as_baby"
+    )
+    body = _check(rule)["minecraft:spawn_rules"]
+    assert body["conditions"] == [
+        {
+            "minecraft:permute_type": [
+                {"weight": 50, "entity_type": "testns:crab<testns:grow>"},
+                {
+                    "weight": 50,
+                    "entity_type": "minecraft:zombie<minecraft:as_baby>",
+                },
+            ]
+        }
+    ]
+    with pytest.raises(ValueError):
+        SpawnRule("testns:crab").add_condition.permute_type(
+            "testns:crab", spawn_event="other:grow"
+        )
 
 
 def test_render_controller_arrays_and_default_material():
@@ -260,17 +290,17 @@ def test_entity_events():
         event.set_trigger("x").set_trigger("y")
     events = _check(entity.server)["minecraft:entity"]["events"]
     assert events["testns:spawned"] == {
-        "add": {"component_groups": ["a", "b"]},
+        "add": {"component_groups": ["testns:a", "testns:b"]},
         "set_property": {"testns:mode": 1},
         "emit_vibration": {"vibration": "entity_act"},
-        "trigger": "x",
+        "trigger": "testns:x",
     }
     assert events["testns:roll"] == {
         "randomize": [
-            {"weight": 3, "add": {"component_groups": ["c"]}},
+            {"weight": 3, "add": {"component_groups": ["testns:c"]}},
             {
                 "weight": 1,
-                "add": {"component_groups": ["d"]},
+                "add": {"component_groups": ["testns:d"]},
                 "sequence": [{"trigger": "testns:spawned"}],
             },
         ]
@@ -453,8 +483,8 @@ def test_event_builders_write_fields():
         .set_unleash(unleash_self=True)
     )
     payload = event.__json__()
-    assert payload["add"] == {"component_groups": ["a", "b"]}
-    assert payload["remove"] == {"component_groups": ["c"]}
+    assert payload["add"] == {"component_groups": ["testns:a", "testns:b"]}
+    assert payload["remove"] == {"component_groups": ["testns:c"]}
     assert payload["queue_command"] == {"command": ["say hi"]}
     assert payload["emit_vibration"] == {"vibration": "entity_act"}
     assert payload["play_sound"] == {"sound": "random.pop"}
@@ -486,7 +516,7 @@ def test_event_nested_sequence_and_randomize():
     option = first.add_sequence().add_randomize().set_weight(3).set_trigger("testns:y")
     option.add_randomize().set_unleash(unleash_others=True)
     assert event.__json__()["sequence"] == [
-        {"add": {"component_groups": ["x"]}},
+        {"add": {"component_groups": ["testns:x"]}},
         {
             "randomize": [
                 {"trigger": "testns:y", "weight": 3},
