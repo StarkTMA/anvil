@@ -472,7 +472,7 @@ def test_model(tmp_path, monkeypatch):
     folder = tmp_path / "assets" / "bbmodels"
     folder.mkdir(parents=True)
     (folder / "test_model.bbmodel").write_bytes(orjson.dumps(model))
-    with config.override(_LOCAL_EXPORT=True):
+    with config.override(_EXPORT_TARGET="local"):
         yield "test_model"
 
 

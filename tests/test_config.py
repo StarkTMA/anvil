@@ -109,12 +109,12 @@ def test_config_package_target_enum():
     assert "addon" in list(ConfigPackageTarget)
 
 
-def test_config_local_export_option(config_file, monkeypatch):
+def test_config_export_target_option(config_file, monkeypatch):
     monkeypatch.chdir(config_file)
     cfg = Config()
-    cfg.add_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT, True)
-    assert cfg.has_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT)
-    assert cfg.get_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT) is True
+    cfg.add_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET, "local")
+    assert cfg.has_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET)
+    assert cfg.get_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET) == "local"
 
 
 # ---------------------------------------------------------------------------

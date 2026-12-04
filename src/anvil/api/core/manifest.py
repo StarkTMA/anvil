@@ -9,11 +9,8 @@ from anvil.lib.format_versions import (
     MANIFEST_BUILD,
     MANIFEST_BUILD_PREVIEW,
     MANIFEST_VERSION,
-    MODULE_MINECRAFT_SERVER,
-    MODULE_MINECRAFT_SERVER_PREVIEW,
-    MODULE_MINECRAFT_SERVER_UI,
-    MODULE_MINECRAFT_SERVER_UI_PREVIEW,
     WORLD_TEMPLATE_MANIFEST_VERSION,
+    script_module_versions,
 )
 from anvil.lib.jsonmodel import (
     JsonFile,
@@ -545,7 +542,7 @@ class ManifestBP(_PackManifest):
         if self._queued:
             return self
         if CONFIG._SCRIPT_API:
-            preview = CONFIG._PREVIEW and CONFIG._EXPERIMENTAL
+            server_version, server_ui_version = script_module_versions()
             self._document.add_module(
                 "script",
                 CONFIG._SCRIPT_MODULE_UUID,
@@ -555,16 +552,12 @@ class ManifestBP(_PackManifest):
             )
             self._document.add_module_dependency(
                 "@minecraft/server",
-                MODULE_MINECRAFT_SERVER_PREVIEW if preview else MODULE_MINECRAFT_SERVER,
+                server_version,
             )
             if CONFIG._SCRIPT_UI:
                 self._document.add_module_dependency(
                     "@minecraft/server-ui",
-                    (
-                        MODULE_MINECRAFT_SERVER_UI_PREVIEW
-                        if preview
-                        else MODULE_MINECRAFT_SERVER_UI
-                    ),
+                    server_ui_version,
                 )
         self._addon_target()
         self._brarchive()
