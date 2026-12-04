@@ -125,6 +125,31 @@ def test_spawn_rule_without_conditions_is_not_queued():
     assert SpawnRule("testns:none").queue() is None
 
 
+def test_spawn_rule_permute_type_resolves_spawn_event():
+    rule = SpawnRule("testns:crab")
+    condition = rule.add_condition
+    condition.permute_type("testns:crab", weight=50, spawn_event="grow")
+    condition.permute_type(
+        "minecraft:zombie", weight=50, spawn_event="minecraft:as_baby"
+    )
+    body = _check(rule)["minecraft:spawn_rules"]
+    assert body["conditions"] == [
+        {
+            "minecraft:permute_type": [
+                {"weight": 50, "entity_type": "testns:crab<testns:grow>"},
+                {
+                    "weight": 50,
+                    "entity_type": "minecraft:zombie<minecraft:as_baby>",
+                },
+            ]
+        }
+    ]
+    with pytest.raises(ValueError):
+        SpawnRule("testns:crab").add_condition.permute_type(
+            "testns:crab", spawn_event="other:grow"
+        )
+
+
 def test_render_controller_arrays_and_default_material():
     description = Entity("testns:ship").client.description
     rc = description.render_controller("root", "q.is_alive")

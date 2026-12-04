@@ -503,7 +503,10 @@ class _SpawnRuleCondition(JsonValue):
         ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/definitions/nestedtables/permute_type)
         """
         if entity_type is not None and spawn_event is not None:
-            entity_type = f"{entity_type}<{spawn_event}>"
+            resolved_event = Identifier.resolve(
+                spawn_event, allow_vanilla=True, object_type="Event"
+            )
+            entity_type = f"{entity_type}<{resolved_event}>"
         permutation = _PermuteType(
             weight=weight, entity_type=entity_type, guaranteed_count=guaranteed_count
         )
