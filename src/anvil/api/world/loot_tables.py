@@ -11,14 +11,15 @@ from anvil.lib.config import CONFIG, Pack, require_experimental
 from anvil.lib.format_versions import LOOT_TABLE_VERSION
 from anvil.lib.jsonmodel import (
     AtLeastOne,
-    Bounds,
     Chance,
+    ExactMinMax,
     InRange,
     JsonFile,
     JsonObject,
     JsonValue,
     Length,
     MinMax,
+    NonEmpty,
     NonNegative,
     RangeMinMax,
     json_field,
@@ -552,18 +553,14 @@ class _SetStewEffect(JsonObject):
     function: Literal["minecraft:set_stew_effect"] = json_field(
         default="minecraft:set_stew_effect", init=False
     )
-    effects: Annotated[list[_StewEffect], Length(minimum=1)] = json_field(
-        default_factory=list
-    )
+    effects: Annotated[list[_StewEffect], NonEmpty] = json_field(default_factory=list)
 
 
 class _SetOminousBottleAmplifier(JsonObject):
     function: Literal["set_ominous_bottle_amplifier"] = json_field(
         default="set_ominous_bottle_amplifier", init=False
     )
-    amplifier: Annotated[
-        int | tuple[int, int], NonNegative, Bounds("min", "max", exact=True)
-    ] = json_field()
+    amplifier: Annotated[int | tuple[int, int], NonNegative, ExactMinMax] = json_field()
 
 
 class _SetArmorTrim(JsonObject):

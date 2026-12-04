@@ -694,7 +694,7 @@ runs:
 
         path = Path("anvilconfig.json")
         config = json.loads(path.read_text(encoding="utf-8"))
-        config.setdefault("build", {})["local_export"] = True
+        config.setdefault("build", {})["export_target"] = "local"
         path.write_text(json.dumps(config, indent=4), encoding="utf-8")
         PY
 """

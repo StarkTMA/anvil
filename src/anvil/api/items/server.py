@@ -1,17 +1,17 @@
 """The behavior pack's `items/<item>.item.json`: a server item, its description and
 components."""
 
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, ClassVar
 
 from anvil.api.core.components import ComponentGroup
 from anvil.api.items.components import ItemDisplayName
 from anvil.lib.config import Pack
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
-    Encoded,
     Identifier,
     JsonFile,
     JsonObject,
+    Payload,
     json_field,
     validate_components,
 )
@@ -21,10 +21,6 @@ __all__ = ["ItemServer"]
 
 
 # region Parts
-
-
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
 
 
 class _ItemMenuCategory(JsonObject):
@@ -85,8 +81,8 @@ class _ItemServer(JsonObject):
     description: _ItemServerDescription = json_field(
         default_factory=_ItemServerDescription
     )
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
 
 

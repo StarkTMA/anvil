@@ -71,7 +71,7 @@ def project(tmp_path, monkeypatch):
         (tmp_path / "assets" / folder).mkdir(parents=True, exist_ok=True)
         Image.new("RGBA", (16, 16)).save(tmp_path / "assets" / folder / f"{name}.png")
 
-    with config.override(PBR=True, NAMESPACE="testns", _LOCAL_EXPORT=True):
+    with config.override(PBR=True, NAMESPACE="testns", _EXPORT_TARGET="local"):
         yield
 
 

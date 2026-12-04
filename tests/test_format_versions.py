@@ -19,22 +19,28 @@ def _package(**sections):
     return data
 
 
-def test_experimental_needs_preview():
+def test_experimental_is_independent_of_preview():
     from anvil.lib.config import AnvilConfig
 
-    with pytest.raises(ValueError, match="features.experimental needs build.preview"):
-        AnvilConfig.from_dict(_package(features={"experimental": True}))
-    assert AnvilConfig.from_dict(
-        _package(features={"experimental": True}, build={"preview": True})
-    )._EXPERIMENTAL
+    release_exp = AnvilConfig.from_dict(
+        _package(features={"experimental": True, "preview": False})
+    )
+    assert release_exp._EXPERIMENTAL is True
+    assert release_exp._PREVIEW is False
+
+    preview_only = AnvilConfig.from_dict(
+        _package(features={"experimental": False, "preview": True})
+    )
+    assert preview_only._EXPERIMENTAL is False
+    assert preview_only._PREVIEW is True
 
 
 @pytest.mark.parametrize(
     ("preview", "experimental", "expected"),
     [
         (False, False, "1.26.60"),
-        (True, False, "1.26.60"),
         (False, True, "1.26.60"),
+        (True, False, "1.26.70"),
         (True, True, "1.26.70"),
     ],
 )

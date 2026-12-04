@@ -10,12 +10,12 @@ from anvil.lib.format_versions import (
 from anvil.lib.jsonmodel import (
     AnyColor,
     Identifier,
+    IdentifierObject,
     InRange,
     JsonFile,
     JsonObject,
     KeyFramed,
     KeyFramedColor,
-    Wrapped,
     json_field,
 )
 from anvil.lib.jsonmodel.types import RGB, RGB255, RGBA, RGBA255, HexRGB, HexRGBA
@@ -34,7 +34,7 @@ class _OrbitalLight(JsonObject):
             | RGB255
             | RGBA255
             | list[tuple[float, HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255]],
-            KeyFramedColor(),
+            KeyFramedColor,
         ]
         | None
     ) = None
@@ -132,7 +132,7 @@ class _Ambient(JsonObject):
             | RGB255
             | RGBA255
             | list[tuple[float, HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255]],
-            KeyFramedColor(),
+            KeyFramedColor,
         ]
         | None
     ) = None
@@ -174,7 +174,7 @@ class _LightingSettings(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     directional_lights: _DirectionalLights = json_field(
         default_factory=_DirectionalLights
     )

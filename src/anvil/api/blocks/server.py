@@ -13,14 +13,16 @@ from anvil.api.blocks.components import (
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.core.components import ComponentGroup, Permutation
 from anvil.api.logic.molang import Molang
-from anvil.lib.config import CONFIG, Pack
+from anvil.lib.config import Pack
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
     BlockId,
+    BlockStateName,
     Encoded,
     Identifier,
     JsonFile,
     JsonObject,
+    Payload,
     json_field,
     validate_components,
 )
@@ -43,10 +45,6 @@ __all__ = ["BlockServer"]
 
 
 # region Parts
-
-
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
 
 
 def _permutations(permutations: list[Permutation]) -> Any:
@@ -320,7 +318,7 @@ class _BlockServerDescription(JsonObject):
             raise ValueError(
                 f"A block state can only have up to 16 values. {self.identifier}[{name}]."
             )
-        state_name = name if ":" in name else f"{CONFIG.NAMESPACE}:{name}"
+        state_name = BlockStateName.encode(name)
         self.states[state_name] = list(values)
         return self
 
@@ -355,8 +353,8 @@ class _BlockServer(JsonObject):
     description: _BlockServerDescription = json_field(
         default_factory=_BlockServerDescription
     )
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
     permutations: Annotated[
         list[Permutation], Encoded(_permutations, {"type": "array"})

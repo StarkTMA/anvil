@@ -73,7 +73,7 @@ def test_process_art_stays_in_memory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _marketing(tmp_path, screenshots=6)
 
-    with config.override(_TARGET="addon", NAMESPACE="test_t", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="addon", NAMESPACE="test_t", _EXPORT_TARGET="local"):
         art = core.process_art(config.CONFIG)
 
     names = {path.as_posix() for path in art}
@@ -110,7 +110,7 @@ def test_addon_tag_layers_processed_keyart_only(tmp_path, monkeypatch, enabled):
     monkeypatch.setattr(core, "ADDON_TAG_BASE64", _tag_png())
 
     with config.override(
-        _TARGET="addon", NAMESPACE="test_t", _LOCAL_EXPORT=True, _ADDON_TAG=enabled
+        _TARGET="addon", NAMESPACE="test_t", _EXPORT_TARGET="local", _ADDON_TAG=enabled
     ):
         art = core.process_art(config.CONFIG)
 
@@ -171,7 +171,7 @@ def test_process_art_world_writes_world_icon(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _marketing(tmp_path)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         core.process_art(config.CONFIG)
         assert (config.CONFIG._WORLD_PATH / "world_icon.jpeg").exists()
 
@@ -238,7 +238,7 @@ def test_process_art_applies_overlay_and_tag_in_order(tmp_path, monkeypatch):
     with config.override(
         _TARGET="addon",
         NAMESPACE="test_t",
-        _LOCAL_EXPORT=True,
+        _EXPORT_TARGET="local",
         _OVERLAY=True,
         _ADDON_TAG=True,
     ):
@@ -257,7 +257,7 @@ def test_process_art_applies_overlay_and_tag_in_order(tmp_path, monkeypatch):
 def test_package_zip_core_exits_cleanly_on_missing_art(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
 
-    with config.override(_TARGET="addon", NAMESPACE="test_t", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="addon", NAMESPACE="test_t", _EXPORT_TARGET="local"):
         with pytest.raises(SystemExit) as exit_info:
             core.package_zip_core(config.CONFIG)
 
@@ -270,7 +270,7 @@ def test_package_zip_core_puts_art_and_packs_in_zip(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _marketing(tmp_path)
 
-    with config.override(_TARGET="addon", NAMESPACE="test_t", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="addon", NAMESPACE="test_t", _EXPORT_TARGET="local"):
         for pack in (config.CONFIG.RP_PATH, config.CONFIG.BP_PATH):
             pack.mkdir(parents=True)
             (pack / "manifest.json").write_text("{}")
@@ -337,7 +337,7 @@ def test_mcworld_uses_world_preset(tmp_path, monkeypatch, folder):
     monkeypatch.chdir(tmp_path)
     _preset(tmp_path, folder)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         _packs()
         _world_build(config.CONFIG._WORLD_PATH, level=True)
         (config.CONFIG._WORLD_PATH / "world_icon.jpeg").write_bytes(b"built-icon")
@@ -360,7 +360,7 @@ def test_extract_world_names_the_preset(tmp_path, monkeypatch):
     preset.rename(tmp_path / "world" / "fresh_copy.mcworld")
     monkeypatch.setattr(AnvilArchive, "preset_name", None)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         core.extract_world_pack("fresh_copy")
         assert (config.CONFIG._WORLD_PATH / "level.dat").read_bytes() == b"preset-level"
         assert AnvilArchive.world_preset() == Path("world", "fresh_copy.mcworld")
@@ -370,7 +370,7 @@ def test_mcworld_uses_preset_icon_when_none_was_built(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _preset(tmp_path, icon=True)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         _packs()
         _world_build(config.CONFIG._WORLD_PATH)
         AnvilArchive.mcworld()
@@ -382,7 +382,7 @@ def test_mcworld_uses_preset_icon_when_none_was_built(tmp_path, monkeypatch):
 def test_mcworld_never_packages_development_world(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         _packs()
         _world_build(config.CONFIG._WORLD_PATH, level=True)
         (config.CONFIG._WORLD_PATH / "world_icon.jpeg").write_bytes(b"built-icon")
@@ -394,7 +394,7 @@ def test_mcworld_never_packages_development_world(tmp_path, monkeypatch):
 def test_mcworld_without_any_world_explains(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         _packs()
         _world_build(config.CONFIG._WORLD_PATH)
         with pytest.raises(FileNotFoundError, match="world/test.mcworld"):
@@ -408,7 +408,7 @@ def test_world_preset_without_level_dat_raises(tmp_path, monkeypatch):
     with zipfile.ZipFile(tmp_path / "world" / "test.mcworld", "w") as zf:
         zf.writestr("levelname.txt", b"x")
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         with pytest.raises(ValueError, match="level.dat"):
             AnvilArchive.world_content(PurePosixPath())
 
@@ -417,7 +417,7 @@ def test_zip_skipped_for_world_without_preset(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _marketing(tmp_path)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="world", _EXPORT_TARGET="local"):
         _packs()
         _world_build(config.CONFIG._WORLD_PATH, level=True)
         core.package_zip_core(config.CONFIG)
@@ -432,7 +432,7 @@ def test_zip_skipped_in_brarchive_build(tmp_path, monkeypatch, target):
     _preset(tmp_path)
 
     with config.override(
-        _TARGET=target, NAMESPACE="test_t", _LOCAL_EXPORT=True, _BRARCHIVE=True
+        _TARGET=target, NAMESPACE="test_t", _EXPORT_TARGET="local", _BRARCHIVE=True
     ):
         _packs()
         _world_build(config.CONFIG._WORLD_PATH)
@@ -444,7 +444,7 @@ def test_zip_skipped_in_brarchive_build(tmp_path, monkeypatch, target):
 def test_marketplace_zip_leaves_out_brarchives(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    with config.override(_TARGET="addon", NAMESPACE="test_t", _LOCAL_EXPORT=True):
+    with config.override(_TARGET="addon", NAMESPACE="test_t", _EXPORT_TARGET="local"):
         _packs()
         stale = config.CONFIG.RP_PATH / "__brarchive" / "textures.brarchive"
         stale.parent.mkdir()
@@ -460,7 +460,9 @@ def test_marketplace_zip_includes_world_preset(tmp_path, monkeypatch, random_see
     monkeypatch.chdir(tmp_path)
     _preset(tmp_path)
 
-    with config.override(_TARGET="world", _LOCAL_EXPORT=True, _RANDOM_SEED=random_seed):
+    with config.override(
+        _TARGET="world", _EXPORT_TARGET="local", _RANDOM_SEED=random_seed
+    ):
         _packs()
         _world_build(config.CONFIG._WORLD_PATH)
         (config.CONFIG._WORLD_PATH / "world_icon.jpeg").write_bytes(b"built-icon")
@@ -496,7 +498,7 @@ def brarchive_project(tmp_path, monkeypatch):
         "build": {
             "brarchive": True,
             "minify": False,
-            "local_export": True,
+            "export_target": "local",
             "entry_point": "main.py",
         },
         "anvil": {"last_check": datetime.now().strftime("%Y-%m-%d %H:%M:%S")},
@@ -630,7 +632,7 @@ def test_setup_action_installs_recorded_anvil_version():
     assert '"mcanvil==$ANVIL_VERSION"' in text
     assert '.get("anvil_version")' in text
     assert f'or "{__version__}"' in text
-    assert '["local_export"] = True' in text
+    assert '["export_target"] = "local"' in text
 
 
 def test_write_github_workflows(tmp_path, monkeypatch):

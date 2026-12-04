@@ -4,9 +4,10 @@ random picks."""
 from typing import TYPE_CHECKING, Annotated, Any, Self
 
 from anvil.api.core.filters import Filter
-from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
+    ComponentGroupName,
     EventName,
+    Identifier,
     JsonObject,
     JsonValue,
     Keyed,
@@ -28,7 +29,9 @@ __all__ = ["_Event"]
 class _ComponentGroups(JsonObject):
     """The component groups an event adds or removes."""
 
-    component_groups: list[str] = json_field(default_factory=list)
+    component_groups: Annotated[list[str], ComponentGroupName] = json_field(
+        default_factory=list
+    )
 
 
 class _PropertyValue(JsonValue):
@@ -108,7 +111,10 @@ class _EventNode(JsonObject, abstract=True):
             raise TypeError("Component groups must be provided as a list of strings.")
         if self.add is None:
             self.add = _ComponentGroups()
-        self.add.component_groups.extend(component_groups)
+        self.add.component_groups.extend(
+            Identifier.resolve(group, object_type="Component Group")
+            for group in component_groups
+        )
         return self
 
     def remove_component_groups(self, component_groups: list[str]) -> Self:
@@ -121,7 +127,10 @@ class _EventNode(JsonObject, abstract=True):
             raise TypeError("Component groups must be provided as a list of strings.")
         if self.remove is None:
             self.remove = _ComponentGroups()
-        self.remove.component_groups.extend(component_groups)
+        self.remove.component_groups.extend(
+            Identifier.resolve(group, object_type="Component Group")
+            for group in component_groups
+        )
         return self
 
     def set_trigger(self, event: str) -> Self:
@@ -134,17 +143,17 @@ class _EventNode(JsonObject, abstract=True):
             raise ValueError(
                 "An event can only have one trigger. Use sequences instead."
             )
-        self.trigger = event
+        self.trigger = Identifier.resolve(event, object_type="Event")
         return self
 
     def add_property(self, property: str, value: bool | int | float | str) -> Self:
         """Sets an entity property of the project.
 
         Args:
-            property (str): The property name, without namespace.
+            property (str): The property name, with or without namespace.
             value (bool | int | float | str): The value, or Molang.
         """
-        name = f"{CONFIG.NAMESPACE}:{property}"
+        name = Identifier.resolve(property, object_type="Entity Property")
         self.set_property = [p for p in self.set_property if p.name != name]
         self.set_property.append(_PropertyValue(name, value))
         return self

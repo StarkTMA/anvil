@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING, Any
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.vanilla import MinecraftBiomeTags, MinecraftBiomeTypes
-from anvil.lib.config import CONFIG, require_experimental
+from anvil.lib.config import require_experimental
+from anvil.lib.jsonmodel import Identifier
 from anvil.lib.jsonmodel.enums import (
     BetaStrEnum,
     Difficulty,
@@ -181,7 +182,11 @@ class Filter:
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
         return Filter(
-            "bool_property", subject, operator, f"{CONFIG.NAMESPACE}:{domain}", value
+            "bool_property",
+            subject,
+            operator,
+            Identifier.resolve(domain, object_type="Entity Property"),
+            value,
         )
 
     @classmethod
@@ -255,7 +260,11 @@ class Filter:
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
         return Filter(
-            "enum_property", subject, operator, f"{CONFIG.NAMESPACE}:{domain}", value
+            "enum_property",
+            subject,
+            operator,
+            Identifier.resolve(domain, object_type="Entity Property"),
+            value,
         )
 
     @classmethod
@@ -268,7 +277,11 @@ class Filter:
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
         return Filter(
-            "float_property", subject, operator, f"{CONFIG.NAMESPACE}:{domain}", value
+            "float_property",
+            subject,
+            operator,
+            Identifier.resolve(domain, object_type="Entity Property"),
+            value,
         )
 
     @classmethod
@@ -509,7 +522,11 @@ class Filter:
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
         return Filter(
-            "has_property", subject, operator, None, f"{CONFIG.NAMESPACE}:{value}"
+            "has_property",
+            subject,
+            operator,
+            None,
+            Identifier.resolve(value, object_type="Entity Property"),
         )
 
     @classmethod
@@ -870,7 +887,11 @@ class Filter:
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
         return Filter(
-            "int_property", subject, operator, f"{CONFIG.NAMESPACE}:{domain}", value
+            "int_property",
+            subject,
+            operator,
+            Identifier.resolve(domain, object_type="Entity Property"),
+            value,
         )
 
     @classmethod

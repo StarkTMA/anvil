@@ -258,8 +258,54 @@ class TestSupportedNpmVersions:
             1,
             26,
             70,
-            True,
+            1,
         )
+
+    def test_version_key_orders_rc_below_stable_and_beta_above(self):
+        rc = AnvilValidator._version_key("2.12.0-rc.1.27.0-preview.20")
+        stable = AnvilValidator._version_key("2.12.0")
+        beta = AnvilValidator._version_key("2.12.0-beta.1.26.60-stable")
+        assert rc < stable < beta
+
+    def test_four_way_script_module_tracks(self):
+        from anvil.lib.format_versions import (
+            MODULE_MINECRAFT_SERVER,
+            MODULE_MINECRAFT_SERVER_EXPERIMENTAL,
+            MODULE_MINECRAFT_SERVER_PREVIEW,
+            MODULE_MINECRAFT_SERVER_PREVIEW_EXPERIMENTAL,
+            MODULE_MINECRAFT_SERVER_UI,
+            MODULE_MINECRAFT_SERVER_UI_EXPERIMENTAL,
+            MODULE_MINECRAFT_SERVER_UI_PREVIEW,
+            MODULE_MINECRAFT_SERVER_UI_PREVIEW_EXPERIMENTAL,
+        )
+
+        cases = [
+            (False, False, MODULE_MINECRAFT_SERVER, MODULE_MINECRAFT_SERVER_UI),
+            (
+                False,
+                True,
+                MODULE_MINECRAFT_SERVER_EXPERIMENTAL,
+                MODULE_MINECRAFT_SERVER_UI_EXPERIMENTAL,
+            ),
+            (
+                True,
+                False,
+                MODULE_MINECRAFT_SERVER_PREVIEW,
+                MODULE_MINECRAFT_SERVER_UI_PREVIEW,
+            ),
+            (
+                True,
+                True,
+                MODULE_MINECRAFT_SERVER_PREVIEW_EXPERIMENTAL,
+                MODULE_MINECRAFT_SERVER_UI_PREVIEW_EXPERIMENTAL,
+            ),
+        ]
+        for preview, experimental, expected_server, expected_ui in cases:
+            supported = AnvilValidator.supported_npm_versions(
+                preview=preview, experimental=experimental
+            )
+            assert supported["@minecraft/server"] == expected_server
+            assert supported["@minecraft/server-ui"] == expected_ui
 
 
 # ---------------------------------------------------------------------------

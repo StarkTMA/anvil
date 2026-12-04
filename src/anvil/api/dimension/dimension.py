@@ -1,7 +1,7 @@
 """The behavior pack's `dimensions/<dimension>.json`: a vanilla dimension override and its
 components."""
 
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, ClassVar
 
 from anvil.api.core.components import ComponentGroup
 from anvil.api.core.core import CONFIG
@@ -9,11 +9,11 @@ from anvil.api.dimension.components import DimensionComponent, DimensionGenerati
 from anvil.lib.config import ConfigPackageTarget, Pack
 from anvil.lib.format_versions import DIMENSION_VERSION
 from anvil.lib.jsonmodel import (
-    Encoded,
     Identifier,
+    IdentifierObject,
     JsonFile,
     JsonObject,
-    Wrapped,
+    Payload,
     json_field,
     validate_components,
 )
@@ -25,18 +25,14 @@ __all__ = ["DimensionConfiguration"]
 # region Parts
 
 
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
-
-
 class _Dimension(JsonObject):
     """The `minecraft:dimension` object."""
 
     __required__: ClassVar[tuple[str, ...]] = ("description", "components")
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    description: Annotated[Identifier, IdentifierObject] | None = None
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
 
     def set_description(self, identifier: Identifier) -> None:

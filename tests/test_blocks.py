@@ -178,11 +178,13 @@ def test_boxes():
     assert _export(BlockCollisionBox(enabled=False)) == {
         "minecraft:collision_box": False
     }
-    assert _export(BlockCollisionBox(origin=(-8, 0, -8), size=(16, 8, 16))) == {
-        "minecraft:collision_box": [{"origin": [-8, 0, -8], "size": [16, 8, 16]}]
-    }
-    box = BlockCollisionBox(origin=(-8, 0, -8), size=(16, 8, 16)).add_box(
-        origin=(-8, 8, -8), size=(16, 16, 16)
+    assert _export(
+        BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 8, 16))
+    ) == {"minecraft:collision_box": [{"origin": [-8, 0, -8], "size": [16, 8, 16]}]}
+    box = (
+        BlockCollisionBox()
+        .add_box(origin=(-8, 0, -8), size=(16, 8, 16))
+        .add_box(origin=(-8, 8, -8), size=(16, 16, 16))
     )
     assert _export(box) == {
         "minecraft:collision_box": [
@@ -190,10 +192,18 @@ def test_boxes():
             {"origin": [-8, 8, -8], "size": [16, 16, 16]},
         ]
     }
+    with pytest.raises(ValueError, match="enabled is False"):
+        BlockCollisionBox(enabled=False).add_box(origin=(-8, 0, -8), size=(16, 8, 16))
+    assert _export(
+        BlockSelectionBox().set_box(origin=(-8, 0, -8), size=(16, 8, 16))
+    ) == {"minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 8, 16]}}
+    assert _export(BlockSelectionBox(enabled=False)) == {
+        "minecraft:selection_box": False
+    }
+    with pytest.raises(ValueError, match="enabled is False"):
+        BlockSelectionBox(enabled=False).set_box(origin=(-8, 0, -8), size=(16, 8, 16))
     with pytest.raises(ValueError, match="must stay within"):
-        _export(BlockSelectionBox(origin=(-8, 0, -8), size=(16, 24, 16)))
-    with pytest.raises(ValueError, match="both origin and size"):
-        _export(BlockSelectionBox(origin=(-8, 0, -8)))
+        _export(BlockSelectionBox().set_box(origin=(-8, 0, -8), size=(16, 24, 16)))
 
 
 def test_destructible_by_mining_item_speeds():
@@ -970,12 +980,9 @@ def test_beta_flammable_infinite_burning():
 
 def test_collision_box_min_max_is_experimental():
     from anvil.api.blocks.components import BlockCollisionBox
-    from anvil.api.blocks.server import BlockServer
-    from anvil.beta.blocks.components import BlockCollisionBox as BetaBlockCollisionBox
     from anvil.lib import config
-    from anvil.lib.jsonmodel import validate_components
 
-    box = BetaBlockCollisionBox(min=(4, 0, 0), max=(16, 24, 8))
+    box = BlockCollisionBox().add_box(min=(4, 0, 0), max=(16, 24, 8))
     with pytest.raises(ValueError, match="experimental"):
         _export(box)
     with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
@@ -986,54 +993,53 @@ def test_collision_box_min_max_is_experimental():
             ]
         }
         with pytest.raises(ValueError, match=r"max\[1\]' must be from 0 to 24"):
-            _export(BetaBlockCollisionBox(min=(0, 0, 0), max=(16, 25, 16)))
+            _export(BlockCollisionBox().add_box(min=(0, 0, 0), max=(16, 25, 16)))
         with pytest.raises(ValueError, match="must not be above"):
-            _export(BetaBlockCollisionBox(min=(8, 0, 0), max=(4, 8, 8)))
-        crowded = BetaBlockCollisionBox(min=(0, 0, 0), max=(1, 1, 1))
-        for _ in range(32):
+            _export(BlockCollisionBox().add_box(min=(8, 0, 0), max=(4, 8, 8)))
+        crowded = BlockCollisionBox()
+        for _ in range(33):
             crowded.add_box(min=(0, 0, 0), max=(1, 1, 1))
         with pytest.raises(ValueError, match="at most 32"):
             _export(crowded)
-        crowded._boxes.pop()
-        assert len(_export(crowded)["minecraft:collision_box"]) == 32
+        thirty_two = BlockCollisionBox()
+        for _ in range(32):
+            thirty_two.add_box(min=(0, 0, 0), max=(1, 1, 1))
+        assert len(_export(thirty_two)["minecraft:collision_box"]) == 32
         with pytest.raises(ValueError, match=r"min\[0\]' must be from 0 to 16"):
             _export(
-                BetaBlockCollisionBox(min=(0, 0, 0), max=(16, 8, 16)).add_box(
-                    min=(-1, 0, 0), max=(4, 4, 4)
-                )
+                BlockCollisionBox()
+                .add_box(min=(0, 0, 0), max=(16, 8, 16))
+                .add_box(min=(-1, 0, 0), max=(4, 4, 4))
             )
         with pytest.raises(
             ValueError, match="BlockMinMaxBox: min .* must not be above"
         ):
             _export(
-                BetaBlockCollisionBox(min=(0, 0, 0), max=(16, 8, 16)).add_box(
-                    min=(8, 0, 0), max=(4, 4, 4)
-                )
+                BlockCollisionBox()
+                .add_box(min=(0, 0, 0), max=(16, 8, 16))
+                .add_box(min=(8, 0, 0), max=(4, 4, 4))
             )
-
-    server = BlockServer(name="clash")
-    server.components.add(BlockCollisionBox(origin=(-8, 0, -8), size=(16, 8, 16)))
-    with pytest.raises(ValueError, match="clashes"):
-        server.components.add(BetaBlockCollisionBox(min=(0, 0, 0), max=(16, 8, 16)))
-    with pytest.raises(ValueError, match="clashes"):
-        BlockServer(name="clash_back").components.add(
-            BetaBlockCollisionBox(min=(0, 0, 0), max=(16, 8, 16)),
-            BlockCollisionBox(enabled=False),
-        )
-    server.permutation("q.block_state('test:open')").add(
-        BetaBlockCollisionBox(min=(0, 0, 0), max=(16, 8, 16))
-    )
-    with pytest.raises(ValueError, match="clashes"):
-        validate_components(
-            server, server.components, server.permutations, is_block=True
-        )
+        with pytest.raises(ValueError, match="not both"):
+            BlockCollisionBox().add_box(
+                origin=(-8, 0, -8),
+                size=(16, 8, 16),
+                min=(0, 0, 0),
+                max=(16, 8, 16),
+            )
+        with pytest.raises(ValueError, match="cannot mix"):
+            BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 8, 16)).add_box(
+                min=(0, 0, 0), max=(16, 8, 16)
+            )
+        with pytest.raises(ValueError, match="cannot mix"):
+            BlockCollisionBox().add_box(min=(0, 0, 0), max=(16, 8, 16)).add_box(
+                origin=(-8, 0, -8), size=(16, 8, 16)
+            )
 
 
 def test_collision_box_min_max_voxel_shape(tmp_path, monkeypatch):
     import orjson
 
     from anvil.api.models.voxel_shape import VoxelShape
-    from anvil.beta.blocks.components import BlockCollisionBox as BetaBlockCollisionBox
     from anvil.lib import config
     from anvil.lib.blockbench import _Blockbench
 
@@ -1060,31 +1066,29 @@ def test_collision_box_min_max_voxel_shape(tmp_path, monkeypatch):
     }
     (folder / "lantern.bbmodel").write_bytes(orjson.dumps(model))
 
-    with config.override(_PREVIEW=True, _EXPERIMENTAL=True, _LOCAL_EXPORT=True):
+    with config.override(_PREVIEW=True, _EXPERIMENTAL=True, _EXPORT_TARGET="local"):
         shape = VoxelShape("slab")
-        assert _export(BetaBlockCollisionBox().set_voxel_shape(shape)) == {
+        assert _export(BlockCollisionBox().set_voxel_shape(shape)) == {
             "minecraft:collision_box": shape.shape_identifier
         }
-        component = BetaBlockCollisionBox().set_voxel_shape(blockbench="lantern")
+        component = BlockCollisionBox().set_voxel_shape(blockbench="lantern")
         assert _export(component) == {
             "minecraft:collision_box": f"{config.CONFIG.NAMESPACE}:lantern_culling_shape"
         }
         model = _Blockbench("lantern", "blocks").model
         assert "lantern" in model._queued_voxel_shapes
         with pytest.raises(ValueError, match="either voxel_shape or blockbench"):
-            BetaBlockCollisionBox().set_voxel_shape()
+            BlockCollisionBox().set_voxel_shape()
         with pytest.raises(ValueError, match="either voxel_shape or blockbench"):
-            BetaBlockCollisionBox().set_voxel_shape(shape, blockbench="lantern")
+            BlockCollisionBox().set_voxel_shape(shape, blockbench="lantern")
         with pytest.raises(ValueError, match="collection only applies"):
-            BetaBlockCollisionBox().set_voxel_shape(shape, collection="top")
+            BlockCollisionBox().set_voxel_shape(shape, collection="top")
         with pytest.raises(ValueError, match="not both"):
-            _export(
-                BetaBlockCollisionBox(min=(0, 0, 0), max=(16, 8, 16)).set_voxel_shape(
-                    shape
-                )
+            BlockCollisionBox().add_box(min=(0, 0, 0), max=(16, 8, 16)).set_voxel_shape(
+                shape
             )
         with pytest.raises(ValueError, match="needs both min and max"):
-            _export(BetaBlockCollisionBox(min=(0, 0, 0)))
+            BlockCollisionBox().add_box(min=(0, 0, 0))
 
 
 def test_beta_destructible_by_mining_base_time_to_destroy():
@@ -1145,8 +1149,10 @@ def test_collision_box_origin_size_becomes_min_max_in_beta(monkeypatch, capsys):
     from anvil.lib import config
 
     monkeypatch.setattr(BlockCollisionBox, "_warned_deprecated", False)
-    box = BlockCollisionBox(origin=(-8, 0, -8), size=(16, 8, 16)).add_box(
-        origin=(-4, 8, -4), size=(8, 16, 8)
+    box = (
+        BlockCollisionBox()
+        .add_box(origin=(-8, 0, -8), size=(16, 8, 16))
+        .add_box(origin=(-4, 8, -4), size=(8, 16, 8))
     )
     with config.override(_EXPERIMENTAL=False):
         assert _export(box) == {
@@ -1165,16 +1171,16 @@ def test_collision_box_origin_size_becomes_min_max_in_beta(monkeypatch, capsys):
         }
         assert _export(box) == expected
         assert _export(box) == expected
-        assert _export(BlockCollisionBox(origin=(-8, 0, -8), size=(12, 24, 8))) == {
-            "minecraft:collision_box": [{"min": [4, 0, 0], "max": [16, 24, 8]}]
-        }
-        assert _export(BlockCollisionBox(origin=(4, 16, 8), size=(-12, -8, -8))) == {
-            "minecraft:collision_box": [{"min": [4, 8, 8], "max": [16, 16, 16]}]
-        }
+        assert _export(
+            BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(12, 24, 8))
+        ) == {"minecraft:collision_box": [{"min": [4, 0, 0], "max": [16, 24, 8]}]}
+        assert _export(
+            BlockCollisionBox().add_box(origin=(4, 16, 8), size=(-12, -8, -8))
+        ) == {"minecraft:collision_box": [{"min": [4, 8, 8], "max": [16, 16, 16]}]}
         assert _export(BlockCollisionBox(enabled=False)) == {
             "minecraft:collision_box": False
         }
         assert _export(BlockCollisionBox()) == {"minecraft:collision_box": True}
     out = capsys.readouterr().out
     assert out.count("[WARN]: BlockCollisionBox origin and size are deprecated") == 1
-    assert "anvil.beta.blocks.components.BlockCollisionBox instead" in out
+    assert "pass min and max instead" in out

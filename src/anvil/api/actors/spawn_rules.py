@@ -19,6 +19,7 @@ from anvil.lib.jsonmodel import (
     JsonObject,
     JsonValue,
     JsonValueComponent,
+    LightLevel,
     Merged,
     NonNegative,
     json_field,
@@ -51,8 +52,8 @@ class _SpawnBrightnessFilter(JsonComponent):
 
     identifier = "minecraft:brightness_filter"
 
-    min: Annotated[int, InRange(0, 15)] | None = None
-    max: Annotated[int, InRange(0, 15)] | None = None
+    min: Annotated[int, LightLevel] | None = None
+    max: Annotated[int, LightLevel] | None = None
     adjust_for_weather: bool | None = None
 
 
@@ -303,7 +304,7 @@ class _SpawnRuleCondition(JsonValue):
     Each builder replaces the condition it sets, except `biome_filter`, `herd` and
     `permute_type`, which add to theirs."""
 
-    conditions: Annotated[list[JsonComponent], Merged()] = json_field(
+    conditions: Annotated[list[JsonComponent], Merged] = json_field(
         default_factory=list
     )
 

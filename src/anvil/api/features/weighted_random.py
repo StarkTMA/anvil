@@ -5,15 +5,15 @@ from typing import Annotated, ClassVar
 
 from anvil.api.features.feature import Feature, _Feature
 from anvil.lib.format_versions import build_version
-from anvil.lib.jsonmodel import JsonObject, Length, NonNegative, json_field
+from anvil.lib.jsonmodel import JsonObject, NonEmpty, NonNegative, json_field
 
 
 class _WeightedRandomFeature(_Feature):
     """The `minecraft:weighted_random_feature` body."""
 
-    features: Annotated[
-        list[tuple[str, Annotated[float, NonNegative]]], Length(minimum=1)
-    ] = json_field(default_factory=list)
+    features: Annotated[list[tuple[str, Annotated[float, NonNegative]]], NonEmpty] = (
+        json_field(default_factory=list)
+    )
 
     def add_feature(self, feature: str, weight: float) -> None:
         """Adds a feature that can be picked, with its weight."""

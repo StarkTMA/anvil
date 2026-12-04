@@ -6,16 +6,13 @@ taking every argument of the public class with its docstring listing only what i
 writes the same component in its beta form and clashes with it.
 """
 
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
-from anvil.api.blocks.components import BlockCollisionBox as _BlockCollisionBox
 from anvil.api.blocks.components import (
     BlockDestructibleByMining as _BlockDestructibleByMining,
 )
 from anvil.api.blocks.components import BlockEntity as _BlockEntity
 from anvil.api.blocks.components import BlockFlammable as _BlockFlammable
-from anvil.api.models.voxel_shape import VoxelShape
-from anvil.lib.blockbench import _Blockbench, _BlockBenchSource
 from anvil.lib.jsonmodel import (
     InRange,
     JsonComponent,
@@ -32,51 +29,15 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BlockClimbable",
-    "BlockCollisionBox",
     "BlockDestructibleByMining",
     "BlockEnchantmentPowerTransmitter",
     "BlockEntity",
     "BlockEntityContainer",
     "BlockFlammable",
     "BlockJukeBoxPlaylistSource",
-    "BlockMinMaxBox",
     "BlockNeighborChange",
     "BlockVibrationProperties",
 ]
-
-
-def _check_corners(
-    owner: str, low: tuple[float, float, float], high: tuple[float, float, float]
-) -> None:
-    if any(lo > hi for lo, hi in zip(low, high)):
-        raise ValueError(
-            f"{owner}: min {tuple(low)} must not be above max {tuple(high)}."
-        )
-
-
-@beta
-class BlockMinMaxBox(JsonObject):
-    """[BETA] A box inside the block, in pixels, by its two corners. (0, 0, 0) is the bottom-left
-    corner of the block and (16, 16, 16) the top-right.
-
-    Args:
-        min (tuple[float, float, float]): The minimal corner, within (0, 0, 0) and (16, 24, 16).
-        max (tuple[float, float, float]): The maximal corner, within (0, 0, 0) and (16, 24, 16), not below `min` on any axis.
-    """
-
-    min: tuple[
-        Annotated[float, InRange(0, 16)],
-        Annotated[float, InRange(0, 24)],
-        Annotated[float, InRange(0, 16)],
-    ] = json_field()
-    max: tuple[
-        Annotated[float, InRange(0, 16)],
-        Annotated[float, InRange(0, 24)],
-        Annotated[float, InRange(0, 16)],
-    ] = json_field()
-
-    def __validate__(self) -> None:
-        _check_corners(type(self).__name__, self.min, self.max)
 
 
 @beta
@@ -92,117 +53,6 @@ class BlockEntityContainer(JsonObject):
     slot_count: Annotated[int, InRange(1, 54)] = json_field()
     show_ui_on_interaction: bool | None = json_field(default=None)
     title: Annotated[str, Length(1, 256)] | None = json_field(default=None)
-
-
-@beta
-class BlockCollisionBox(JsonComponent):
-    """[BETA] The area of the block that collides with entities, as boxes given by their two corners.
-    It writes `minecraft:collision_box` like the deprecated origin and size form,
-    `anvil.api.blocks.components.BlockCollisionBox`, and clashes with it: a block cannot use both,
-    in its components or in a permutation.
-
-    Args:
-        min (tuple[float, float, float], optional): The minimal corner of the box, in pixels from the bottom-left corner of the block.
-        max (tuple[float, float, float], optional): The maximal corner of the box. Boxes must stay within (0, 0, 0) and (16, 24, 16).
-
-    Give either `min` and `max`, or a voxel shape with `set_voxel_shape`. Add more boxes with
-    `add_box`, up to 32. Boxes are always written as a list.
-    """
-
-    identifier = "minecraft:collision_box"
-    _clashes = (_BlockCollisionBox,)
-
-    min: (
-        tuple[
-            Annotated[float, InRange(0, 16)],
-            Annotated[float, InRange(0, 24)],
-            Annotated[float, InRange(0, 16)],
-        ]
-        | None
-    ) = json_field(default=None)
-    max: (
-        tuple[
-            Annotated[float, InRange(0, 16)],
-            Annotated[float, InRange(0, 24)],
-            Annotated[float, InRange(0, 16)],
-        ]
-        | None
-    ) = json_field(default=None)
-    _voxel_shape: str | None = json_field(default=None, init=False, exclude=True)
-    _boxes: list[BlockMinMaxBox] = json_field(
-        default_factory=list, init=False, exclude=True
-    )
-
-    def add_box(
-        self, *, min: tuple[float, float, float], max: tuple[float, float, float]
-    ) -> "BlockCollisionBox":
-        """Adds another collision box, for more complex shapes.
-
-        Args:
-            min (tuple[float, float, float]): The minimal corner of the box.
-            max (tuple[float, float, float]): The maximal corner of the box.
-        """
-        self._boxes.append(BlockMinMaxBox(min=min, max=max))
-        return self
-
-    def set_voxel_shape(
-        self,
-        voxel_shape: VoxelShape | None = None,
-        *,
-        blockbench: str | None = None,
-        collection: str | None = None,
-    ) -> "BlockCollisionBox":
-        """Uses a voxel shape as the collision shape instead of boxes.
-
-        Example:
-            >>> BlockCollisionBox().set_voxel_shape(blockbench="lantern")
-
-        Args:
-            voxel_shape (VoxelShape, optional): A voxel shape built in code, queued for export.
-            blockbench (str, optional): The Blockbench model whose bounding boxes build the shape, the same shape `block_culling(culling_shape="custom")` uses.
-            collection (str, optional): The collection of the Blockbench model to build the shape from.
-
-        Give either `voxel_shape` or `blockbench`.
-        """
-        if (voxel_shape is None) == (blockbench is None):
-            raise ValueError(
-                "BlockCollisionBox.set_voxel_shape takes either voxel_shape or blockbench."
-            )
-        if blockbench is not None:
-            model = _Blockbench(blockbench, _BlockBenchSource.BLOCK)
-            voxel_shape = model.model.queue_voxel_shape(collection)
-        elif collection is not None:
-            raise ValueError(
-                "BlockCollisionBox.set_voxel_shape: collection only applies to Blockbench models."
-            )
-        else:
-            voxel_shape.queue()
-        self._voxel_shape = voxel_shape.shape_identifier
-        return self
-
-    def __validate__(self) -> None:
-        has_box = self.min is not None or self.max is not None
-        if self._voxel_shape is not None:
-            if has_box or self._boxes:
-                raise ValueError(
-                    "BlockCollisionBox takes either boxes or a voxel shape, not both."
-                )
-            return
-        if self.min is None or self.max is None:
-            raise ValueError(
-                "BlockCollisionBox needs both min and max, or a voxel shape."
-            )
-        if len(self._boxes) > 31:
-            raise ValueError(
-                f"BlockCollisionBox takes at most 32 boxes, got {len(self._boxes) + 1}."
-            )
-        _check_corners("BlockCollisionBox", self.min, self.max)
-
-    def __json__(self) -> Any:
-        box = JsonObject.__json__(self)
-        if self._voxel_shape is not None:
-            return {self.identifier: self._voxel_shape}
-        return {self.identifier: [box, *(extra.__json__() for extra in self._boxes)]}
 
 
 @beta

@@ -95,6 +95,8 @@ class _RenderController(JsonObject):
     the `default` material.
     """
 
+    __required__: ClassVar[tuple[str, ...]] = ("materials",)
+
     name: str = json_field(exclude=True, positional=True)
     owner: Identifier = json_field(exclude=True)
     """The actor identifier."""
@@ -106,7 +108,7 @@ class _RenderController(JsonObject):
 
     arrays: _RenderArrays | None = None
     geometry: str | None = None
-    materials: list[_BoneValue] | None = None
+    materials: list[_BoneValue] = json_field(default_factory=list, init=False)
     textures: list[str] | None = None
     part_visibility: list[_BoneValue] | None = None
     color: _RenderColor | None = None
@@ -117,6 +119,11 @@ class _RenderController(JsonObject):
     ignore_lighting: bool | None = None
     light_color_multiplier: float | str | None = None
     uv_anim: _UVAnim | None = None
+
+    def __post_init__(self) -> None:
+        self.materials.append(
+            _BoneValue("*", Molang().__query__("material", "default"))
+        )
 
     @property
     def identifier(self) -> str:
@@ -161,7 +168,12 @@ class _RenderController(JsonObject):
             if isinstance(material_shortname, Molang)
             else Molang().__query__("material", material_shortname)
         )
-        self.materials = (self.materials or []) + [_BoneValue(bone, value)]
+        entry = _BoneValue(bone, value)
+        for index, existing in enumerate(self.materials):
+            if existing.bone == bone:
+                self.materials[index] = entry
+                return self
+        self.materials.append(entry)
         return self
 
     def texture_array(
@@ -353,19 +365,11 @@ class _RenderController(JsonObject):
         for array in arrays.geometries or []:
             for geometry in array.items:
                 check(geometry, "geometry", geometries)
-        for material in self.materials or []:
+        for material in self.materials:
             check(str(material.value), "material", materials)
         for array in arrays.materials or []:
             for material in array.items:
                 check(material, "material", materials)
-
-    def __json__(self) -> Any:
-        payload = JsonObject.__json__(self)
-        if "materials" not in payload:
-            payload["materials"] = [
-                _BoneValue("*", Molang().__query__("material", "default"))
-            ]
-        return payload
 
 
 # endregion

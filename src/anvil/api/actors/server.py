@@ -27,6 +27,7 @@ from anvil.lib.jsonmodel import (
     JsonFile,
     JsonObject,
     Keyed,
+    Payload,
     json_field,
     validate_components,
 )
@@ -169,7 +170,7 @@ class _EntityServerDescription(JsonObject):
         return self
 
     def _add_property(self, name: str, **values: Any) -> "_EntityServerDescription":
-        name = f"{CONFIG.NAMESPACE}:{name}"
+        name = Identifier.resolve(name, object_type="Entity Property")
         self.properties[:] = [p for p in self.properties if p.name != name]
         self.properties.append(_EntityProperty(name, **values))
         return self
@@ -362,10 +363,6 @@ class _EntityServerDescription(JsonObject):
 # region Parts
 
 
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
-
-
 def _groups(groups: list[ComponentGroup]) -> Any:
     return {group.name: group.__payload__() for group in groups}
 
@@ -379,8 +376,8 @@ class _EntityServer(JsonObject):
     description: _EntityServerDescription = json_field(
         default_factory=_EntityServerDescription
     )
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
     component_groups: Annotated[
         list[ComponentGroup], Encoded(_groups, {"type": "object"})
@@ -471,6 +468,7 @@ class EntityServer(JsonFile[_EntityServerFile]):
         Args:
             event_name (str): The event name.
         """
+        event_name = Identifier.resolve(event_name, object_type="Event")
         for event in self.events:
             if event.name == event_name:
                 return event
@@ -493,6 +491,9 @@ class EntityServer(JsonFile[_EntityServerFile]):
             raise ValueError(
                 "'components' is the root group. Use `entity.server.components` instead."
             )
+        component_group_name = Identifier.resolve(
+            component_group_name, object_type="Component Group"
+        )
         for group in self._body.component_groups:
             if group.name == component_group_name:
                 return group

@@ -1,5 +1,14 @@
 from dataclasses import InitVar
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, get_args
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    ClassVar,
+    Literal,
+    Self,
+    get_args,
+    overload,
+)
 
 import click
 
@@ -25,10 +34,12 @@ from anvil.lib.blockbench import (
     _BlockBenchSource,
     _geometry_block_culling,
 )
-from anvil.lib.config import CONFIG
+from anvil.lib.config import CONFIG, require_experimental
 from anvil.lib.jsonmodel import (
     BlockId,
+    BlockStateName,
     ComponentPlacement,
+    Encoded,
     ExpandFaces,
     Hex,
     InRange,
@@ -36,16 +47,18 @@ from anvil.lib.jsonmodel import (
     JsonComponent,
     JsonCustomComponent,
     JsonObject,
+    JsonSwitchableComponent,
     JsonValue,
     JsonValueComponent,
     Keyed,
     Length,
+    LightLevel,
     MinMax,
+    NonEmpty,
     NonNegative,
     Ordered,
     RedstoneSignal,
     ShortTag,
-    Unique,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import (
@@ -147,8 +160,36 @@ class BlockBox(JsonObject):
         size (tuple[float, float, float]): The size along each axis.
     """
 
-    origin: tuple[float, float, float] = json_field()
-    size: tuple[float, float, float] = json_field()
+    origin: tuple[float, float, float]
+    size: tuple[float, float, float]
+
+
+class BlockMinMaxBox(JsonObject):
+    """A box inside the block, in pixels, by its two corners. (0, 0, 0) is the bottom-left
+    corner of the block and (16, 16, 16) the top-right.
+
+    Args:
+        min (tuple[float, float, float]): The minimal corner, within (0, 0, 0) and (16, 24, 16).
+        max (tuple[float, float, float]): The maximal corner, within (0, 0, 0) and (16, 24, 16), not below `min` on any axis.
+    """
+
+    min: tuple[
+        Annotated[float, InRange(0, 16)],
+        Annotated[float, InRange(0, 24)],
+        Annotated[float, InRange(0, 16)],
+    ]
+    max: tuple[
+        Annotated[float, InRange(0, 16)],
+        Annotated[float, InRange(0, 24)],
+        Annotated[float, InRange(0, 16)],
+    ]
+
+    def __validate__(self) -> None:
+        if any(lo > hi for lo, hi in zip(self.min, self.max)):
+            raise ValueError(
+                f"{type(self).__name__}: min {tuple(self.min)} must not be above "
+                f"max {tuple(self.max)}."
+            )
 
 
 class ItemTagFilter(JsonObject):
@@ -221,9 +262,9 @@ class NWayVisualRotation(JsonObject):
         z (str, optional): The state for the z axis.
     """
 
-    x: str | None = json_field(default=None)
-    y: str | None = json_field(default=None)
-    z: str | None = json_field(default=None)
+    x: Annotated[str, BlockStateName] | None = json_field(default=None)
+    y: Annotated[str, BlockStateName] | None = json_field(default=None)
+    z: Annotated[str, BlockStateName] | None = json_field(default=None)
 
 
 class BoneVisibility(JsonValue):
@@ -249,8 +290,8 @@ class VisualGeometry(JsonObject):
     """
 
     identifier: str = json_field()
-    bone_visibility: Annotated[list[BoneVisibility], Unique("bone"), Keyed("bone")] = (
-        json_field(default_factory=list, init=False, omit_default=True)
+    bone_visibility: Annotated[list[BoneVisibility], Keyed("bone")] = json_field(
+        default_factory=list, init=False, omit_default=True
     )
     n_way_visual_rotation: NWayVisualRotation | None = json_field(default=None)
 
@@ -296,30 +337,17 @@ def _geometry_source(
 # region Shared bases
 
 
-class _Switchable(JsonComponent, abstract=True):
-    """A component that can be written as `false` to turn its behaviour off, and is written as
-    `true` when none of its options are set."""
-
-    enabled: bool = json_field(default=True, exclude=True)
-
-    def __json__(self) -> Any:
-        payload = JsonObject.__json__(self)
-        if not self.enabled:
-            if payload:
-                raise ValueError(
-                    f"{type(self).__name__} sets options while enabled is False."
-                )
-            return {self.identifier: False}
-        return {self.identifier: payload or True}
-
-
-class _BlockBoxComponent(_Switchable, abstract=True):
-    """A box the block occupies, checked against the space a block may use."""
+class _BlockBoxComponent(JsonValueComponent, abstract=True):
+    """Shared base of `BlockCollisionBox` and `BlockSelectionBox`, providing the `enabled`
+    switch and box bounds validation."""
 
     _max_height: ClassVar[int] = 16
 
-    origin: tuple[float, float, float] | None = json_field(default=None)
-    size: tuple[float, float, float] | None = json_field(default=None)
+    enabled: bool = json_field(default=True, exclude=True)
+
+    def __post_init__(self) -> None:
+        if not self.enabled:
+            self._value = False
 
     def _check_box(
         self, origin: tuple[float, float, float], size: tuple[float, float, float]
@@ -335,12 +363,6 @@ class _BlockBoxComponent(_Switchable, abstract=True):
                 f"must stay within {low} and {high}."
             )
 
-    def __validate__(self) -> None:
-        if (self.origin is None) != (self.size is None):
-            raise ValueError(f"{type(self).__name__} needs both origin and size.")
-        if self.origin is not None:
-            self._check_box(self.origin, self.size)
-
 
 class _BlockVisual(JsonComponent, abstract=True):
     """The geometry and material instances of an item or embedded visual."""
@@ -349,9 +371,9 @@ class _BlockVisual(JsonComponent, abstract=True):
     collection: InitVar[str | None] = None
     n_way_visual_rotation: InitVar[NWayVisualRotation | None] = None
     geometry: VisualGeometry = json_field(default=None, init=False)
-    material_instances: Annotated[
-        list[MaterialInstance], Unique("key"), Keyed("key")
-    ] = json_field(default_factory=list, omit_default=True)
+    material_instances: Annotated[list[MaterialInstance], Keyed("key")] = json_field(
+        default_factory=list, omit_default=True
+    )
     _model: Any = json_field(default=None, init=False, exclude=True)
     _collection: str | None = json_field(default=None, init=False, exclude=True)
 
@@ -457,57 +479,169 @@ class BlockCollisionBox(_BlockBoxComponent):
     """The area of the block that collides with entities. With no box, the full block collides.
 
     Args:
-        origin (tuple[float, float, float], optional): The minimal corner of the box, in pixels from the bottom centre of the block.
-        size (tuple[float, float, float], optional): The size of the box. The box must stay within (-8, 0, -8) and (8, 24, 8).
         enabled (bool, optional): False makes the block collide with nothing, written as `false`. Defaults to True.
 
-    Add more boxes with `add_box`. Boxes are always written as a list, even when there is only one.
+    Add boxes with `add_box` (using either `origin`/`size` or beta `min`/`max`, up to 32), or
+    set a voxel shape with `set_voxel_shape`. Boxes are always written as a list, even when
+    there is only one.
 
-    The beta deprecates `origin` and `size`. With `features.experimental` on, Anvil warns once
-    and writes every box as `min` and `max` instead, the form
-    `anvil.beta.blocks.components.BlockCollisionBox` uses.
-    The corners are the origin shifted by (8, 0, 8) and that point plus the size, sorted per axis,
-    with x mirrored the way the game does it: `min` is (16 - high x, low y, low z) and `max` is
-    (16 - low x, high y, high z).
+    The beta deprecates `origin` and `size`. With preview on, Anvil warns once and writes every
+    `origin`/`size` box as `min` and `max` instead. The corners are the origin shifted by
+    (8, 0, 8) and that point plus the size, sorted per axis, with x mirrored the way the game
+    does it: `min` is (16 - high x, low y, low z) and `max` is (16 - low x, high y, high z).
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_collision_box)
     """
 
     identifier = "minecraft:collision_box"
-    _max_height = 24
+    _max_height: ClassVar[int] = 24
     _warned_deprecated: ClassVar[bool] = False
 
-    _boxes: list[BlockBox] = json_field(default_factory=list, init=False, exclude=True)
+    @staticmethod
+    def _collision_boxes(
+        boxes: list[BlockBox] | list[BlockMinMaxBox],
+    ) -> list[BlockBox] | list[BlockMinMaxBox]:
+        if CONFIG._PREVIEW and isinstance(boxes[0], BlockBox):
+            BlockCollisionBox._warn_deprecated()
+            return [BlockCollisionBox._to_min_max(box) for box in boxes]
+        return boxes
 
+    _value: (
+        bool
+        | Annotated[
+            list[BlockBox] | list[BlockMinMaxBox],
+            NonEmpty,
+            Length(maximum=32),
+            Encoded(_collision_boxes),
+        ]
+        | str
+    ) = json_field(default=True, init=False)
+
+    @overload
     def add_box(
         self, *, origin: tuple[float, float, float], size: tuple[float, float, float]
-    ) -> "BlockCollisionBox":
-        """Adds another collision box, for more complex shapes.
+    ) -> Self: ...
+
+    @overload
+    def add_box(
+        self, *, min: tuple[float, float, float], max: tuple[float, float, float]
+    ) -> Self: ...
+
+    def add_box(
+        self,
+        *,
+        origin: tuple[float, float, float] | None = None,
+        size: tuple[float, float, float] | None = None,
+        min: tuple[float, float, float] | None = None,
+        max: tuple[float, float, float] | None = None,
+    ) -> Self:
+        """Adds a collision box, using either `origin` and `size` or beta `min` and `max`.
 
         Args:
-            origin (tuple[float, float, float]): The minimal corner of the box.
-            size (tuple[float, float, float]): The size of the box.
+            origin (tuple[float, float, float], optional): The minimal corner of the box, in pixels from the bottom centre of the block.
+            size (tuple[float, float, float], optional): The size of the box. Must stay within (-8, 0, -8) and (8, 24, 8).
+            min (tuple[float, float, float], optional): [BETA] The minimal corner of the box, in pixels from the bottom-left corner of the block.
+            max (tuple[float, float, float], optional): [BETA] The maximal corner of the box. Must stay within (0, 0, 0) and (16, 24, 16).
         """
-        self._boxes.append(BlockBox(origin=origin, size=size))
+        if not self.enabled:
+            raise ValueError("BlockCollisionBox sets options while enabled is False.")
+        if isinstance(self._value, str):
+            raise ValueError(
+                "BlockCollisionBox takes either boxes or a voxel shape, not both."
+            )
+        has_origin_size = origin is not None or size is not None
+        has_min_max = min is not None or max is not None
+        if has_origin_size and has_min_max:
+            raise ValueError(
+                "BlockCollisionBox.add_box takes either origin/size or min/max, not both."
+            )
+        if has_origin_size:
+            if origin is None or size is None:
+                raise ValueError(
+                    "BlockCollisionBox.add_box needs both origin and size."
+                )
+            box: BlockBox | BlockMinMaxBox = BlockBox(origin=origin, size=size)
+        elif has_min_max:
+            if min is None or max is None:
+                raise ValueError("BlockCollisionBox.add_box needs both min and max.")
+            box = BlockMinMaxBox(min=min, max=max)
+        else:
+            raise ValueError("BlockCollisionBox.add_box needs origin/size or min/max.")
+        if isinstance(self._value, bool):
+            self._value = [box]
+        else:
+            if type(self._value[0]) is not type(box):
+                raise ValueError(
+                    "BlockCollisionBox cannot mix origin/size boxes with min/max boxes."
+                )
+            self._value.append(box)
+        return self
+
+    def set_voxel_shape(
+        self,
+        voxel_shape: VoxelShape | None = None,
+        *,
+        blockbench: str | None = None,
+        collection: str | None = None,
+    ) -> Self:
+        """[BETA] Uses a voxel shape as the collision shape instead of boxes.
+
+        Example:
+            >>> BlockCollisionBox().set_voxel_shape(blockbench="lantern")
+
+        Args:
+            voxel_shape (VoxelShape, optional): A voxel shape built in code, queued for export.
+            blockbench (str, optional): The Blockbench model whose bounding boxes build the shape, the same shape `block_culling(culling_shape="custom")` uses.
+            collection (str, optional): The collection of the Blockbench model to build the shape from.
+
+        Give either `voxel_shape` or `blockbench`.
+        """
+        if not self.enabled:
+            raise ValueError("BlockCollisionBox sets options while enabled is False.")
+        if isinstance(self._value, list):
+            raise ValueError(
+                "BlockCollisionBox takes either boxes or a voxel shape, not both."
+            )
+        if (voxel_shape is None) == (blockbench is None):
+            raise ValueError(
+                "BlockCollisionBox.set_voxel_shape takes either voxel_shape or blockbench."
+            )
+        if blockbench is not None:
+            model = _Blockbench(blockbench, _BlockBenchSource.BLOCK)
+            voxel_shape = model.model.queue_voxel_shape(collection)
+        elif collection is not None:
+            raise ValueError(
+                "BlockCollisionBox.set_voxel_shape: collection only applies to Blockbench models."
+            )
+        else:
+            voxel_shape.queue()
+        self._value = voxel_shape.shape_identifier
         return self
 
     def __validate__(self) -> None:
-        _BlockBoxComponent.__validate__(self)
-        if self._boxes and self.origin is None:
-            raise ValueError("BlockCollisionBox needs origin and size to add boxes.")
-        for box in self._boxes:
-            self._check_box(box.origin, box.size)
+        if isinstance(self._value, str):
+            require_experimental("BlockCollisionBox.set_voxel_shape")
+        elif isinstance(self._value, list) and self._value:
+            if isinstance(self._value[0], BlockMinMaxBox):
+                require_experimental("BlockCollisionBox min/max")
+                if not CONFIG._PREVIEW:
+                    raise ValueError(
+                        "BlockCollisionBox min/max is only supported in preview builds."
+                    )
+            else:
+                for box in self._value:
+                    self._check_box(box.origin, box.size)
 
     @staticmethod
-    def _to_min_max(box: dict[str, Any]) -> Any:
-        adjusted = [o + shift for o, shift in zip(box["origin"], (8, 0, 8))]
-        end = [a + s for a, s in zip(adjusted, box["size"])]
+    def _to_min_max(box: BlockBox) -> BlockMinMaxBox:
+        adjusted = [o + shift for o, shift in zip(box.origin, (8, 0, 8))]
+        end = [a + s for a, s in zip(adjusted, box.size)]
         low = [min(a, e) for a, e in zip(adjusted, end)]
         high = [max(a, e) for a, e in zip(adjusted, end)]
-        return {
-            "min": [16 - high[0], low[1], low[2]],
-            "max": [16 - low[0], high[1], high[2]],
-        }
+        return BlockMinMaxBox(
+            min=(16 - high[0], low[1], low[2]),
+            max=(16 - low[0], high[1], high[2]),
+        )
 
     @classmethod
     def _warn_deprecated(cls) -> None:
@@ -517,22 +651,10 @@ class BlockCollisionBox(_BlockBoxComponent):
         click.echo(
             click.style(
                 "[WARN]: BlockCollisionBox origin and size are deprecated in the beta. Anvil "
-                "writes them as min and max; use anvil.beta.blocks.components."
-                "BlockCollisionBox instead.",
+                "writes them as min and max; pass min and max instead.",
                 fg="red",
             )
         )
-
-    def __json__(self) -> Any:
-        payload = _Switchable.__json__(self)
-        box = payload[self.identifier]
-        if not isinstance(box, dict):
-            return payload
-        boxes = [box, *(extra.__json__() for extra in self._boxes)]
-        if CONFIG._PREVIEW:
-            self._warn_deprecated()
-            boxes = [self._to_min_max(b) for b in boxes]
-        return {self.identifier: boxes}
 
 
 class BlockConnectionRule(JsonComponent):
@@ -599,7 +721,7 @@ class BlockCraftingTable(JsonComponent):
         self.table_name = key
 
 
-class BlockDestructibleByExplosion(_Switchable):
+class BlockDestructibleByExplosion(JsonSwitchableComponent):
     """Describes how the block resists explosions.
 
     Args:
@@ -616,7 +738,7 @@ class BlockDestructibleByExplosion(_Switchable):
     )
 
 
-class BlockDestructibleByMining(_Switchable):
+class BlockDestructibleByMining(JsonSwitchableComponent):
     """Describes how long the block takes to mine.
 
     Args:
@@ -758,7 +880,7 @@ class BlockEntityFallOn(JsonComponent):
     )
 
 
-class BlockFlammable(_Switchable):
+class BlockFlammable(JsonSwitchableComponent):
     """Describes how the block catches fire from its neighbours.
 
     Args:
@@ -827,8 +949,8 @@ class BlockGeometry(JsonComponent):
     n_way_visual_rotation: NWayVisualRotation | None = json_field(default=None)
     uv_lock: bool | list[str] | None = json_field(default=None)
     geometry: str = json_field(default=None, init=False, key="identifier")
-    bone_visibility: Annotated[list[BoneVisibility], Unique("bone"), Keyed("bone")] = (
-        json_field(default_factory=list, init=False, omit_default=True)
+    bone_visibility: Annotated[list[BoneVisibility], Keyed("bone")] = json_field(
+        default_factory=list, init=False, omit_default=True
     )
     culling_shape: str | None = json_field(default=None, init=False)
     culling: str | None = json_field(default=None, init=False)
@@ -1049,7 +1171,7 @@ class BlockLightDampening(JsonValueComponent):
 
     identifier = "minecraft:light_dampening"
 
-    value: Annotated[int, RedstoneSignal] = json_field(default=15)
+    value: Annotated[int, LightLevel] = json_field(default=15)
 
 
 class BlockLightEmission(JsonValueComponent):
@@ -1063,7 +1185,7 @@ class BlockLightEmission(JsonValueComponent):
 
     identifier = "minecraft:light_emission"
 
-    value: Annotated[int, RedstoneSignal] = json_field(default=0)
+    value: Annotated[int, LightLevel] = json_field(default=0)
 
 
 class BlockLiquidDetection(JsonComponent):
@@ -1077,8 +1199,8 @@ class BlockLiquidDetection(JsonComponent):
 
     identifier = "minecraft:liquid_detection"
 
-    detection_rules: Annotated[list[LiquidDetectionRule], Length(minimum=1)] = (
-        json_field(default_factory=list)
+    detection_rules: Annotated[list[LiquidDetectionRule], NonEmpty] = json_field(
+        default_factory=list
     )
 
     def add_detection_rule(
@@ -1151,8 +1273,8 @@ class BlockMaterialInstance(JsonValueComponent):
 
     identifier = "minecraft:material_instances"
 
-    instances: Annotated[list[MaterialInstance], Unique("key"), Keyed("key")] = (
-        json_field(default_factory=list)
+    instances: Annotated[list[MaterialInstance], Keyed("key")] = json_field(
+        default_factory=list
     )
 
     def face(
@@ -1418,14 +1540,34 @@ class BlockSelectionBox(_BlockBoxComponent):
     """The area of the block the player's cursor selects. With no box, the full block is selected.
 
     Args:
-        origin (tuple[float, float, float], optional): The minimal corner of the box, in pixels from the bottom centre of the block.
-        size (tuple[float, float, float], optional): The size of the box. The box must stay within (-8, 0, -8) and (8, 16, 8).
         enabled (bool, optional): False makes the block unselectable, written as `false`. Defaults to True.
+
+    Set the selection box with `set_box(origin=..., size=...)`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_selection_box)
     """
 
     identifier = "minecraft:selection_box"
+
+    _value: bool | BlockBox = json_field(default=True, init=False)
+
+    def set_box(
+        self, *, origin: tuple[float, float, float], size: tuple[float, float, float]
+    ) -> Self:
+        """Sets the selection box.
+
+        Args:
+            origin (tuple[float, float, float]): The minimal corner of the box, in pixels from the bottom centre of the block.
+            size (tuple[float, float, float]): The size of the box. Must stay within (-8, 0, -8) and (8, 16, 8).
+        """
+        if not self.enabled:
+            raise ValueError("BlockSelectionBox sets options while enabled is False.")
+        self._value = BlockBox(origin=origin, size=size)
+        return self
+
+    def __validate__(self) -> None:
+        if isinstance(self._value, BlockBox):
+            self._check_box(self._value.origin, self._value.size)
 
 
 class BlockSupport(JsonComponent):

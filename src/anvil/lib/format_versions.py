@@ -5,10 +5,14 @@ MANIFEST_BUILD_PREVIEW: str = "1.26.70"
 
 
 MODULE_MINECRAFT_SERVER: str = "2.11.0"
-MODULE_MINECRAFT_SERVER_PREVIEW: str = "2.12.0-beta"
+MODULE_MINECRAFT_SERVER_EXPERIMENTAL: str = "2.12.0-beta"
+MODULE_MINECRAFT_SERVER_PREVIEW: str = "2.12.0"
+MODULE_MINECRAFT_SERVER_PREVIEW_EXPERIMENTAL: str = "2.13.0-beta"
 
 MODULE_MINECRAFT_SERVER_UI: str = "2.3.0"
-MODULE_MINECRAFT_SERVER_UI_PREVIEW: str = "2.4.0-beta"
+MODULE_MINECRAFT_SERVER_UI_EXPERIMENTAL: str = "2.4.0-beta"
+MODULE_MINECRAFT_SERVER_UI_PREVIEW: str = "2.4.0"
+MODULE_MINECRAFT_SERVER_UI_PREVIEW_EXPERIMENTAL: str = "2.5.0-beta"
 
 MODULE_MINECRAFT_VANILLA_DATA_PREVIEW: str = "1.26.70-preview.26"
 
@@ -53,10 +57,39 @@ LOOT_TABLE_VERSION: str = "1.26.60"
 def build_version() -> str:
     """The format version of the files that follow the Minecraft build: entities, blocks,
     items, recipes, sound definitions, jigsaw structures, biomes, features, feature rules and
-    cubemaps. `MANIFEST_BUILD_PREVIEW` when `build.preview` and `features.experimental` are
-    both on, `MANIFEST_BUILD` otherwise."""
+    cubemaps. `MANIFEST_BUILD_PREVIEW` when `features.preview` is on, `MANIFEST_BUILD`
+    otherwise."""
     from anvil.lib.config import CONFIG
 
-    if CONFIG._PREVIEW and CONFIG._EXPERIMENTAL:
+    if CONFIG._PREVIEW:
         return MANIFEST_BUILD_PREVIEW
     return MANIFEST_BUILD
+
+
+def script_module_versions(
+    preview: bool | None = None, experimental: bool | None = None
+) -> tuple[str, str]:
+    """The `(@minecraft/server, @minecraft/server-ui)` versions for `(preview, experimental)`.
+
+    - Release stable (`preview=False, experimental=False`): stable release modules.
+    - Release experimental (`preview=False, experimental=True`): release `-beta` modules.
+    - Preview stable (`preview=True, experimental=False`): preview RC/stable modules.
+    - Preview experimental (`preview=True, experimental=True`): preview `-beta` modules.
+    """
+    from anvil.lib.config import CONFIG
+
+    is_preview = CONFIG._PREVIEW if preview is None else preview
+    is_experimental = CONFIG._EXPERIMENTAL if experimental is None else experimental
+    if is_preview and is_experimental:
+        return (
+            MODULE_MINECRAFT_SERVER_PREVIEW_EXPERIMENTAL,
+            MODULE_MINECRAFT_SERVER_UI_PREVIEW_EXPERIMENTAL,
+        )
+    if is_preview:
+        return MODULE_MINECRAFT_SERVER_PREVIEW, MODULE_MINECRAFT_SERVER_UI_PREVIEW
+    if is_experimental:
+        return (
+            MODULE_MINECRAFT_SERVER_EXPERIMENTAL,
+            MODULE_MINECRAFT_SERVER_UI_EXPERIMENTAL,
+        )
+    return MODULE_MINECRAFT_SERVER, MODULE_MINECRAFT_SERVER_UI

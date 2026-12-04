@@ -7,7 +7,14 @@ from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.features.feature import Feature, _blocks, _Feature
 from anvil.lib.format_versions import build_version
-from anvil.lib.jsonmodel import BlockId, Chance, InRange, JsonObject, Length, json_field
+from anvil.lib.jsonmodel import (
+    BlockId,
+    Chance,
+    InRange,
+    JsonObject,
+    NonEmpty,
+    json_field,
+)
 
 
 class _MultifaceFeature(_Feature):
@@ -20,9 +27,7 @@ class _MultifaceFeature(_Feature):
     can_place_on_wall: bool = json_field()
     chance_of_spreading: Annotated[float, Chance] = json_field()
     can_place_on: (
-        Annotated[
-            list[Annotated[str | Block | BlockDescriptor, BlockId]], Length(minimum=1)
-        ]
+        Annotated[list[Annotated[str | Block | BlockDescriptor, BlockId]], NonEmpty]
         | None
     ) = None
 

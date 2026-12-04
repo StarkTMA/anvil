@@ -10,16 +10,16 @@ from anvil.__version__ import __version__
 from anvil.lib import scaffold
 from anvil.lib.config import (
     Config,
+    ConfigExportTarget,
     ConfigOption,
     ConfigSection,
+    com_mojang_path,
+    resolve_export_target,
     validate_namespace_project_name,
 )
 from anvil.lib.format_versions import MANIFEST_BUILD
 from anvil.lib.lib import (
     DESKTOP,
-    OUTPUT,
-    PREVIEW_COM_MOJANG,
-    RELEASE_COM_MOJANG,
     AnvilDisplay,
     AnvilIO,
     AnvilValidator,
@@ -74,20 +74,26 @@ def handle_configuration(
     config.add_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_UI, scriptapi)
     config.add_option(ConfigSection.FEATURES, ConfigOption.PBR, False)
     config.add_option(ConfigSection.FEATURES, ConfigOption.RANDOM_SEED, False)
+    config.add_option(ConfigSection.FEATURES, ConfigOption.PREVIEW, preview)
     config.add_option(ConfigSection.FEATURES, ConfigOption.EXPERIMENTAL, False)
 
-    config.add_option(ConfigSection.BUILD, ConfigOption.PREVIEW, preview)
     config.add_option(
         ConfigSection.BUILD, ConfigOption.ENTRY_POINT, "scripts/python/main.py"
     )
     config.add_option(ConfigSection.BUILD, ConfigOption.MINIFY, False)
     config.add_option(ConfigSection.BUILD, ConfigOption.BRARCHIVE, False)
     config.add_option(ConfigSection.BUILD, ConfigOption.ADD_STAMP, True)
-    config.add_option(
-        ConfigSection.BUILD,
-        ConfigOption.LOCAL_EXPORT,
-        sys.platform != "win32",
+    config.add_option(ConfigSection.BUILD, ConfigOption.STRICT_RULES, True)
+    export_target = (
+        ConfigExportTarget.LOCAL.value
+        if sys.platform != "win32"
+        else (
+            ConfigExportTarget.PREVIEW.value
+            if preview
+            else ConfigExportTarget.RELEASE.value
+        )
     )
+    config.add_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET, export_target)
     config.add_option(ConfigSection.BUILD, ConfigOption.MCADDON, False)
     config.add_option(ConfigSection.BUILD, ConfigOption.MCWORLD, False)
     config.add_option(ConfigSection.BUILD, ConfigOption.ZIP, False)
@@ -300,15 +306,10 @@ def init(
     os.chdir(project_name)
     config.save()
     WORKING_DIR = Path.cwd()
-    local_export = (
-        bool(config.get_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT))
-        if config.has_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT)
-        else (sys.platform != "win32")
+    export_target = resolve_export_target(
+        config.get_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET)
     )
-    if local_export or sys.platform != "win32":
-        COM_MOJANG = WORKING_DIR / OUTPUT / "com.mojang"
-    else:
-        COM_MOJANG = PREVIEW_COM_MOJANG if preview else RELEASE_COM_MOJANG
+    COM_MOJANG = com_mojang_path(export_target)
 
     DEV_RES_DIR = COM_MOJANG / "development_resource_packs"
     DEV_BEH_DIR = COM_MOJANG / "development_behavior_packs"

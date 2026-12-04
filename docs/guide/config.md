@@ -48,7 +48,8 @@ What the project's content uses.
 | `scriptapi`    | `bool` | Enable/disable ScriptAPI support.                       | `false` | None        | Yes            |
 | `scriptui`     | `bool` | Enable/disable ScriptAPI/UI support.                    | `false` | None        | Yes            |
 | `pbr`          | `bool` | Enable/disable physically based rendering (PBR) support. | `false` | None        | Yes            |
-| `experimental` | `bool` | Indicates if the project uses experimental features.    | `false` | None        | Yes            |
+| `preview`      | `bool` | Target Minecraft Preview instead of Minecraft Release (controls format versions and enables Preview APIs). | `false` | None | Yes |
+| `experimental` | `bool` | Enable Minecraft experimental features (independent of `preview`; works on both Release and Preview). | `false` | None | Yes |
 | `random_seed`  | `bool` | Enable/disable random seed support.                     | `false` | None        | Yes            |
 
 ### `[BUILD]`
@@ -57,13 +58,13 @@ How the project is built and exported. Debug output is turned on with the `--deb
 
 | Key                | Type   | Description                                                                | Default           | Restriction | Can be Changed |
 | ------------------ | ------ | -------------------------------------------------------------------------- | ----------------- | ----------- | -------------- |
-| `preview`          | `bool` | Whether to generate the project for Minecraft release or preview versions. | `false`           | None        | Yes            |
 | `entry_point`      | `str`  | The main entry point script for the project.                               | `main.py`         | None        | Yes            |
 | `js_bundle_script` | `str`  | The JavaScript bundle script for the project.                              | `node esbuild.js` | None        | Yes            |
 | `minify`           | `bool` | Whether to minify the JavaScript code and JSONs during the build process.  | `false`           | None        | Yes            |
 | `brarchive`        | `bool` | Whether to bake the built packs into `__brarchive/` archives, the way Minecraft's own packs are stored. Turns on `minify` and turns off `add_stamp`. Needs Minecraft 1.26.40 or newer. | `false` | None | Yes |
 | `add_stamp`        | `bool` | Whether to add the Anvil header to generated files.                        | `true`            | None        | Yes            |
-| `local_export`     | `bool` | Whether to export compiled behavior and resource packs to the local `output/com.mojang` folder. Defaults to `false` on Windows and `true` on non-Windows. | `false` (Windows) / `true` (non-Windows) | None | Yes |
+| `strict_rules`     | `bool` | Enable Marketplace-specific and advanced validation rules (reserved; no effect yet). | `true` | None | Yes |
+| `export_target`    | `str`  | Where compiled packs are written: `release` (Minecraft Bedrock `com.mojang`), `preview` (Minecraft Bedrock Preview `com.mojang`), or `local` (`output/com.mojang`). On non-Windows platforms, `release` and `preview` fall back to `local` with a warning. | `release` (Windows) / `local` (non-Windows) | `release`, `preview`, or `local` | Yes |
 | `mcaddon`          | `bool` | Whether every build packages a `.mcaddon`, as with `--mcaddon`.            | `false`           | None        | Yes            |
 | `mcworld`          | `bool` | Whether every build packages a `.mcworld`, as with `--mcworld`.            | `false`           | None        | Yes            |
 | `zip`              | `bool` | Whether every build packages the Marketplace zip, as with `--zip`.         | `false`           | None        | Yes            |
@@ -107,17 +108,18 @@ What Anvil records on its own. You don't need to edit it.
 		"scriptapi": true,
 		"scriptui": true,
 		"pbr": false,
+		"preview": false,
 		"experimental": false,
 		"random_seed": false
 	},
 	"build": {
-		"preview": false,
 		"entry_point": "main.py",
 		"js_bundle_script": "node esbuild.js",
 		"minify": false,
 		"brarchive": false,
 		"add_stamp": true,
-		"local_export": false,
+		"strict_rules": true,
+		"export_target": "release",
 		"mcaddon": false,
 		"mcworld": false,
 		"zip": false,

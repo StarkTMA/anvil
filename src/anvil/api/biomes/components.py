@@ -22,6 +22,7 @@ from anvil.lib.jsonmodel import (
     JsonObject,
     Length,
     MinMax,
+    NonEmpty,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import Dimension, MusicCategory
@@ -54,7 +55,7 @@ class NoiseDescriptor(JsonObject):
 
     name: str = json_field()
     first_octave: int = json_field()
-    amplitudes: Annotated[list[float], Length(minimum=1)] = json_field()
+    amplitudes: Annotated[list[float], NonEmpty] = json_field()
 
 
 class NoiseBlockSpecifier(JsonObject):
@@ -181,11 +182,11 @@ class CappedSurface(Surface):
     )
     ceiling_materials: Annotated[
         list[Annotated[Identifier | Block | BlockDescriptor, BlockId]],
-        Length(minimum=1),
+        NonEmpty,
     ] = json_field()
     floor_materials: Annotated[
         list[Annotated[Identifier | Block | BlockDescriptor, BlockId]],
-        Length(minimum=1),
+        NonEmpty,
     ] = json_field()
 
 
@@ -206,7 +207,7 @@ class NoiseGradientSurface(Surface):
 
     type: str = json_field(default="minecraft:noise_gradient", init=False)
     noise_descriptor: NoiseDescriptor = json_field()
-    noise_block_specifiers: Annotated[list[NoiseBlockSpecifier], Length(minimum=1)] = (
+    noise_block_specifiers: Annotated[list[NoiseBlockSpecifier], NonEmpty] = (
         json_field()
     )
     non_replaceable_blocks: (
@@ -252,9 +253,7 @@ class BiomeReplacement(JsonObject):
         dimension (Dimension, optional): Dimension in which this replacement can happen: 'minecraft:overworld' or 'minecraft:nether'. Defaults to "minecraft:overworld".
     """
 
-    targets: Annotated[list[MinecraftBiomeTypes | str], Length(minimum=1)] = (
-        json_field()
-    )
+    targets: Annotated[list[MinecraftBiomeTypes | str], NonEmpty] = json_field()
     amount: Annotated[float, InRange(0.0, 1.0, min_exclusive=True)] = json_field()
     noise_frequency_scale: Annotated[float, InRange(0.0, 100.0, min_exclusive=True)] = (
         json_field()

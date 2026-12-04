@@ -1,28 +1,36 @@
+import copy
 import shutil
 import sys
 from pathlib import Path
 
 import click
 
-from anvil.lib.config import CONFIG_FILE, Config, ConfigOption, ConfigSection
-from anvil.lib.lib import OUTPUT, PREVIEW_COM_MOJANG, RELEASE_COM_MOJANG
+from anvil.lib.config import (
+    CONFIG_FILE,
+    Config,
+    ConfigExportTarget,
+    ConfigOption,
+    ConfigSection,
+    com_mojang_path,
+    resolve_export_target,
+    upgrade_config_data,
+)
 
 
 def get_project_dev_pack_paths(config: Config) -> list[Path]:
     """Returns the current project's development pack directories."""
-    preview = config.get_option(ConfigSection.BUILD, ConfigOption.PREVIEW)
-    project_name = config.get_option(ConfigSection.PACKAGE, ConfigOption.PROJECT_NAME)
-
-    local_export = (
-        bool(config.get_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT))
-        if config.has_option(ConfigSection.BUILD, ConfigOption.LOCAL_EXPORT)
-        else (sys.platform != "win32")
+    data = copy.deepcopy(config._config)
+    upgrade_config_data(data)
+    project_name = data[ConfigSection.PACKAGE][ConfigOption.PROJECT_NAME]
+    default_target = (
+        ConfigExportTarget.LOCAL.value
+        if sys.platform != "win32"
+        else ConfigExportTarget.RELEASE.value
     )
-
-    if local_export or sys.platform != "win32":
-        com_mojang = Path.cwd() / OUTPUT / "com.mojang"
-    else:
-        com_mojang = PREVIEW_COM_MOJANG if preview else RELEASE_COM_MOJANG
+    raw_target = data.get(ConfigSection.BUILD, {}).get(
+        ConfigOption.EXPORT_TARGET, default_target
+    )
+    com_mojang = com_mojang_path(resolve_export_target(raw_target))
 
     return [
         com_mojang / "development_resource_packs" / f"RP_{project_name}",

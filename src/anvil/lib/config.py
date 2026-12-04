@@ -14,7 +14,7 @@ import click
 import orjson
 
 from anvil.__version__ import __version__
-from anvil.lib.format_versions import MANIFEST_BUILD, MANIFEST_BUILD_PREVIEW
+from anvil.lib.format_versions import MANIFEST_BUILD
 from anvil.lib.lib import (
     PREVIEW_COM_MOJANG,
     RELEASE_COM_MOJANG,
@@ -30,7 +30,7 @@ class ConfigSection(StrEnum):
     - `package`: what the project is: its namespace, names, descriptions and target.
     - `manifest`: what the pack manifests carry: the release version and the UUIDs.
     - `features`: what the project's content uses: Script API, Script UI, PBR,
-      experimental features and the world's random seed.
+      Minecraft Preview, experimental features and the world's random seed.
     - `build`: how the project is built and exported.
     - `anvil`: what Anvil records on its own: the last version check and the latest
       vanilla version it found.
@@ -73,6 +73,7 @@ class ConfigOption(StrEnum):
     RANDOM_SEED = "random_seed"
     LAST_CHECK = "last_check"
     EXPERIMENTAL = "experimental"
+    STRICT_RULES = "strict_rules"
     SCRIPT_MODULE_UUID = "script_module_uuid"
     DATA_MODULE_UUID = "data_module_uuid"
     RESOURCE_MODULE_UUID = "resource_module_uuid"
@@ -82,7 +83,7 @@ class ConfigOption(StrEnum):
     MINIFY = "minify"
     BRARCHIVE = "brarchive"
     ADD_STAMP = "add_stamp"
-    LOCAL_EXPORT = "local_export"
+    EXPORT_TARGET = "export_target"
     MCADDON = "mcaddon"
     MCWORLD = "mcworld"
     ZIP = "zip"
@@ -106,6 +107,19 @@ class ConfigPackageTarget(StrEnum):
 
     WORLD = "world"
     ADDON = "addon"
+
+
+class ConfigExportTarget(StrEnum):
+    """Where Anvil exports development packs.
+
+    - `release`: Minecraft Bedrock release `com.mojang` folder (Windows).
+    - `preview`: Minecraft Bedrock Preview `com.mojang` folder (Windows).
+    - `local`: the project's local `output/com.mojang` folder.
+    """
+
+    RELEASE = "release"
+    PREVIEW = "preview"
+    LOCAL = "local"
 
 
 CONFIG_FILE = Path("anvilconfig.json")
@@ -337,11 +351,11 @@ class AnvilConfig:
     _RANDOM_SEED: bool = _option(
         ConfigSection.FEATURES, ConfigOption.RANDOM_SEED, False
     )
+    _PREVIEW: bool = _option(ConfigSection.FEATURES, ConfigOption.PREVIEW, False)
     _EXPERIMENTAL: bool = _option(
         ConfigSection.FEATURES, ConfigOption.EXPERIMENTAL, False
     )
 
-    _PREVIEW: bool = _option(ConfigSection.BUILD, ConfigOption.PREVIEW, False)
     _ENTRY_POINT: str = _option(
         ConfigSection.BUILD, ConfigOption.ENTRY_POINT, "scripts/python/main.py"
     )
@@ -354,10 +368,15 @@ class AnvilConfig:
     _MINIFY: bool = _option(ConfigSection.BUILD, ConfigOption.MINIFY, False)
     _BRARCHIVE: bool = _option(ConfigSection.BUILD, ConfigOption.BRARCHIVE, False)
     _ADD_STAMP: bool = _option(ConfigSection.BUILD, ConfigOption.ADD_STAMP, True)
-    _LOCAL_EXPORT: bool = _option(
+    _STRICT_RULES: bool = _option(ConfigSection.BUILD, ConfigOption.STRICT_RULES, True)
+    _EXPORT_TARGET: str = _option(
         ConfigSection.BUILD,
-        ConfigOption.LOCAL_EXPORT,
-        factory=lambda: sys.platform != "win32",
+        ConfigOption.EXPORT_TARGET,
+        factory=lambda: (
+            ConfigExportTarget.LOCAL.value
+            if sys.platform != "win32"
+            else ConfigExportTarget.RELEASE.value
+        ),
     )
     _MCADDON: bool = _option(ConfigSection.BUILD, ConfigOption.MCADDON, False)
     _MCWORLD: bool = _option(ConfigSection.BUILD, ConfigOption.MCWORLD, False)
@@ -387,12 +406,7 @@ class AnvilConfig:
             raise ValueError(
                 f"Invalid package target '{self._TARGET}'. Must be one of {list(ConfigPackageTarget)}."
             )
-        if self._EXPERIMENTAL and not self._PREVIEW:
-            raise ValueError(
-                "features.experimental needs build.preview: experimental components use format "
-                f"{MANIFEST_BUILD_PREVIEW}, which only preview Minecraft loads."
-            )
-        self._LOCAL_EXPORT = bool(self._LOCAL_EXPORT) or sys.platform != "win32"
+        self._EXPORT_TARGET = resolve_export_target(self._EXPORT_TARGET).value
         validate_namespace_project_name(
             self.NAMESPACE, self.PROJECT_NAME, self._TARGET == ConfigPackageTarget.ADDON
         )
@@ -416,16 +430,18 @@ class AnvilConfig:
                 options other than the package ones get their default.
 
         Raises:
-            ValueError: A package option is missing, the release is not X.X.X, or the target
+            ValueError: A package option is missing, the release is not X.X.X, or a target
                 is unknown.
         """
+        upgraded = copy.deepcopy(data)
+        upgrade_config_data(upgraded)
         values = {}
         for option in fields(cls):
             if not option.metadata:
                 continue
             section, name = option.metadata["section"], option.metadata["name"]
-            if name in data.get(section, {}):
-                values[option.name] = data[section][name]
+            if name in upgraded.get(section, {}):
+                values[option.name] = upgraded[section][name]
             elif option.default is MISSING and option.default_factory is MISSING:
                 raise ValueError(
                     f"Missing '{name}' in the '{section}' section of anvilconfig.json."
@@ -455,9 +471,7 @@ class AnvilConfig:
     @property
     def _COM_MOJANG(self) -> Path:
         """The `com.mojang` folder the packs are exported to."""
-        if self._LOCAL_EXPORT:
-            return Path.cwd() / "output" / "com.mojang"
-        return PREVIEW_COM_MOJANG if self._PREVIEW else RELEASE_COM_MOJANG
+        return com_mojang_path(resolve_export_target(self._EXPORT_TARGET))
 
     @property
     def RP_PATH(self) -> Path:
@@ -482,22 +496,138 @@ class AnvilConfig:
 CONFIG: AnvilConfig = object.__new__(AnvilConfig)
 
 
-class BetaError(ValueError):
-    """A feature of Minecraft beta (preview) releases used without `features.experimental`."""
+def resolve_export_target(target: str) -> ConfigExportTarget:
+    """Validates `target` as a `ConfigExportTarget` and falls back to `local` on non-Windows.
+
+    Args:
+        target (str): One of `release`, `preview`, or `local`.
+
+    Raises:
+        ValueError: When `target` is not one of the three allowed export targets.
+    """
+    if target not in ConfigExportTarget:
+        allowed = [member.value for member in ConfigExportTarget]
+        raise ValueError(f"Invalid export target '{target}'. Must be one of {allowed}.")
+    resolved = ConfigExportTarget(target)
+    if sys.platform != "win32" and resolved != ConfigExportTarget.LOCAL:
+        click.echo(
+            click.style(
+                f"[WARNING]: export_target '{resolved.value}' is only supported on Windows; "
+                "falling back to 'local'.",
+                fg="yellow",
+            )
+        )
+        return ConfigExportTarget.LOCAL
+    return resolved
+
+
+def com_mojang_path(target: ConfigExportTarget) -> Path:
+    """The `com.mojang` folder for `target`."""
+    if target == ConfigExportTarget.LOCAL:
+        return Path.cwd() / "output" / "com.mojang"
+    if target == ConfigExportTarget.PREVIEW:
+        return PREVIEW_COM_MOJANG
+    return RELEASE_COM_MOJANG
+
+
+def upgrade_config_data(data: dict[str, dict[str, Any]]) -> bool:
+    """Upgrades legacy `anvilconfig.json` entries in place and deletes obsolete Anvil options.
+
+    - Moves `build.preview` to `features.preview`.
+    - Replaces `build.local_export` with `build.export_target` (`release`, `preview`, or `local`).
+    - Removes unknown keys from Anvil's managed sections (`package`, `manifest`, `features`,
+      `build`, `anvil`) while leaving custom sections untouched.
+
+    Returns:
+        bool: True if `data` was modified.
+    """
+    changed = False
+    build = data.get(ConfigSection.BUILD)
+    if isinstance(build, dict):
+        if ConfigOption.PREVIEW in build:
+            features = data.setdefault(ConfigSection.FEATURES, {})
+            if ConfigOption.PREVIEW not in features:
+                features[ConfigOption.PREVIEW] = bool(build[ConfigOption.PREVIEW])
+            del build[ConfigOption.PREVIEW]
+            changed = True
+        if "local_export" in build:
+            if ConfigOption.EXPORT_TARGET not in build:
+                local_export = bool(build["local_export"])
+                preview = bool(
+                    data.get(ConfigSection.FEATURES, {}).get(
+                        ConfigOption.PREVIEW, False
+                    )
+                )
+                if local_export:
+                    target = ConfigExportTarget.LOCAL.value
+                elif preview:
+                    target = ConfigExportTarget.PREVIEW.value
+                else:
+                    target = ConfigExportTarget.RELEASE.value
+                build[ConfigOption.EXPORT_TARGET] = target
+            del build["local_export"]
+            changed = True
+
+    valid_by_section: dict[str, set[str]] = {
+        section.value: set() for section in ConfigSection
+    }
+    for option in fields(AnvilConfig):
+        if option.metadata:
+            valid_by_section[option.metadata["section"].value].add(
+                option.metadata["name"].value
+            )
+    for section_name, valid_keys in valid_by_section.items():
+        section_data = data.get(section_name)
+        if not isinstance(section_data, dict):
+            continue
+        obsolete = [key for key in section_data if key not in valid_keys]
+        for key in obsolete:
+            del section_data[key]
+            changed = True
+
+    return changed
+
+
+class PreviewError(ValueError):
+    """A feature of Minecraft Preview releases used without `features.preview`."""
+
+
+class ExperimentalError(ValueError):
+    """An experimental feature used without `features.experimental`."""
+
+
+BetaError = ExperimentalError
+
+
+def require_preview(feature: str) -> None:
+    """Refuses a feature of Minecraft Preview releases unless `features.preview` is on.
+    Prefer the `@preview` decorator or `json_field(..., preview=True)` of `anvil.lib.jsonmodel`.
+
+    Args:
+        feature (str): What is used, for the error: a class name, `Class.field`, or `Class.method`.
+
+    Raises:
+        PreviewError: When `features.preview` is off.
+    """
+    if not CONFIG._PREVIEW:
+        raise PreviewError(
+            f"{feature} requires Minecraft Preview: turn on features.preview in anvilconfig.json."
+        )
 
 
 def require_experimental(feature: str) -> None:
-    """Refuses a feature of Minecraft beta (preview) releases unless `features.experimental`
-    is on. Prefer the `@beta` decorator of `anvil.lib.jsonmodel`, which calls it.
+    """Refuses an experimental feature unless `features.experimental` is on.
+    Prefer the `@experimental` decorator or `json_field(..., experimental=True)` of
+    `anvil.lib.jsonmodel`.
 
     Args:
-        feature (str): What is used, for the error: a class name or `Class.method`.
+        feature (str): What is used, for the error: a class name, `Class.field`, or `Class.method`.
 
     Raises:
-        BetaError: When `features.experimental` is off.
+        ExperimentalError: When `features.experimental` is off.
     """
     if not CONFIG._EXPERIMENTAL:
-        raise BetaError(
+        raise ExperimentalError(
             f"{feature} is experimental: turn on features.experimental in anvilconfig.json."
         )
 
@@ -505,14 +635,17 @@ def require_experimental(feature: str) -> None:
 def load_project() -> AnvilConfig:
     """Loads the project in the current folder.
 
-    Asks for the missing package options, writes them and the defaults of other missing
-    options to `anvilconfig.json`, shows the project banner, checks for new versions
-    once a day and, when run with `--clean`, deletes the development packs.
+    Upgrades legacy options and prunes obsolete keys in `anvilconfig.json`, asks for missing
+    package options, writes defaults of other missing options, shows the project banner,
+    checks for new versions once a day and, when run with `--clean`, deletes the development
+    packs.
 
     Returns:
         AnvilConfig: The project's settings.
     """
     file = Config()
+    if upgrade_config_data(file._config):
+        file.save()
     options = [option for option in fields(AnvilConfig) if option.metadata]
     for option in options:
         section, name = option.metadata["section"], option.metadata["name"]

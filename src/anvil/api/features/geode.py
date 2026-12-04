@@ -12,7 +12,7 @@ from anvil.lib.jsonmodel import (
     Chance,
     InRange,
     JsonObject,
-    Length,
+    NonEmpty,
     NonNegative,
     json_field,
 )
@@ -29,9 +29,7 @@ class _GeodeFeature(_Feature):
     middle_layer: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     outer_layer: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     inner_placements: (
-        Annotated[
-            list[Annotated[str | Block | BlockDescriptor, BlockId]], Length(minimum=1)
-        ]
+        Annotated[list[Annotated[str | Block | BlockDescriptor, BlockId]], NonEmpty]
         | None
     ) = None
     min_outer_wall_distance: Annotated[int, InRange(1, 10)] = json_field()

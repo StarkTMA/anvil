@@ -12,15 +12,14 @@ from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
     AtLeastOne,
-    BlockId,
     BlockSpecifier,
     Chance,
     Identifier,
+    IdentifierObject,
     InRange,
     JsonFile,
     JsonObject,
     NonNegative,
-    Wrapped,
     json_field,
 )
 from anvil.lib.lib import Directory, salt_from_str
@@ -74,9 +73,7 @@ class _BlockPredicate(JsonObject):
         | None
     ) = None
     block: str | None = None
-    block_state: (
-        Annotated[str | Block | BlockDescriptor, BlockId, BlockSpecifier] | None
-    ) = None
+    block_state: Annotated[str | Block | BlockDescriptor, BlockSpecifier] | None = None
     probability: Annotated[float, Chance] | None = None
     tag: str | None = None
 
@@ -269,9 +266,7 @@ class _ProcessorRule(JsonObject):
     position_predicate: _PositionPredicate = json_field(
         default_factory=_PositionPredicate
     )
-    output_state: (
-        Annotated[str | Block | BlockDescriptor, BlockId, BlockSpecifier] | None
-    ) = None
+    output_state: Annotated[str | Block | BlockDescriptor, BlockSpecifier] | None = None
     block_entity_modifier: _BlockEntityModifier = json_field(
         default_factory=_BlockEntityModifier
     )
@@ -428,7 +423,7 @@ class _ProcessorList(JsonObject, _ProcessorBuilder):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     processors: list[
         _BlockIgnoreProcessor
         | _ProtectedBlocksProcessor
@@ -645,7 +640,7 @@ class _Jigsaw(JsonObject):
         "start_height",
     )
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     biome_filters: list[Filter] = json_field(default_factory=list)
     step: (
         Literal[
@@ -854,7 +849,7 @@ class _TemplatePool(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description",)
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     elements: list[_PoolElementEntry] = json_field(default_factory=list)
     fallback: str | None = None
 
@@ -982,7 +977,7 @@ class _StructureSet(JsonObject):
 
     __required__: ClassVar[tuple[str, ...]] = ("description", "placement")
 
-    description: Annotated[Identifier, Wrapped("identifier")] | None = None
+    description: Annotated[Identifier, IdentifierObject] | None = None
     placement: _RandomSpreadPlacement = json_field(
         default_factory=_RandomSpreadPlacement
     )

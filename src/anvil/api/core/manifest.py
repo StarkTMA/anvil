@@ -9,17 +9,15 @@ from anvil.lib.format_versions import (
     MANIFEST_BUILD,
     MANIFEST_BUILD_PREVIEW,
     MANIFEST_VERSION,
-    MODULE_MINECRAFT_SERVER,
-    MODULE_MINECRAFT_SERVER_PREVIEW,
-    MODULE_MINECRAFT_SERVER_UI,
-    MODULE_MINECRAFT_SERVER_UI_PREVIEW,
     WORLD_TEMPLATE_MANIFEST_VERSION,
+    script_module_versions,
 )
 from anvil.lib.jsonmodel import (
     JsonFile,
     JsonObject,
     JsonValue,
     Length,
+    NonEmpty,
     Positive,
     json_field,
 )
@@ -80,7 +78,7 @@ class _ManifestDependency(JsonObject):
 class _ManifestMetadata(JsonObject):
     """The `metadata` of a manifest. Unset keys are left out."""
 
-    authors: Annotated[list[str], Length(minimum=1)] = json_field()
+    authors: Annotated[list[str], NonEmpty] = json_field()
     license: str | None = None
     url: str | None = None
     product_type: Literal["addon"] | None = None
@@ -142,9 +140,7 @@ class _DropdownSetting(JsonObject):
     type: Literal["dropdown"] = json_field(default="dropdown", init=False)
     name: str = json_field()
     text: str = json_field()
-    options: Annotated[list[_DropdownOption], Length(minimum=2, maximum=20)] = (
-        json_field()
-    )
+    options: Annotated[list[_DropdownOption], Length(2, 20)] = json_field()
     default: str = json_field()
 
     def __validate__(self) -> None:
@@ -160,10 +156,8 @@ class _MultiSelectSetting(JsonObject):
     type: Literal["multiselect"] = json_field(default="multiselect", init=False)
     name: str = json_field()
     text: str = json_field()
-    options: Annotated[list[_DropdownOption], Length(minimum=2, maximum=20)] = (
-        json_field()
-    )
-    defaults: Annotated[list[str], Length(minimum=1, maximum=20)] = json_field()
+    options: Annotated[list[_DropdownOption], Length(2, 20)] = json_field()
+    defaults: Annotated[list[str], Length(1, 20)] = json_field()
     selection_text: str | None = None
 
     def __validate__(self) -> None:
@@ -548,7 +542,7 @@ class ManifestBP(_PackManifest):
         if self._queued:
             return self
         if CONFIG._SCRIPT_API:
-            preview = CONFIG._PREVIEW and CONFIG._EXPERIMENTAL
+            server_version, server_ui_version = script_module_versions()
             self._document.add_module(
                 "script",
                 CONFIG._SCRIPT_MODULE_UUID,
@@ -558,16 +552,12 @@ class ManifestBP(_PackManifest):
             )
             self._document.add_module_dependency(
                 "@minecraft/server",
-                MODULE_MINECRAFT_SERVER_PREVIEW if preview else MODULE_MINECRAFT_SERVER,
+                server_version,
             )
             if CONFIG._SCRIPT_UI:
                 self._document.add_module_dependency(
                     "@minecraft/server-ui",
-                    (
-                        MODULE_MINECRAFT_SERVER_UI_PREVIEW
-                        if preview
-                        else MODULE_MINECRAFT_SERVER_UI
-                    ),
+                    server_ui_version,
                 )
         self._addon_target()
         self._brarchive()

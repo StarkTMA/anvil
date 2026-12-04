@@ -13,6 +13,7 @@ from anvil.lib.jsonmodel import (
     BlockId,
     BlockObject,
     Chance,
+    ComponentGroupName,
     EffectName,
     EntityId,
     EventName,
@@ -149,7 +150,7 @@ class InsideBlockWatch(JsonObject):
         exited_block_event (EventTrigger | str, optional): Event to run when the entity exits the block.
     """
 
-    block: Annotated[str | Block | BlockDescriptor, BlockId, BlockObject] = json_field()
+    block: Annotated[str | Block | BlockDescriptor, BlockObject] = json_field()
     entered_block_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
         default=None
     )
@@ -177,9 +178,7 @@ class KnockbackPreset(JsonObject):
     horizontal_power: float | None = json_field(default=None)
     vertical_power: float | None = json_field(default=None)
     vertical_velocity_cap: float | None = json_field(default=None)
-    slowdown_scale: Annotated[float, InRange(maximum=1)] | None = json_field(
-        default=None
-    )
+    slowdown_scale: Annotated[float, Chance] | None = json_field(default=None)
     knockback_mode: Literal["relative_horizontal", "hit_direction"] | None = json_field(
         default=None
     )
@@ -2059,8 +2058,8 @@ class EntityTransformation(JsonComponent):
     identifier = "minecraft:transformation"
 
     into: Annotated[str | Entity, EntityId] = json_field()
-    add: Annotated[list[str], Wrapped("component_groups")] = json_field(
-        default_factory=list, omit_default=True
+    add: Annotated[list[str], ComponentGroupName, Wrapped("component_groups")] = (
+        json_field(default_factory=list, omit_default=True)
     )
     begin_transform_sound: list[str] | None = json_field(default=None)
     delay: float | TransformationDelay | None = json_field(default=None)

@@ -162,7 +162,7 @@ def test_ai_goal_ranges_and_triggers():
     assert payload(timer) == {
         "cooldown_range": {"min": 5, "max": 10},
         "duration_range": 2,
-        "on_end": {"event": "ended", "target": "self"},
+        "on_end": {"event": "test:ended", "target": "self"},
     }
     assert payload(EntityAIRandomLookAround(look_time=(2, 4))) == {
         "look_time": {"min": 2, "max": 4}
@@ -175,10 +175,10 @@ def test_ai_goal_ranges_and_triggers():
     )
     assert AnvilIO._normalize_json_like(payload(home)) == {
         "on_home": [
-            {"event": "home", "target": "self"},
-            {"event": "arrived", "target": "self"},
+            {"event": "test:home", "target": "self"},
+            {"event": "test:arrived", "target": "self"},
         ],
-        "on_failed": {"event": "lost", "target": "self"},
+        "on_failed": {"event": "test:lost", "target": "self"},
     }
 
 
@@ -208,7 +208,7 @@ def test_ai_goal_summon_and_send_event():
     send = EntityAISendEvent().add_event_choice(weight=1, particle_color="#FFB38033")
     send.event_choices[0].add_step(event="wololo", base_delay=1)
     assert payload(send)["event_choices"][0]["sequence"] == [
-        {"event": "wololo", "base_delay": 1}
+        {"event": "test:wololo", "base_delay": 1}
     ]
 
 
@@ -404,7 +404,7 @@ def test_entity_trigger_components():
     on_death = EntityOnDeath(event="die", target=FilterSubject.Holder)
     assert isinstance(on_death, EventTrigger)
     assert on_death.__json__() == {
-        "minecraft:on_death": {"event": "die", "target": "holder"}
+        "minecraft:on_death": {"event": "test:die", "target": "holder"}
     }
     assert EntityOnTargetEscape.identifier == "minecraft:on_target_escape"
 
@@ -416,8 +416,8 @@ def test_entity_event_parts():
 
     sittable = EntitySittable(sit_event="sit", stand_event=EventTrigger(event="stand"))
     assert payload(sittable) == {
-        "sit_event": {"event": "sit", "target": "self"},
-        "stand_event": {"event": "stand"},
+        "sit_event": {"event": "test:sit", "target": "self"},
+        "stand_event": {"event": "test:stand"},
     }
 
     giveable = EntityGiveable(
@@ -425,7 +425,7 @@ def test_entity_event_parts():
     ).add_items("minecraft:apple", "minecraft:bread")
     assert payload(giveable) == {
         "items": ["minecraft:apple", "minecraft:bread"],
-        "on_give": {"event": "given", "target": "self"},
+        "on_give": {"event": "test:given", "target": "self"},
     }
 
 
@@ -437,7 +437,7 @@ def test_entity_environment_sensor_triggers():
         event="wet", filters=Filter.in_water(True)
     )
     exported = payload(sensor)
-    assert exported["triggers"][0]["event"] == "wet"
+    assert exported["triggers"][0]["event"] == "test:wet"
     assert isinstance(exported["triggers"][0]["filters"], Filter)
 
 
@@ -449,7 +449,7 @@ def test_entity_on_equipment_changed_slots():
 
     changed = EntityOnEquipmentChanged().add_slot(slot=Slots.Head, on_equip="hat_on")
     assert payload(changed) == {
-        "slots": [{"slot": "slot.armor.head", "on_equip": "hat_on"}]
+        "slots": [{"slot": "slot.armor.head", "on_equip": "test:hat_on"}]
     }
     changed.add_slot(slot=Slots.Head, on_unequip="hat_off")
     with pytest.raises(ValueError):
@@ -494,7 +494,11 @@ def test_entity_damage_sensor_triggers():
     assert payload(sensor) == {
         "triggers": [
             {"deals_damage": "no"},
-            {"cause": "fall", "deals_damage": "no", "on_damage": {"event": "landed"}},
+            {
+                "cause": "fall",
+                "deals_damage": "no",
+                "on_damage": {"event": "test:landed"},
+            },
         ]
     }
 
@@ -506,7 +510,7 @@ def test_entity_timer_time_or_choices():
 
     timer = EntityTimer(time_down_event="ring", time=(1, 3), looping=False)
     assert payload(timer) == {
-        "time_down_event": {"event": "ring", "target": "self"},
+        "time_down_event": {"event": "test:ring", "target": "self"},
         "looping": False,
         "time": {"min": 1, "max": 3},
     }
@@ -565,7 +569,7 @@ def test_entity_inside_block_notifier_block_object():
         "block_list": [
             {
                 "block": {"name": "minecraft:bubble_column"},
-                "entered_block_event": {"event": "in", "target": "self"},
+                "entered_block_event": {"event": "test:in", "target": "self"},
             }
         ]
     }
@@ -675,7 +679,7 @@ def test_entity_transformation():
     ).add_component_groups("converted")
     assert payload(transformation) == {
         "into": "minecraft:zombie<minecraft:entity_spawned>",
-        "add": {"component_groups": ["converted"]},
+        "add": {"component_groups": ["test:converted"]},
         "delay": {"value": 10, "block_types": ["minecraft:iron_bars"]},
     }
     assert payload(EntityTransformation(into="minecraft:zombie", delay=5)) == {
@@ -717,7 +721,7 @@ def test_entity_interact():
         "interactions": [
             {
                 "add_items": {"table": "loot_tables/a.json"},
-                "on_interact": {"event": "fed", "target": "self"},
+                "on_interact": {"event": "test:fed", "target": "self"},
                 "repair_entity_item": {"slot": "slot.weapon.mainhand", "amount": 5},
                 "spawn_items": {"table": "loot_tables/b.json"},
                 "swing": False,
@@ -740,7 +744,10 @@ def test_entity_genetics():
                 "allele_range": {"range_min": 0, "range_max": 3},
                 "genetic_variants": [
                     {
-                        "birth_event": {"event": "set_variant_1", "target": "self"},
+                        "birth_event": {
+                            "event": "test:set_variant_1",
+                            "target": "self",
+                        },
                         "main_allele": 1,
                     }
                 ],
@@ -790,7 +797,7 @@ def test_entity_ageable_feed_items():
     assert payload(ageable) == {
         "duration": 1200,
         "feed_items": ["minecraft:wheat", {"item": "minecraft:carrot", "growth": 0.1}],
-        "grow_up": {"event": "grow_up", "target": "self"},
+        "grow_up": {"event": "test:grow_up", "target": "self"},
     }
 
 
@@ -973,8 +980,8 @@ def test_filter_has_component_takes_component_classes():
 def test_entity_sensor_subsensor_event_is_a_name():
     from anvil.api.actors.components import EntitySensor
 
-    sensor = EntitySensor().add_subsensor(event="stark:seen", range=(2, 2))
-    assert str(sensor.__json__()).count("'event': 'stark:seen'") == 1
+    sensor = EntitySensor().add_subsensor(event="test:seen", range=(2, 2))
+    assert str(sensor.__json__()).count("'event': 'test:seen'") == 1
 
 
 def test_part_builders_match_constructor_parts():
@@ -1251,7 +1258,7 @@ def test_internal_event_responses_are_unavailable(monkeypatch, experimental):
         "events"
     ]
     assert events["minecraft:entity_spawned"] == {
-        "add": {"component_groups": ["adult"]},
+        "add": {"component_groups": ["test:adult"]},
         "sequence": [{"randomize": [{"weight": 1}]}],
     }
 
@@ -1296,7 +1303,7 @@ def test_beta_summon_entity(monkeypatch):
                         "shape": "sphere",
                         "size": 3,
                         "facing": "up",
-                        "on_step_start": "started",
+                        "on_step_start": "test:started",
                         "random_offset": [1, 0.5],
                         "randomize_rotation": True,
                         "shape_y_offset": 2,
@@ -1379,7 +1386,10 @@ def test_beta_on_collision(monkeypatch):
     )
     collision.add_trigger(event="bumped")
     exported = AnvilIO._normalize_json_like(payload(collision))
-    assert exported["triggers"][1] == {"event": "bumped", "collides_with": "entity"}
+    assert exported["triggers"][1] == {
+        "event": "test:bumped",
+        "collides_with": "entity",
+    }
     assert exported["triggers"][0]["target"] == "other"
     assert exported["triggers"][0]["trigger_mode"] == "continuous"
     assert exported["triggers"][0]["filters"]["subject"] == "other"

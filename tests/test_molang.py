@@ -763,7 +763,15 @@ class TestQuery:
             Query.GetEquippedItemName(5)
 
     def test_HadComponentGroup(self):
-        assert str(Query.HadComponentGroup("adult")) == "q.had_component_group('adult')"
+        with config.override(NAMESPACE="myns"):
+            assert (
+                str(Query.HadComponentGroup("adult"))
+                == "q.had_component_group('myns:adult')"
+            )
+            assert (
+                str(Query.HadComponentGroup("minecraft:adult"))
+                == "q.had_component_group('minecraft:adult')"
+            )
 
     def test_HasAnyFamily(self):
         assert (

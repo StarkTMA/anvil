@@ -1,7 +1,7 @@
 """The behavior pack's `biomes/<biome>.biome.json`: a server biome, its description and
 components."""
 
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, ClassVar
 
 from anvil.api.biomes.components import BiomeClientComponent
 from anvil.api.biomes.description import _BiomeDescription
@@ -9,9 +9,9 @@ from anvil.api.core.components import ComponentGroup
 from anvil.lib.config import Pack
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
-    Encoded,
     JsonFile,
     JsonObject,
+    Payload,
     json_field,
     validate_components,
 )
@@ -22,16 +22,12 @@ __all__ = ["BiomeServer"]
 # region Parts
 
 
-def _components(group: ComponentGroup) -> Any:
-    return group.__payload__()
-
-
 class _BiomeServer(JsonObject):
     """The `minecraft:biome` body."""
 
     description: _BiomeDescription = json_field(default_factory=_BiomeDescription)
-    components: Annotated[ComponentGroup, Encoded(_components, {"type": "object"})] = (
-        json_field(default_factory=lambda: ComponentGroup(name="components"))
+    components: Annotated[ComponentGroup, Payload] = json_field(
+        default_factory=lambda: ComponentGroup(name="components")
     )
 
 

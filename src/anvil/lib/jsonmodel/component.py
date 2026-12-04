@@ -1,7 +1,9 @@
 """The `JsonComponent` base class: a `JsonObject` that is a Minecraft component.
 
-`JsonValueComponent` is a component written as `{identifier: value}`, `JsonCustomComponent` is
-the base of custom components, and `ComponentPlacement` says where a component may go.
+`JsonValueComponent` is a component written as `{identifier: value}`,
+`JsonSwitchableComponent` is a component that can also be written as `true` or `false`,
+`JsonCustomComponent` is the base of custom components, and `ComponentPlacement` says where
+a component may go.
 
 A component has an `identifier` (its JSON key, such as `"minecraft:climate"`) and exports as
 `{identifier: payload}`. Every concrete subclass must set `identifier`; shared bases are declared
@@ -17,6 +19,7 @@ from __future__ import annotations
 from enum import Flag, auto
 from typing import Any, ClassVar
 
+from .fields import json_field
 from .identifier import Identifier
 from .object import JsonObject, only_schema, only_value
 
@@ -114,3 +117,32 @@ class JsonValueComponent(JsonComponent, abstract=True):
         cls, definitions: dict[str, dict[str, Any]]
     ) -> dict[str, Any]:
         return only_schema(cls, definitions)
+
+
+class JsonSwitchableComponent(JsonComponent, abstract=True):
+    """A component that can be written as `false` to turn its behaviour off, and is written as
+    `true` when none of its options are set.
+    """
+
+    enabled: bool = json_field(default=True, exclude=True)
+
+    def __json__(self) -> dict[str, Any]:
+        payload = JsonObject.__json__(self)
+        if not self.enabled:
+            if payload:
+                raise ValueError(
+                    f"{type(self).__name__} sets options while enabled is False."
+                )
+            return {self.identifier: False}
+        return {self.identifier: payload or True}
+
+    @classmethod
+    def __payload_schema__(
+        cls, definitions: dict[str, dict[str, Any]]
+    ) -> dict[str, Any]:
+        return {
+            "anyOf": [
+                {"type": "boolean"},
+                JsonObject.__schema_body__.__func__(cls, definitions),
+            ]
+        }

@@ -1,4 +1,4 @@
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
@@ -11,7 +11,7 @@ from anvil.api.world.loot_tables import LootTable
 from anvil.api.world.trade_tables import TradeTable
 from anvil.lib.config import CONFIG
 from anvil.lib.jsonmodel import (
-    AsObject,
+    AsIdentifier,
     AtLeastOne,
     BlockId,
     Chance,
@@ -22,9 +22,11 @@ from anvil.lib.jsonmodel import (
     JsonComponent,
     JsonObject,
     JsonValue,
+    KeptObject,
     Keyed,
     MinMax,
     NonNegative,
+    Pairs,
     PropertyName,
     RangeMinMax,
     Trigger,
@@ -212,12 +214,11 @@ class BreedPartner(JsonValue):
     """
 
     mate_type: Annotated[str | Entity, EntityId] = json_field(exclude=True)
-    breed_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    breed_event: Annotated[EventTrigger | str, Trigger] | KeptObject | None = None
 
-    def __json__(self) -> Any:
-        return JsonValue.__json__(self) or {}
+    def __post_init__(self) -> None:
+        if self.breed_event is None:
+            self.breed_event = KeptObject()
 
 
 class DenyParentsVariant(JsonObject):
@@ -841,7 +842,7 @@ class EntityEquipItem(JsonComponent):
     identifier = "minecraft:equip_item"
 
     can_wear_armor: bool | None = json_field(default=None)
-    excluded_items: list[Annotated[str | Item, ItemId, ItemObject]] | None = json_field(
+    excluded_items: list[Annotated[str | Item, ItemObject]] | None = json_field(
         default=None
     )
 
@@ -1219,6 +1220,10 @@ class EntityNameable(JsonComponent):
         return self
 
 
+_EntityRef = Annotated[str | Entity, EntityId, AsIdentifier]
+"""An entity, by its identifier or as an `Entity`, written as its identifier."""
+
+
 class EntityOffspring(JsonComponent):
     """Defines how the entity makes offspring.
 
@@ -1248,12 +1253,8 @@ class EntityOffspring(JsonComponent):
     )
     offspring_pairs: (
         Annotated[
-            list[
-                tuple[
-                    Annotated[str | Entity, EntityId], Annotated[str | Entity, EntityId]
-                ]
-            ],
-            AsObject,
+            list[tuple[_EntityRef, _EntityRef]],
+            Pairs,
         ]
         | None
     ) = json_field(default=None)
@@ -1407,8 +1408,8 @@ class EntityTamemount(JsonComponent):
     identifier = "minecraft:tamemount"
 
     attempt_temper_mod: int | None = json_field(default=None)
-    auto_reject_items: list[Annotated[str | Item, ItemId, ItemObject]] | None = (
-        json_field(default=None)
+    auto_reject_items: list[Annotated[str | Item, ItemObject]] | None = json_field(
+        default=None
     )
     feed_items: list[FeedItem] = json_field(default_factory=list, omit_default=True)
     feed_text: str | None = json_field(default=None)

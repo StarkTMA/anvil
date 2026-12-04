@@ -13,8 +13,8 @@ from anvil.lib.jsonmodel import (
     InRange,
     JsonComponent,
     JsonObject,
-    Length,
     MinMax,
+    NonEmpty,
     NonNegative,
     Ordered,
     RangeMinMax,
@@ -1190,7 +1190,7 @@ class EntityTypeFamily(JsonComponent):
 
     identifier = "minecraft:type_family"
 
-    family: Annotated[list[str], Length(minimum=1)] = json_field()
+    family: Annotated[list[str], NonEmpty] = json_field()
 
 
 class EntityUnderwaterMountBreathing(JsonComponent):
