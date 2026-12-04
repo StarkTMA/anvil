@@ -3,11 +3,13 @@ from typing import TYPE_CHECKING, Any
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
-from anvil.api.vanilla import MinecraftBiomeTags, MinecraftBiomeTypes
-from anvil.lib.config import require_experimental
-from anvil.lib.jsonmodel import Identifier
+from anvil.api.vanilla import (
+    MinecraftBiomeTags,
+    MinecraftBiomeTypes,
+    MinecraftEffects,
+)
+from anvil.lib.jsonmodel import Identifier, preview
 from anvil.lib.jsonmodel.enums import (
-    BetaStrEnum,
     Difficulty,
     FilterEquipmentDomain,
     FilterOperation,
@@ -16,6 +18,7 @@ from anvil.lib.jsonmodel.enums import (
     Slots,
     Weather,
 )
+from anvil.lib.jsonmodel.walker import check_preview_enum
 
 if TYPE_CHECKING:
     from anvil.api.biomes.biomes import Biome
@@ -463,7 +466,7 @@ class Filter:
     @classmethod
     def has_mob_effect(
         cls,
-        value: str,
+        value: MinecraftEffects,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -471,7 +474,7 @@ class Filter:
         """Tests whether the Subject has the specified mob effect.
 
         Args:
-            value (str): The mob effect identifier (e.g., "poison", "regeneration")
+            value (MinecraftEffects): The mob effect to test for.
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
 
@@ -479,13 +482,27 @@ class Filter:
             Filter: Filter testing mob effect presence
 
         Example:
-            Filter.has_mob_effect("poison")       # Test if entity is poisoned
-            Filter.has_mob_effect("regeneration") # Test if entity is regenerating
+            Filter.has_mob_effect(MinecraftEffects.Poison)
+            Filter.has_mob_effect(MinecraftEffects.Regeneration)
 
         References:
             https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_mob_effect
         """
-        return Filter("has_mob_effect", subject, operator, None, value)
+        if not isinstance(value, MinecraftEffects):
+            try:
+                value = MinecraftEffects(value)
+            except ValueError:
+                raise ValueError(
+                    f"Filter.has_mob_effect requires a MinecraftEffects member, got {value!r}."
+                ) from None
+        check_preview_enum("Filter.has_mob_effect", value, MinecraftEffects)
+        return Filter(
+            "has_mob_effect",
+            subject,
+            operator,
+            None,
+            str(value).removeprefix("minecraft:"),
+        )
 
     @classmethod
     def has_nametag(
@@ -1016,8 +1033,7 @@ class Filter:
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
-        if isinstance(value, BetaStrEnum):
-            require_experimental(f"Filter.is_biome {value}")
+        check_preview_enum("Filter.is_biome", value, MinecraftBiomeTypes)
         return Filter("is_biome", subject, operator, None, str(value))
 
     @classmethod
@@ -2341,3 +2357,75 @@ class Filter:
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
         """
         return Filter("redstone_strength_at_position", subject, operator, None, value)
+
+    @classmethod
+    @preview
+    def speed(
+        cls,
+        value: float,
+        *,
+        subject: FilterSubject = FilterSubject.Self,
+        operator: FilterOperation = FilterOperation.Equals,
+    ) -> "Filter":
+        """[PREVIEW] Tests the subject entity's speed in meters per second.
+
+        Args:
+            value (float): Speed in meters per second.
+            subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
+            operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
+        """
+        return cls("speed", subject, operator, None, value)
+
+    @classmethod
+    @preview
+    def horizontal_speed(
+        cls,
+        value: float,
+        *,
+        subject: FilterSubject = FilterSubject.Self,
+        operator: FilterOperation = FilterOperation.Equals,
+    ) -> "Filter":
+        """[PREVIEW] Tests the subject entity's horizontal speed in meters per second.
+
+        Args:
+            value (float): Horizontal speed in meters per second.
+            subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
+            operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
+        """
+        return cls("horizontal_speed", subject, operator, None, value)
+
+    @classmethod
+    @preview
+    def vertical_speed(
+        cls,
+        value: float,
+        *,
+        subject: FilterSubject = FilterSubject.Self,
+        operator: FilterOperation = FilterOperation.Equals,
+    ) -> "Filter":
+        """[PREVIEW] Tests the subject entity's signed vertical speed in meters per second.
+
+        Args:
+            value (float): Signed vertical speed in meters per second.
+            subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
+            operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
+        """
+        return cls("vertical_speed", subject, operator, None, value)
+
+    @classmethod
+    @preview
+    def is_owned_by_self(
+        cls,
+        value: bool = True,
+        *,
+        subject: FilterSubject = FilterSubject.Other,
+        operator: FilterOperation = FilterOperation.Equals,
+    ) -> "Filter":
+        """[PREVIEW] Tests whether the subject entity is owned by the calling entity.
+
+        Args:
+            value (bool, optional): Whether the subject is owned by the calling entity. Defaults to True.
+            subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Other.
+            operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
+        """
+        return cls("is_owned_by_self", subject, operator, None, value)

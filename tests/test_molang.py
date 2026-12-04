@@ -1404,15 +1404,15 @@ def test_arrow_operator_with_molang():
     )
 
 
-def test_beta_hand_slot_names(monkeypatch):
+def test_preview_hand_slot_names(monkeypatch):
     from anvil.lib.config import CONFIG
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    with pytest.raises(ValueError, match="experimental"):
+    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
+    with pytest.raises(ValueError, match="Preview"):
         Query.IsItemEquipped(Slots.Offhand)
     assert str(Query.IsItemEquipped(1)) == "q.is_item_equipped(1)"
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
+    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert str(Query.IsItemEquipped(Slots.Offhand)) == (
         "q.is_item_equipped('slot.weapon.offhand')"
     )

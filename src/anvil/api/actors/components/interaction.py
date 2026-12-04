@@ -88,13 +88,13 @@ class HealEffect(JsonObject):
     """An effect applied when an item heals the entity.
 
     Args:
-        name (MinecraftEffects | str): The effect to apply.
+        name (MinecraftEffects): The effect to apply.
         amplifier (int, optional): The amplifier of the effect. Game default 1.
         chance (float, optional): The chance that the effect is applied. Game default 1.
         duration (int | Literal["infinite"], optional): The duration of the effect in seconds. Game default 0.
     """
 
-    name: MinecraftEffects | str = json_field()
+    name: MinecraftEffects = json_field()
     amplifier: int | None = json_field(default=None)
     chance: Annotated[float, Chance] | None = json_field(default=None)
     duration: int | Literal["infinite"] | None = json_field(default=None)

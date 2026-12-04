@@ -13,7 +13,6 @@ adds bounds and JSON shapes inside `Annotated`: `Annotated[float | tuple[float, 
 the `minecraft` namespace of vanilla names and the project namespace of custom ones.
 """
 
-from .beta import beta, is_beta
 from .component import (
     ComponentPlacement,
     JsonComponent,
@@ -24,6 +23,7 @@ from .component import (
 from .container import JsonContainer, validate_components
 from .fields import json_field
 from .file import JsonFile
+from .gates import experimental, is_experimental, is_preview, preview
 from .identifier import VANILLA_NAMESPACE, Identifier
 from .jsontypes import (
     AnyColor,
@@ -159,8 +159,10 @@ __all__ = [
     "Wrapped",
     "XpRange",
     "YesNo",
-    "beta",
-    "is_beta",
+    "experimental",
+    "is_experimental",
+    "is_preview",
     "json_field",
+    "preview",
     "validate_components",
 ]

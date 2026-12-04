@@ -35,6 +35,7 @@ from .multi_block import MultiBlockFeature
 from .multiface import MultifaceFeature
 from .ore import OreFeature
 from .partially_exposed_blob import PartiallyExposedBlobFeature
+from .preview import CrevasseFeature
 from .scatter import ScatterFeature
 from .sculk_patch import SculkPatchFeature
 from .search import SearchFeature
@@ -51,6 +52,7 @@ __all__ = [
     "AggregateFeature",
     "CaveCarverFeature",
     "CoordinateRange",
+    "CrevasseFeature",
     "Feature",
     "FeatureRule",
     "FossilFeature",

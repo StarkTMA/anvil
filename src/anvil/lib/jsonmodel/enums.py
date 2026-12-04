@@ -1,6 +1,32 @@
 """Anvil's enums: targets, slots, block traits and states, JSON UI values and more."""
 
 from enum import StrEnum
+from typing import Self, cast
+
+
+class _PreviewStr(str):
+    pass
+
+
+def preview_member[T: str](value: T) -> T:
+    """Marks a `PreviewStrEnum` member as requiring `features.preview` in
+    `anvilconfig.json`."""
+    return cast(T, _PreviewStr(value))
+
+
+class PreviewStrEnum(StrEnum):
+    """A `StrEnum` whose individual members may be marked with `preview_member(...)`.
+    Exporting a marked member (or its raw string value on a typed field) requires
+    `features.preview` in `anvilconfig.json`.
+    """
+
+    _preview: bool
+
+    def __new__(cls, value: str) -> Self:
+        member = str.__new__(cls, value)
+        member._value_ = str(value)
+        member._preview = isinstance(value, _PreviewStr)
+        return member
 
 
 class BetaStrEnum(StrEnum):

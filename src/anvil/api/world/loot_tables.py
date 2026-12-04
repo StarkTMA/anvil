@@ -7,7 +7,8 @@ from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.items.items import Item
-from anvil.lib.config import CONFIG, Pack, require_experimental
+from anvil.api.vanilla import MinecraftPotionEffectTypes
+from anvil.lib.config import CONFIG, Pack, require_preview
 from anvil.lib.format_versions import LOOT_TABLE_VERSION
 from anvil.lib.jsonmodel import (
     AtLeastOne,
@@ -27,7 +28,6 @@ from anvil.lib.jsonmodel import (
 from anvil.lib.jsonmodel.enums import ExplorationMapDestinations, LootPoolType
 
 if TYPE_CHECKING:
-    from anvil.api.vanilla import MinecraftPotionEffectTypes
     from anvil.api.world.structures import JigsawStructureSet
 
 __all__ = ["LootTable", "LootConditions"]
@@ -463,7 +463,7 @@ class _EnchantWithLevels(JsonObject):
 
 class _SetPotion(JsonObject):
     function: Literal["set_potion"] = json_field(default="set_potion", init=False)
-    id: str = json_field()
+    id: MinecraftPotionEffectTypes = json_field()
 
 
 class _EnchantLevel(JsonObject):
@@ -745,13 +745,13 @@ class _LootFunctionBuilder:
         self._add_function(_EnchantWithLevels(levels=levels, treasure=treasure))
         return self
 
-    def SetPotion(self, id: MinecraftPotionEffectTypes | str):
+    def SetPotion(self, id: MinecraftPotionEffectTypes):
         """Sets the potion type of a potion, splash potion or lingering potion.
 
         Args:
-            id (MinecraftPotionEffectTypes | str): The potion type.
+            id (MinecraftPotionEffectTypes): The potion type.
         """
-        self._add_function(_SetPotion(id=str(id)))
+        self._add_function(_SetPotion(id=id))
         return self
 
     def SpecificEnchants(self, enchants: tuple[str, ...] | tuple[tuple[str, int], ...]):
@@ -990,10 +990,10 @@ class _LootFunctions(JsonValue, _LootFunctionBuilder):
 
         Args:
             dynamic_properties (bool, optional): Whether the item keeps the block's dynamic properties. Game default false.
-            entity_storage (bool, optional): [BETA] Whether the item keeps the entities stored in the block. Needs `features.experimental` in anvilconfig.json. Game default false.
+            entity_storage (bool, optional): [PREVIEW] Whether the item keeps the entities stored in the block. Requires `features.preview` in anvilconfig.json. Game default false.
         """
         if entity_storage is not None:
-            require_experimental("CarryOverBlockEntityData entity_storage")
+            require_preview("CarryOverBlockEntityData entity_storage")
         self._add_function(
             _CarryOverBlockEntityData(
                 dynamic_properties=dynamic_properties, entity_storage=entity_storage
@@ -1152,9 +1152,9 @@ class _LootPool(JsonObject):
         return pool_entry
 
     def alternatives(self) -> _LootAlternativesEntry:
-        """[BETA] Adds an `alternatives` entry: of its children, the first whose conditions
-        pass takes part in the pool's pick, with its own weight, quality and functions. Needs
-        `features.experimental`.
+        """[PREVIEW] Adds an `alternatives` entry: of its children, the first whose conditions
+        pass takes part in the pool's pick, with its own weight, quality and functions. Requires
+        `features.preview`.
 
         ```python
         alternatives = pool.alternatives()
@@ -1165,7 +1165,7 @@ class _LootPool(JsonObject):
         Returns:
             _LootAlternativesEntry: The entry, to add children and conditions to.
         """
-        require_experimental("LootPool.alternatives")
+        require_preview("LootPool.alternatives")
         alternatives = _LootAlternativesEntry()
         self.entries.append(alternatives)
         return alternatives
