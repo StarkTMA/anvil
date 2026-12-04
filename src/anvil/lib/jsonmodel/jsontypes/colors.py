@@ -10,8 +10,23 @@ from .base import NUMBER, Encoded, JsonType
 from .constraints import InRange
 from .objects import Wrapped
 
-ColorMap = Wrapped("color_map")
+__all__ = [
+    "AnyColor",
+    "ColorMap",
+    "Hex",
+    "KeyFramed",
+    "KeyFramedColor",
+    "RGB255Color",
+    "RGBA255Color",
+    "RGBAColor",
+    "RGBColor",
+]
 
+# region Constants
+
+_BYTE = {"type": "integer", "minimum": 0, "maximum": 255}
+_UNIT = {"type": "number", "minimum": 0, "maximum": 1}
+_TIME = InRange(0.0, 1.0)
 _COLOR_SCHEMA: dict[str, Any] = {
     "anyOf": [
         {"type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
@@ -23,7 +38,15 @@ _COLOR_SCHEMA: dict[str, Any] = {
         },
     ]
 }
-"""A color as the game reads it: a `#rrggbb(aa)` string, or three or four numbers."""
+
+# endregion
+
+# region Functions
+
+
+def _channels(count: int, item: dict[str, Any]) -> dict[str, Any]:
+    """An array of `count` color channels."""
+    return {"type": "array", "items": item, "minItems": count, "maxItems": count}
 
 
 def _convert_color(target: Any = None) -> Callable[[Any], Any]:
@@ -37,49 +60,6 @@ def _convert_color(target: Any = None) -> Callable[[Any], Any]:
         return AnvilFormatter.convert_color(value, target)
 
     return convert
-
-
-def _channels(count: int, item: dict[str, Any]) -> dict[str, Any]:
-    """An array of `count` color channels."""
-    return {"type": "array", "items": item, "minItems": count, "maxItems": count}
-
-
-_UNIT = {"type": "number", "minimum": 0, "maximum": 1}
-_BYTE = {"type": "integer", "minimum": 0, "maximum": 255}
-
-Hex = Encoded(
-    _convert_color(HexRGB), {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}
-)
-"""A color in any format as a `#rrggbb` string."""
-
-AnyColor = Encoded(_convert_color(), _COLOR_SCHEMA)
-"""A color in any format, written in that format. A hex string is written in full, in
-lower case."""
-
-RGBColor = Encoded(_convert_color(RGB), _channels(3, _UNIT))
-"""A color in any format as three numbers from 0 to 1."""
-
-RGBAColor = Encoded(_convert_color(RGBA), _channels(4, _UNIT))
-"""A color in any format as four numbers from 0 to 1."""
-
-
-def _rgb255(value: Any) -> Any:
-    if isinstance(value, str) and len(value.removeprefix("#")) in (4, 8):
-        raise ValueError(
-            f"The color {value} has an alpha channel; give only the color channels."
-        )
-    return _convert_color(RGB255)(value)
-
-
-RGB255Color = Encoded(_rgb255, _channels(3, _BYTE))
-"""A color without alpha, in any format, as three whole numbers from 0 to 255. A hex color
-with an alpha channel is refused."""
-
-RGBA255Color = Encoded(_convert_color(RGBA255), _channels(4, _BYTE))
-"""A color in any format as four whole numbers from 0 to 255."""
-
-
-_TIME = InRange(0.0, 1.0)
 
 
 def _frames(
@@ -106,6 +86,21 @@ def _over_the_day(value: dict[str, Any]) -> dict[str, Any]:
             },
         ]
     }
+
+
+def _rgb255(value: Any) -> Any:
+    from anvil.lib.lib import AnvilFormatter
+
+    if isinstance(value, str) and len(value.removeprefix("#")) in (4, 8):
+        raise ValueError(
+            f"The color {value} has an alpha channel; give only the color channels."
+        )
+    return AnvilFormatter.convert_color(value, RGB255)
+
+
+# endregion
+
+# region Classes
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +166,36 @@ class _KeyFramedColor(JsonType):
         return _over_the_day(_COLOR_SCHEMA)
 
 
+# endregion
+
+# region Markers
+
+AnyColor = Encoded(_convert_color(), _COLOR_SCHEMA)
+"""A color in any format, written in that format. A hex string is written in full, in
+lower case."""
+
+ColorMap = Wrapped("color_map")
+
+Hex = Encoded(
+    _convert_color(HexRGB), {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}
+)
+"""A color in any format as a `#rrggbb` string."""
+
+RGBColor = Encoded(_convert_color(RGB), _channels(3, _UNIT))
+"""A color in any format as three numbers from 0 to 1."""
+
+RGBAColor = Encoded(_convert_color(RGBA), _channels(4, _UNIT))
+"""A color in any format as four numbers from 0 to 1."""
+
+RGB255Color = Encoded(_rgb255, _channels(3, _BYTE))
+"""A color without alpha, in any format, as three whole numbers from 0 to 255. A hex color
+with an alpha channel is refused."""
+
+RGBA255Color = Encoded(_convert_color(RGBA255), _channels(4, _BYTE))
+"""A color in any format as four whole numbers from 0 to 255."""
+
 KeyFramedColor = _KeyFramedColor()
 """A color in any format, or `(time, color)` keyframes written as `{"<time>": color}` over
 the day. Each time must be from 0.0 to 1.0. A hex color is written in full, in lower case."""
+
+# endregion

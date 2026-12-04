@@ -37,6 +37,7 @@ from anvil.lib.blockbench import (
 from anvil.lib.config import CONFIG, require_experimental
 from anvil.lib.jsonmodel import (
     BlockId,
+    BlockStateName,
     ComponentPlacement,
     Encoded,
     ExpandFaces,
@@ -261,9 +262,9 @@ class NWayVisualRotation(JsonObject):
         z (str, optional): The state for the z axis.
     """
 
-    x: str | None = json_field(default=None)
-    y: str | None = json_field(default=None)
-    z: str | None = json_field(default=None)
+    x: Annotated[str, BlockStateName] | None = json_field(default=None)
+    y: Annotated[str, BlockStateName] | None = json_field(default=None)
+    z: Annotated[str, BlockStateName] | None = json_field(default=None)
 
 
 class BoneVisibility(JsonValue):

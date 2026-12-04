@@ -13,10 +13,11 @@ from anvil.api.blocks.components import (
 from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.core.components import ComponentGroup, Permutation
 from anvil.api.logic.molang import Molang
-from anvil.lib.config import CONFIG, Pack
+from anvil.lib.config import Pack
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
     BlockId,
+    BlockStateName,
     Encoded,
     Identifier,
     JsonFile,
@@ -317,7 +318,7 @@ class _BlockServerDescription(JsonObject):
             raise ValueError(
                 f"A block state can only have up to 16 values. {self.identifier}[{name}]."
             )
-        state_name = name if ":" in name else f"{CONFIG.NAMESPACE}:{name}"
+        state_name = BlockStateName.encode(name)
         self.states[state_name] = list(values)
         return self
 

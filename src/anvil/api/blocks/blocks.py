@@ -75,10 +75,17 @@ class Block:
                 vanilla_block or f"{VANILLA_NAMESPACE}:{key}" in registered
             ):
                 key = f"{VANILLA_NAMESPACE}:{key}"
-            state = Identifier.parse(
-                key,
-                vanilla=vanilla_block or key.startswith(f"{VANILLA_NAMESPACE}:"),
-                object_type=f"{self._object_type}[{identifier}] state",
+            state = (
+                Identifier.parse(
+                    key,
+                    vanilla=True,
+                    object_type=f"{self._object_type}[{identifier}] state",
+                )
+                if vanilla_block
+                else Identifier.resolve(
+                    key,
+                    object_type=f"{self._object_type}[{identifier}] state",
+                )
             )
             if not vanilla_block:
                 if state not in registered:

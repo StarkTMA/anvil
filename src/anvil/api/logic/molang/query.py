@@ -1,4 +1,3 @@
-from enum import StrEnum
 from typing import TYPE_CHECKING, Literal, overload
 from warnings import deprecated
 
@@ -13,6 +12,7 @@ from anvil.api.logic.molang.structs import (
 )
 from anvil.lib.config import CONFIG
 from anvil.lib.format_versions import MANIFEST_VERSION
+from anvil.lib.jsonmodel import BlockStateName, Identifier
 from anvil.lib.jsonmodel.enums import InputModes, Slots
 
 if TYPE_CHECKING:
@@ -240,29 +240,31 @@ class Query(Molang):
         """Returns the value of the associated block's Block State.
 
         Args:
-            state (str): The block state to query, no namespace.
+            state (str): The block state to query, with or without namespace.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
-        state = (
-            f"{state}" if isinstance(state, StrEnum) else f"{CONFIG.NAMESPACE}:{state}"
+        return cls.__query__(
+            cls, cls.handle, "block_state", BlockStateName.encode(state)
         )
-        return cls.__query__(cls, cls.handle, "block_state", state)
 
     @classmethod
     def Property(cls, property: str) -> Molang:
         """Returns the value of the associated property.
 
         Args:
-            property (str): The property to query, no namespace.
+            property (str): The property to query, with or without namespace.
 
 
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "property", f"{CONFIG.NAMESPACE}:{property}"
+            cls,
+            cls.handle,
+            "property",
+            Identifier.resolve(property, object_type="Entity Property"),
         )
 
     @classmethod
@@ -270,13 +272,16 @@ class Query(Molang):
         """Returns true if the entity has the property.
 
         Args:
-            property (str): The block property to query, no namespace.
+            property (str): The entity property to query, with or without namespace.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "has_property", f"{CONFIG.NAMESPACE}:{property}"
+            cls,
+            cls.handle,
+            "has_property",
+            Identifier.resolve(property, object_type="Entity Property"),
         )
 
     @classmethod
@@ -777,7 +782,12 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
-        return cls.__query__(cls, cls.handle, "had_component_group", component_group)
+        return cls.__query__(
+            cls,
+            cls.handle,
+            "had_component_group",
+            Identifier.resolve(component_group, object_type="Component Group"),
+        )
 
     @classmethod
     def HasAnyFamily(cls, *family: str) -> Molang:
@@ -811,13 +821,13 @@ class Query(Molang):
         """Returns 1.0 if the associated block has the given block state or 0.0 if not.
 
         Args:
-            state (str): The block state to query, no namespace.
+            state (str): The block state to query, with or without namespace.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
         return cls.__query__(
-            cls, cls.handle, "has_block_state", f"{CONFIG.NAMESPACE}:{state}"
+            cls, cls.handle, "has_block_state", BlockStateName.encode(state)
         )
 
     @classmethod

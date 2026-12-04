@@ -13,6 +13,7 @@ from anvil.lib.jsonmodel import (
     BlockId,
     BlockObject,
     Chance,
+    ComponentGroupName,
     EffectName,
     EntityId,
     EventName,
@@ -2057,8 +2058,8 @@ class EntityTransformation(JsonComponent):
     identifier = "minecraft:transformation"
 
     into: Annotated[str | Entity, EntityId] = json_field()
-    add: Annotated[list[str], Wrapped("component_groups")] = json_field(
-        default_factory=list, omit_default=True
+    add: Annotated[list[str], ComponentGroupName, Wrapped("component_groups")] = (
+        json_field(default_factory=list, omit_default=True)
     )
     begin_transform_sound: list[str] | None = json_field(default=None)
     delay: float | TransformationDelay | None = json_field(default=None)
