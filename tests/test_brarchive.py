@@ -430,3 +430,34 @@ def test_brarchive_build_archives_from_memory(tmp_path, monkeypatch):
     assert (
         BrArchive(arc / "textures.brarchive").read("terrain_texture.json") == b'{"t":1}'
     )
+
+
+def test_read_infolist_reads_metadata_without_loading_payloads(tmp_path, monkeypatch):
+    src_dir = tmp_path / "pack"
+    src_dir.mkdir()
+    (src_dir / "a.txt").write_bytes(b"hello")
+    (src_dir / "b.txt").write_bytes(b"hello")
+
+    archive_path = BrArchive.pack(src_dir, tmp_path / "meta.brarchive")
+
+    # Ensure BrArchive.load (full payload load) is not invoked by read_infolist or CLI list
+    monkeypatch.setattr(
+        BrArchive,
+        "load",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Should not load full payloads")),
+    )
+
+    infos = BrArchive.read_infolist(archive_path)
+    assert [i.name for i in infos] == ["a.txt", "b.txt"]
+    assert [i.size for i in infos] == [5, 5]
+
+    res = CliRunner().invoke(cli, ["brarchive", "list", str(archive_path)])
+    assert res.exit_code == 0, res.output
+    assert "a.txt" in res.output and "b.txt" in res.output
+    assert "Deduplication save:" in res.output
+
+    # Rejects truncated/corrupt files
+    bad_file = tmp_path / "bad.brarchive"
+    bad_file.write_bytes(struct.pack("<QII", MAGIC, 3, 1) + b"\x00" * 10)
+    with pytest.raises(BadArchiveError):
+        BrArchive.read_infolist(bad_file)
