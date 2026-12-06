@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from types import SimpleNamespace
 
@@ -16,13 +17,16 @@ def test_check_new_versions_npm_and_pip(monkeypatch):
     )
 
     def run(cmd, **kwargs):
-        if isinstance(cmd, str) and "npm" in cmd:
+        assert isinstance(cmd, list)
+        assert not kwargs.get("shell", False)
+        if "outdated" in cmd:
             return SimpleNamespace(returncode=1, stdout=npm_json)
         return SimpleNamespace(returncode=0, stdout=pip_json)
 
     def get(url, **kwargs):
         return SimpleNamespace(text='{"latest": {"version": "1.21.0"}}')
 
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(requests, "get", get)
 

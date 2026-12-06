@@ -1,10 +1,12 @@
 """A collection of useful functions and classes used throughout the program."""
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import zipfile
+from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -919,58 +921,59 @@ class AnvilValidator:
         outdated_packages: list[dict[str, str]] = []
         supported = cls.supported_npm_versions(preview, experimental)
 
-        try:
-            res = subprocess.run(
-                "npm outdated --json",
-                shell=True,
-                capture_output=True,
-                text=True,
-            )
-            if res.stdout and res.stdout.strip():
-                try:
-                    npm_data = orjson.loads(res.stdout)
-                    for pkg_name, pkg_info in npm_data.items():
-                        if isinstance(pkg_info, dict):
-                            current = str(pkg_info.get("current", "N/A"))
-                            latest = cls._capped_latest(
-                                pkg_name,
-                                current,
-                                str(
-                                    pkg_info.get(
-                                        "latest", pkg_info.get("wanted", "N/A")
-                                    )
-                                ),
-                                supported,
-                            )
-                            if latest is None:
-                                continue
-                            outdated_packages.append(
-                                {
-                                    "name": pkg_name,
-                                    "type": "npm",
-                                    "current": current,
-                                    "latest": latest,
-                                }
-                            )
-                except orjson.JSONDecodeError:
-                    for line in res.stdout.splitlines():
-                        parts = line.split()
-                        if len(parts) >= 4 and not line.startswith("Package"):
-                            latest = cls._capped_latest(
-                                parts[0], parts[1], parts[3], supported
-                            )
-                            if latest is None:
-                                continue
-                            outdated_packages.append(
-                                {
-                                    "name": parts[0],
-                                    "type": "npm",
-                                    "current": parts[1],
-                                    "latest": latest,
-                                }
-                            )
-        except OSError, subprocess.SubprocessError:
-            pass
+        npm = shutil.which("npm")
+        if npm is not None:
+            try:
+                res = subprocess.run(
+                    [npm, "outdated", "--json"],
+                    capture_output=True,
+                    text=True,
+                )
+                if res.stdout and res.stdout.strip():
+                    try:
+                        npm_data = orjson.loads(res.stdout)
+                        for pkg_name, pkg_info in npm_data.items():
+                            if isinstance(pkg_info, dict):
+                                current = str(pkg_info.get("current", "N/A"))
+                                latest = cls._capped_latest(
+                                    pkg_name,
+                                    current,
+                                    str(
+                                        pkg_info.get(
+                                            "latest", pkg_info.get("wanted", "N/A")
+                                        )
+                                    ),
+                                    supported,
+                                )
+                                if latest is None:
+                                    continue
+                                outdated_packages.append(
+                                    {
+                                        "name": pkg_name,
+                                        "type": "npm",
+                                        "current": current,
+                                        "latest": latest,
+                                    }
+                                )
+                    except orjson.JSONDecodeError:
+                        for line in res.stdout.splitlines():
+                            parts = line.split()
+                            if len(parts) >= 4 and not line.startswith("Package"):
+                                latest = cls._capped_latest(
+                                    parts[0], parts[1], parts[3], supported
+                                )
+                                if latest is None:
+                                    continue
+                                outdated_packages.append(
+                                    {
+                                        "name": parts[0],
+                                        "type": "npm",
+                                        "current": parts[1],
+                                        "latest": latest,
+                                    }
+                                )
+            except OSError, subprocess.SubprocessError:
+                pass
 
         try:
             res = subprocess.run(
@@ -1139,23 +1142,61 @@ def frange(start: int, stop: int, num: float = 1) -> list[float]:
     return values
 
 
+def _split_command(command: str) -> list[str]:
+    """Splits a command string into an argv list without invoking a shell."""
+    tokens = shlex.split(command, posix=(sys.platform != "win32"))
+    if sys.platform == "win32":
+        stripped: list[str] = []
+        for token in tokens:
+            if len(token) >= 2 and token[0] == token[-1] and token[0] in ('"', "'"):
+                stripped.append(token[1:-1])
+            else:
+                stripped.append(token)
+        return stripped
+    return tokens
+
+
+def resolve_executable(executable: str | os.PathLike[str]) -> str:
+    """Resolves an executable name via PATH (including Windows `.cmd`/`.bat` shims)."""
+    text = os.fspath(executable)
+    return shutil.which(text) or text
+
+
 def process_subcommand(
-    command: str, error_handle: str = "Error", exit_on_error: bool = False
+    command: Sequence[str | os.PathLike[str]] | str,
+    error_handle: str = "Error",
+    exit_on_error: bool = False,
 ):
-    """Executes a subprocess command with error handling.
+    """Executes a subprocess command without a shell and with error handling.
 
     Args:
-        command (str): The command to execute.
+        command (Sequence[str | os.PathLike[str]] | str): The command and arguments to execute.
         error_handle (str, optional): Error message prefix. Defaults to "Error".
         exit_on_error (bool, optional): Exit with the subprocess return code on
             failure instead of continuing (needed for CI so a failed build fails the job).
     """
+    argv = (
+        _split_command(command)
+        if isinstance(command, str)
+        else [os.fspath(part) for part in command]
+    )
+    if not argv:
+        click.echo(click.style(f"{error_handle}: Empty command.", fg="red"), err=True)
+        if exit_on_error:
+            sys.exit(1)
+        return
+
+    argv[0] = resolve_executable(argv[0])
     try:
-        subprocess.run(command, shell=True, check=True)
+        subprocess.run(argv, check=True)
     except subprocess.CalledProcessError as e:
         click.echo(click.style(f"{error_handle}: {e}", fg="red"), err=True)
         if exit_on_error:
             sys.exit(e.returncode or 1)
+    except (FileNotFoundError, OSError) as e:
+        click.echo(click.style(f"{error_handle}: {e}", fg="red"), err=True)
+        if exit_on_error:
+            sys.exit(1)
 
 
 def salt_from_str(s: str) -> int:

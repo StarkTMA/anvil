@@ -138,7 +138,7 @@ def build(
         )
         return
 
-    command = [f'"{sys.executable}" "{entry_point}"']
+    command: list[str] = [sys.executable, str(entry_point)]
     if js_only:
         command.append("--js-only")
     if nocompile:
@@ -167,7 +167,7 @@ def build(
         command.append("--debug")
 
     process_subcommand(
-        " ".join(command),
+        command,
         "Unable to run the anvil project.",
         exit_on_error=True,
     )

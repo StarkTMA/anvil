@@ -44,6 +44,7 @@ from anvil.lib.lib import (
     AnvilArchive,
     AnvilIO,
     Directory,
+    _split_command,
     process_subcommand,
 )
 from anvil.lib.translator import AnvilTranslator
@@ -582,15 +583,13 @@ def compile_objects(
         manifests()
 
     if CONFIG._SCRIPT_API:
-        args = [
-            CONFIG._SCRIPT_BUNDLE_SCRIPT,
-            f'--outdir="{(CONFIG.BP_PATH / "scripts").as_posix()}"',
-        ]
+        args = _split_command(CONFIG._SCRIPT_BUNDLE_SCRIPT)
+        args.append(f"--outdir={(CONFIG.BP_PATH / 'scripts').as_posix()}")
         if CONFIG._MINIFY or "--minify" in sys.argv:
             args.append("--minify")
 
         process_subcommand(
-            " ".join(args),
+            args,
             "Building scripts error",
             exit_on_error=True,
         )

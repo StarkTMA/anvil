@@ -337,17 +337,23 @@ def init(
         )
         workspace_full_path = workspace_dir / workspace_file
         if sys.platform == "win32":
-            process_subcommand(
-                f'start "" "{workspace_full_path}"',
-                "Unable to start the project vscode workspace",
-            )
+            try:
+                os.startfile(workspace_full_path)
+            except OSError as e:
+                click.echo(
+                    click.style(
+                        f"[ERROR]: Unable to start the project vscode workspace: {e}",
+                        fg="red",
+                    ),
+                    err=True,
+                )
         elif sys.platform == "darwin":
             process_subcommand(
-                f'open "{workspace_full_path}"',
+                ["open", str(workspace_full_path)],
                 "Unable to start the project vscode workspace",
             )
         else:
             process_subcommand(
-                f'xdg-open "{workspace_full_path}"',
+                ["xdg-open", str(workspace_full_path)],
                 "Unable to start the project vscode workspace",
             )

@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+
 import click
 
 from anvil.lib.config import CONFIG_FILE, Config, ConfigOption, ConfigSection
@@ -25,7 +28,19 @@ def profile() -> None:
             )
         )
         return
+    output_path = Path("output", "anvil_trace.json")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     process_subcommand(
-        f"py-spy record -o output\\anvil_trace.json --format speedscope -- python {entry_point}",
+        [
+            "py-spy",
+            "record",
+            "-o",
+            str(output_path),
+            "--format",
+            "speedscope",
+            "--",
+            sys.executable,
+            str(entry_point),
+        ],
         "Unable to profile the anvil project.",
     )
