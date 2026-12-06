@@ -4,12 +4,13 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import click
 import orjson
 import pytest
 from click.testing import CliRunner
 
 from anvil.api.core import core
-from anvil.cli_commands import build_cmd
+from anvil.cli_commands import build_cmd, init_cmd
 from anvil.lib import config, lib
 
 
@@ -41,6 +42,12 @@ def _write_project_config(
         },
     }
     (root / "anvilconfig.json").write_bytes(orjson.dumps(data))
+
+
+def _create_installed_package(root: Path, package: str) -> None:
+    pkg_dir = root / "node_modules" / Path(*package.split("/"))
+    pkg_dir.mkdir(parents=True, exist_ok=True)
+    (pkg_dir / "package.json").write_text('{"name": "' + package + '"}', encoding="utf-8")
 
 
 def test_process_subcommand_uses_argv_list_without_shell(monkeypatch):
@@ -105,6 +112,184 @@ def test_build_passes_unquoted_argv_list_even_with_spaces_and_no_flags(
     cmd, kwargs = recorded[0]
     assert cmd == [fake_python, entry]
     assert kwargs.get("shell", False) is False
+
+
+def test_build_does_not_prompt_npm_when_scriptapi_disabled(tmp_path, monkeypatch):
+    _write_project_config(tmp_path, scriptapi=False, scriptui=False)
+    monkeypatch.chdir(tmp_path)
+
+    calls: list[object] = []
+    monkeypatch.setattr(
+        build_cmd, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd)
+    )
+    monkeypatch.setattr(
+        build_cmd,
+        "prompt_install_npm_packages",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Should not prompt")),
+    )
+
+    result = CliRunner().invoke(build_cmd.build, [])
+
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 1
+
+
+def test_build_prompts_only_missing_declared_npm_packages(tmp_path, monkeypatch):
+    _write_project_config(tmp_path, scriptapi=True)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "package.json").write_bytes(
+        orjson.dumps(
+            {
+                "dependencies": {
+                    "@minecraft/server": "1.0.0",
+                    "@minecraft/server-ui": "1.0.0",
+                },
+                "devDependencies": {"esbuild": "0.24.0"},
+            }
+        )
+    )
+    _create_installed_package(tmp_path, "@minecraft/server")
+
+    prompted: list[str] = []
+    monkeypatch.setattr(
+        lib.click,
+        "confirm",
+        lambda text, default=True: prompted.append(click.unstyle(text))
+        or ("@minecraft/server-ui." in click.unstyle(text)),
+    )
+
+    subcommands: list[object] = []
+    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: subcommands.append(cmd))
+    monkeypatch.setattr(
+        build_cmd, "process_subcommand", lambda cmd, *a, **k: subcommands.append(cmd)
+    )
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+
+    result = CliRunner().invoke(build_cmd.build, [])
+
+    assert result.exit_code == 0, result.output
+    assert len(prompted) == 2
+    assert prompted[0].startswith("[WARN]:")
+    assert "@minecraft/server-ui." in prompted[0]
+    assert "esbuild." in prompted[1]
+    assert all("@minecraft/server." not in p for p in prompted)
+    assert subcommands[0] == ["/usr/bin/npm", "install", "@minecraft/server-ui"]
+    assert subcommands[1] == [sys.executable, "scripts/python/main.py"]
+
+
+def test_build_skips_npm_prompt_when_all_declared_packages_present(
+    tmp_path, monkeypatch
+):
+    _write_project_config(tmp_path, scriptapi=True)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "package.json").write_bytes(
+        orjson.dumps({"dependencies": {"@minecraft/server": "1.0.0"}})
+    )
+    _create_installed_package(tmp_path, "@minecraft/server")
+
+    monkeypatch.setattr(
+        lib.click,
+        "confirm",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Should not prompt")),
+    )
+    calls: list[object] = []
+    monkeypatch.setattr(build_cmd, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd))
+
+    result = CliRunner().invoke(build_cmd.build, [])
+
+    assert result.exit_code == 0, result.output
+    assert calls == [[sys.executable, "scripts/python/main.py"]]
+
+
+def test_build_missing_package_json_falls_back_and_only_writes_if_accepted(
+    tmp_path, monkeypatch
+):
+    _write_project_config(tmp_path, scriptapi=True)
+    monkeypatch.chdir(tmp_path)
+
+    monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: False)
+    npm_calls: list[object] = []
+    build_calls: list[object] = []
+    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: npm_calls.append(cmd))
+    monkeypatch.setattr(
+        build_cmd, "process_subcommand", lambda cmd, *a, **k: build_calls.append(cmd)
+    )
+
+    res_decline = CliRunner().invoke(build_cmd.build, [])
+    assert res_decline.exit_code == 0, res_decline.output
+    assert not (tmp_path / "package.json").exists()
+    assert npm_calls == []
+    assert len(build_calls) == 1
+
+    prompted_pkgs: list[str] = []
+    monkeypatch.setattr(
+        lib.click,
+        "confirm",
+        lambda text, default=True: prompted_pkgs.append(click.unstyle(text))
+        or ("esbuild." in click.unstyle(text)),
+    )
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+
+    res_accept = CliRunner().invoke(build_cmd.build, [])
+    assert res_accept.exit_code == 0, res_accept.output
+    assert len(prompted_pkgs) == len(lib.SCRIPT_API_PACKAGES)
+    assert all(p.startswith("[WARN]:") for p in prompted_pkgs)
+    assert (tmp_path / "package.json").is_file()
+    assert npm_calls == [["/usr/bin/npm", "install", "esbuild"]]
+
+
+def test_init_handle_script_prompts_per_package_without_npm_init(tmp_path, monkeypatch):
+    _write_project_config(tmp_path, scriptapi=True)
+    monkeypatch.chdir(tmp_path)
+    cfg = config.Config()
+
+    prompts: list[str] = []
+    monkeypatch.setattr(
+        lib.click,
+        "confirm",
+        lambda text, default=True: prompts.append(click.unstyle(text))
+        or (
+            "@minecraft/server?" in click.unstyle(text)
+            or "esbuild?" in click.unstyle(text)
+        ),
+    )
+    calls: list[object] = []
+    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd))
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+
+    init_cmd.handle_script(
+        cfg,
+        "test",
+        "test_proj",
+        tmp_path / "dev_bp",
+        tmp_path,
+        vscode=False,
+    )
+
+    assert len(prompts) == len(lib.SCRIPT_API_PACKAGES)
+    assert all(p.startswith("[INFO]:") for p in prompts)
+    assert calls == [["/usr/bin/npm", "install", "@minecraft/server", "esbuild"]]
+
+
+def test_init_handle_script_skips_npm_when_all_declined(tmp_path, monkeypatch):
+    _write_project_config(tmp_path, scriptapi=True)
+    monkeypatch.chdir(tmp_path)
+    cfg = config.Config()
+
+    monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: False)
+    calls: list[object] = []
+    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd))
+
+    init_cmd.handle_script(
+        cfg,
+        "test",
+        "test_proj",
+        tmp_path / "dev_bp",
+        tmp_path,
+        vscode=False,
+    )
+
+    assert calls == []
 
 
 def test_compile_objects_script_bundle_uses_unquoted_argv(tmp_path, monkeypatch):

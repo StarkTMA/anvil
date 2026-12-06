@@ -1,9 +1,17 @@
 import sys
+from pathlib import Path
 
 import click
 
+from anvil.lib import scaffold
 from anvil.lib.config import CONFIG_FILE, Config, ConfigOption, ConfigSection
-from anvil.lib.lib import process_subcommand
+from anvil.lib.lib import (
+    SCRIPT_API_PACKAGES,
+    AnvilIO,
+    declared_npm_packages,
+    process_subcommand,
+    prompt_install_npm_packages,
+)
 
 
 @click.command(help="Build an Anvil project")
@@ -137,6 +145,56 @@ def build(
             )
         )
         return
+
+    if not nocompile:
+        uses_scriptapi = bool(
+            config.get_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_API, False)
+            or config.get_option(
+                ConfigSection.FEATURES, ConfigOption.SCRIPT_UI, False
+            )
+        )
+        if uses_scriptapi:
+            declared = declared_npm_packages()
+            candidates = declared if declared else SCRIPT_API_PACKAGES
+
+            def ensure_package_json() -> None:
+                if not Path("package.json").exists():
+                    project_name = str(
+                        config.get_option(
+                            ConfigSection.PACKAGE,
+                            ConfigOption.PROJECT_NAME,
+                            "anvil_project",
+                        )
+                    )
+                    release = str(
+                        config.get_option(
+                            ConfigSection.MANIFEST, ConfigOption.RELEASE, "1.0.0"
+                        )
+                    )
+                    description = str(
+                        config.get_option(
+                            ConfigSection.PACKAGE,
+                            ConfigOption.PROJECT_DESCRIPTION,
+                            "",
+                        )
+                    )
+                    company = str(
+                        config.get_option(
+                            ConfigSection.PACKAGE, ConfigOption.COMPANY, ""
+                        )
+                    )
+                    AnvilIO.file(
+                        "package.json",
+                        scaffold.package_json(
+                            project_name, release, description, company
+                        ),
+                        "",
+                        "w",
+                    )
+
+            prompt_install_npm_packages(
+                candidates, only_missing=True, before_install=ensure_package_json
+            )
 
     command: list[str] = [sys.executable, str(entry_point)]
     if js_only:

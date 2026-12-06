@@ -20,11 +20,13 @@ from anvil.lib.config import (
 from anvil.lib.format_versions import MANIFEST_BUILD
 from anvil.lib.lib import (
     DESKTOP,
+    SCRIPT_API_PACKAGES,
     AnvilDisplay,
     AnvilIO,
     AnvilValidator,
     Directory,
     process_subcommand,
+    prompt_install_npm_packages,
 )
 
 
@@ -156,13 +158,6 @@ def handle_script(
     vscode: bool,
 ) -> None:
     click.echo("Initiating ScriptingAPI modules")
-    install_dependencies = [
-        "@minecraft/server",
-        "@minecraft/server-ui",
-        "@minecraft/vanilla-data",
-        "@starktma/minecraft-utils",
-        "esbuild",
-    ]
 
     script_uuid = str(uuid.uuid4())
     config.add_option(
@@ -220,11 +215,7 @@ def handle_script(
             "w",
         )
 
-    click.echo(f"Installing npm packages... [{', '.join(install_dependencies)}]")
-    process_subcommand(
-        f"npm init -y && npm install {' '.join(install_dependencies)}",
-        f"Unable to initiate npm packages [{', '.join(install_dependencies)}].",
-    )
+    prompt_install_npm_packages(SCRIPT_API_PACKAGES)
 
 
 @click.command(help="Initiate an Anvil project")

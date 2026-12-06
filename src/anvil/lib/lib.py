@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -42,6 +42,14 @@ DESKTOP: Path = USERPROFILE / "Desktop"
 OUTPUT = Path("output")
 """The project's output folder, for packages and local exports."""
 IMAGE_EXTENSIONS_PRIORITY = [".tga", ".png", ".jpg", ".jpeg"]
+SCRIPT_API_PACKAGES: tuple[str, ...] = (
+    "@minecraft/server",
+    "@minecraft/server-ui",
+    "@minecraft/vanilla-data",
+    "@starktma/minecraft-utils",
+    "esbuild",
+    "typescript",
+)
 
 
 class Directory:
@@ -1160,6 +1168,91 @@ def resolve_executable(executable: str | os.PathLike[str]) -> str:
     """Resolves an executable name via PATH (including Windows `.cmd`/`.bat` shims)."""
     text = os.fspath(executable)
     return shutil.which(text) or text
+
+
+def is_npm_package_installed(package: str, root: Path | None = None) -> bool:
+    """Returns True when `package` is installed under `node_modules`."""
+    base = root or Path.cwd()
+    return (base / "node_modules" / Path(*package.split("/")) / "package.json").is_file()
+
+
+def declared_npm_packages(root: Path | None = None) -> list[str]:
+    """Returns deduplicated dependency names declared in `package.json`."""
+    pkg_path = (root or Path.cwd()) / "package.json"
+    if not pkg_path.is_file():
+        return []
+    try:
+        data = orjson.loads(pkg_path.read_bytes())
+    except OSError, orjson.JSONDecodeError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    packages: list[str] = []
+    seen: set[str] = set()
+    for section in ("dependencies", "devDependencies"):
+        deps = data.get(section)
+        if not isinstance(deps, dict):
+            continue
+        for name in deps:
+            if isinstance(name, str) and name not in seen:
+                seen.add(name)
+                packages.append(name)
+    return packages
+
+
+def prompt_install_npm_packages(
+    packages: Sequence[str],
+    *,
+    only_missing: bool = False,
+    root: Path | None = None,
+    before_install: Callable[[], None] | None = None,
+) -> list[str]:
+    """Prompts the user for each npm package and installs the accepted ones."""
+    candidates = (
+        [pkg for pkg in packages if not is_npm_package_installed(pkg, root)]
+        if only_missing
+        else list(packages)
+    )
+    if not candidates:
+        return []
+
+    selected: list[str] = []
+    for pkg in candidates:
+        pkg_label = click.style(pkg, fg="cyan", bold=True)
+        prompt = (
+            f"{click.style('[WARN]:', fg='yellow')} Missing npm package {pkg_label}. Install it?"
+            if only_missing
+            else f"{click.style('[INFO]:', fg='cyan')} Install npm package {pkg_label}?"
+        )
+        if click.confirm(prompt, default=True):
+            selected.append(pkg)
+
+    if not selected:
+        return []
+
+    if before_install is not None:
+        before_install()
+
+    npm = shutil.which("npm")
+    if npm is None:
+        click.echo(
+            click.style(
+                "[ERROR]: npm was not found on PATH. Unable to install npm packages.",
+                fg="red",
+            ),
+            err=True,
+        )
+        return []
+
+    packages_list = ", ".join(click.style(pkg, fg="cyan") for pkg in selected)
+    click.echo(
+        f"{click.style('[INFO]:', fg='cyan')} Installing npm packages... [{packages_list}]"
+    )
+    process_subcommand(
+        [npm, "install", *selected],
+        f"Unable to install npm packages [{', '.join(selected)}].",
+    )
+    return selected
 
 
 def process_subcommand(

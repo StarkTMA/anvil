@@ -200,19 +200,24 @@ class Config:
         Returns:
             bool: True if the option exists, False otherwise.
         """
-        return option in self._config[section]
+        return section in self._config and option in self._config[section]
 
-    def get_option(self, section: ConfigSection, option: ConfigOption) -> Any:
+    def get_option(
+        self, section: ConfigSection, option: ConfigOption, default: Any = MISSING
+    ) -> Any:
         """Gets a value from the anvilconfig.json file.
 
         Args:
             section (ConfigSection): The section to get the value from.
             option (ConfigOption): The option to get the value from.
+            default (Any, optional): Value returned when the section or option is missing.
 
         Returns:
             Any: The value of the option.
         """
-        return self._config[section][option]
+        if default is MISSING:
+            return self._config[section][option]
+        return self._config.get(section, {}).get(option, default)
 
 
 def _initials(project_name: str) -> str:
