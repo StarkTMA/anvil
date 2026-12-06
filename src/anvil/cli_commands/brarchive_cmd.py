@@ -139,9 +139,7 @@ def brarchive_cmd(
             click.echo(f"Archive file size:  {_format_size(archive_size)}")
             if savings > 0 and total_uncompressed > 0:
                 pct = (savings / total_uncompressed) * 100
-                click.echo(
-                    f"Deduplication save: {_format_size(savings)} ({pct:.1f}%)"
-                )
+                click.echo(f"Deduplication save: {_format_size(savings)} ({pct:.1f}%)")
 
         # Action: Selectively extract a single file from the archive
         elif action in ("extract", "e"):

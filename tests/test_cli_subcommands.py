@@ -56,7 +56,9 @@ def _write_project_config(
 def _create_installed_package(root: Path, package: str) -> None:
     pkg_dir = root / "node_modules" / Path(*package.split("/"))
     pkg_dir.mkdir(parents=True, exist_ok=True)
-    (pkg_dir / "package.json").write_text('{"name": "' + package + '"}', encoding="utf-8")
+    (pkg_dir / "package.json").write_text(
+        '{"name": "' + package + '"}', encoding="utf-8"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +74,9 @@ def test_process_subcommand_uses_argv_list_without_shell(monkeypatch):
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    monkeypatch.setattr(shutil, "which", lambda name: f"C:/Tools/{name}.cmd" if name == "npm" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: f"C:/Tools/{name}.cmd" if name == "npm" else None
+    )
 
     lib.process_subcommand(["npm", "install", 'pkg" & calc & "'])
 
@@ -93,7 +97,9 @@ def test_process_subcommand_handles_missing_executable(monkeypatch):
     lib.process_subcommand(["missing-tool", "--flag"], "Tool failed")
 
     with pytest.raises(SystemExit) as exc:
-        lib.process_subcommand(["missing-tool", "--flag"], "Tool failed", exit_on_error=True)
+        lib.process_subcommand(
+            ["missing-tool", "--flag"], "Tool failed", exit_on_error=True
+        )
     assert exc.value.code == 1
 
 
@@ -116,7 +122,8 @@ def test_build_passes_unquoted_argv_list_even_with_spaces_and_no_flags(
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda cmd, **kwargs: recorded.append((cmd, kwargs)) or SimpleNamespace(returncode=0),
+        lambda cmd, **kwargs: recorded.append((cmd, kwargs))
+        or SimpleNamespace(returncode=0),
     )
 
     result = CliRunner().invoke(build_cmd.build, [])
@@ -173,11 +180,15 @@ def test_build_prompts_only_missing_declared_npm_packages(tmp_path, monkeypatch)
     )
 
     subcommands: list[object] = []
-    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: subcommands.append(cmd))
+    monkeypatch.setattr(
+        lib, "process_subcommand", lambda cmd, *a, **k: subcommands.append(cmd)
+    )
     monkeypatch.setattr(
         build_cmd, "process_subcommand", lambda cmd, *a, **k: subcommands.append(cmd)
     )
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None
+    )
 
     result = CliRunner().invoke(build_cmd.build, [])
 
@@ -207,7 +218,9 @@ def test_build_skips_npm_prompt_when_all_declared_packages_present(
         lambda *a, **k: (_ for _ in ()).throw(AssertionError("Should not prompt")),
     )
     calls: list[object] = []
-    monkeypatch.setattr(build_cmd, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd))
+    monkeypatch.setattr(
+        build_cmd, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd)
+    )
 
     result = CliRunner().invoke(build_cmd.build, [])
 
@@ -225,7 +238,9 @@ def test_build_missing_package_json_falls_back_and_only_writes_if_accepted(
     monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: False)
     npm_calls: list[object] = []
     build_calls: list[object] = []
-    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: npm_calls.append(cmd))
+    monkeypatch.setattr(
+        lib, "process_subcommand", lambda cmd, *a, **k: npm_calls.append(cmd)
+    )
     monkeypatch.setattr(
         build_cmd, "process_subcommand", lambda cmd, *a, **k: build_calls.append(cmd)
     )
@@ -244,7 +259,9 @@ def test_build_missing_package_json_falls_back_and_only_writes_if_accepted(
         lambda text, default=True: prompted_pkgs.append(click.unstyle(text))
         or ("esbuild." in click.unstyle(text)),
     )
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None
+    )
 
     res_accept = CliRunner().invoke(build_cmd.build, [])
     assert res_accept.exit_code == 0, res_accept.output
@@ -275,8 +292,12 @@ def test_init_handle_script_prompts_per_package_without_npm_init(tmp_path, monke
         ),
     )
     calls: list[object] = []
-    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd))
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+    monkeypatch.setattr(
+        lib, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd)
+    )
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None
+    )
 
     init_cmd.handle_script(
         cfg,
@@ -299,7 +320,9 @@ def test_init_handle_script_skips_npm_when_all_declined(tmp_path, monkeypatch):
 
     monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: False)
     calls: list[object] = []
-    monkeypatch.setattr(lib, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd))
+    monkeypatch.setattr(
+        lib, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd)
+    )
 
     init_cmd.handle_script(
         cfg,
@@ -321,14 +344,14 @@ def test_init_handle_script_skips_npm_when_all_declined(tmp_path, monkeypatch):
 def test_init_vscode_writes_workspace_in_project_dir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     launched: list[object] = []
-    monkeypatch.setattr(os, "startfile", lambda p: launched.append(Path(p)), raising=False)
+    monkeypatch.setattr(
+        os, "startfile", lambda p: launched.append(Path(p)), raising=False
+    )
     monkeypatch.setattr(
         init_cmd, "process_subcommand", lambda cmd, *a, **k: launched.append(cmd)
     )
 
-    result = CliRunner().invoke(
-        init_cmd.init, ["myns", "myproj", "--vscode"]
-    )
+    result = CliRunner().invoke(init_cmd.init, ["myns", "myproj", "--vscode"])
 
     assert result.exit_code == 0, result.output
     workspace_file = tmp_path / "myproj" / "myproj.code-workspace"
@@ -345,7 +368,9 @@ def test_profile_cmd_uses_argv_list_and_active_python(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     calls: list[tuple[object, dict]] = []
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/py-spy" if name == "py-spy" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/py-spy" if name == "py-spy" else None
+    )
     monkeypatch.setattr(
         profile_cmd, "process_subcommand", lambda cmd, *a, **k: calls.append((cmd, k))
     )
@@ -545,7 +570,9 @@ def test_process_sounds_validation_downmix_cleanup_and_stderr(tmp_path, monkeypa
         Path(cmd[-2]).write_bytes(b"OggS")
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+    )
     monkeypatch.setattr(subprocess, "run", fake_run)
 
     res_ok = CliRunner().invoke(process_sounds.process_sounds, input="y\n")
@@ -597,7 +624,9 @@ def test_clear_cmd_includes_world_dir_and_handles_oserror(tmp_path, monkeypatch)
     assert "[ERROR]: Unable to delete" in res_err.output
 
 
-def test_extract_world_pack_rejects_zip_slip_without_wiping_world(tmp_path, monkeypatch):
+def test_extract_world_pack_rejects_zip_slip_without_wiping_world(
+    tmp_path, monkeypatch
+):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(lib.AnvilArchive, "preset_name", None)
     (tmp_path / "world").mkdir()

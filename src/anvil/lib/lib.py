@@ -1215,7 +1215,9 @@ def resolve_executable(executable: str | os.PathLike[str]) -> str:
 def is_npm_package_installed(package: str, root: Path | None = None) -> bool:
     """Returns True when `package` is installed under `node_modules`."""
     base = root or Path.cwd()
-    return (base / "node_modules" / Path(*package.split("/")) / "package.json").is_file()
+    return (
+        base / "node_modules" / Path(*package.split("/")) / "package.json"
+    ).is_file()
 
 
 def declared_npm_packages(root: Path | None = None) -> list[str]:

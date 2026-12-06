@@ -26,7 +26,9 @@ def test_check_new_versions_npm_and_pip(monkeypatch):
     def get(url, **kwargs):
         return SimpleNamespace(text='{"latest": {"version": "1.21.0"}}')
 
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None
+    )
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(requests, "get", get)
 

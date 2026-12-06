@@ -151,9 +151,7 @@ def build(
     if not nocompile:
         uses_scriptapi = bool(
             config.get_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_API, False)
-            or config.get_option(
-                ConfigSection.FEATURES, ConfigOption.SCRIPT_UI, False
-            )
+            or config.get_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_UI, False)
         )
         if uses_scriptapi:
             declared = declared_npm_packages()
