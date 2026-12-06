@@ -176,6 +176,8 @@ class Config:
         section: str,
         option: str,
         value: str | bool | int | float | list[str | bool | int | float],
+        *,
+        save: bool = True,
     ) -> None:
         """Sets a value in the anvilconfig.json file.
 
@@ -183,12 +185,14 @@ class Config:
             section (str): The section to set the value in.
             option (str): The option to set the value in.
             value (Any): The value to set.
+            save (bool, optional): Whether to persist immediately to disk. Defaults to True.
         """
         if not self.has_section(section):
             self.add_section(section)
 
         self._config[section][option] = value
-        self.save()
+        if save:
+            self.save()
 
     def has_option(self, section: str, option: str) -> bool:
         """Checks if an option exists in the anvilconfig.json file.

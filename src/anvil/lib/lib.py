@@ -126,6 +126,7 @@ class AnvilIO:
         "py": "#",
         "mcfunction": "#",
         "lang": "##",
+        "gitignore": "#",
     }
     _IDENTIFIER_NAMES = frozenset(
         {
@@ -261,6 +262,7 @@ class AnvilIO:
         STAMP_EXCLUDE = [
             "package.json",
             "tsconfig.json",
+            ".gitignore",
         ]
 
         path = Path(directory) / name

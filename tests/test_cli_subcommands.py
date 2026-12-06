@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -290,6 +291,41 @@ def test_init_handle_script_skips_npm_when_all_declined(tmp_path, monkeypatch):
     )
 
     assert calls == []
+
+
+def test_init_vscode_writes_workspace_in_project_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    launched: list[object] = []
+    monkeypatch.setattr(os, "startfile", lambda p: launched.append(Path(p)), raising=False)
+    monkeypatch.setattr(
+        init_cmd, "process_subcommand", lambda cmd, *a, **k: launched.append(cmd)
+    )
+
+    result = CliRunner().invoke(
+        init_cmd.init, ["myns", "myproj", "--vscode"]
+    )
+
+    assert result.exit_code == 0, result.output
+    workspace_file = tmp_path / "myproj" / "myproj.code-workspace"
+    assert workspace_file.is_file()
+    if sys.platform == "win32":
+        assert launched == [workspace_file]
+    else:
+        assert len(launched) == 1
+        assert str(workspace_file) in launched[0]
+
+
+def test_init_does_not_write_parent_config_or_stamp_gitignore(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(init_cmd.init, ["myns", "myproj"])
+    assert result.exit_code == 0, result.output
+
+    assert not (tmp_path / "anvilconfig.json").exists()
+    assert (tmp_path / "myproj" / "anvilconfig.json").is_file()
+
+    gitignore = (tmp_path / "myproj" / ".gitignore").read_text(encoding="utf-8")
+    assert not gitignore.lstrip().startswith("//")
+    assert "__pycache__/" in gitignore
 
 
 def test_compile_objects_script_bundle_uses_unquoted_argv(tmp_path, monkeypatch):

@@ -19,7 +19,6 @@ from anvil.lib.config import (
 )
 from anvil.lib.format_versions import MANIFEST_BUILD
 from anvil.lib.lib import (
-    DESKTOP,
     SCRIPT_API_PACKAGES,
     AnvilDisplay,
     AnvilIO,
@@ -40,52 +39,54 @@ def handle_configuration(
 ):
     config = Config(allow_missing=True)
 
-    config.add_option(ConfigSection.PACKAGE, ConfigOption.NAMESPACE, namespace)
-    config.add_option(ConfigSection.PACKAGE, ConfigOption.PROJECT_NAME, project_name)
-    config.add_option(ConfigSection.PACKAGE, ConfigOption.COMPANY, namespace.title())
-    config.add_option(ConfigSection.PACKAGE, ConfigOption.DISPLAY_NAME, display_name)
+    config.add_option(ConfigSection.PACKAGE, ConfigOption.NAMESPACE, namespace, save=False)
+    config.add_option(ConfigSection.PACKAGE, ConfigOption.PROJECT_NAME, project_name, save=False)
+    config.add_option(ConfigSection.PACKAGE, ConfigOption.COMPANY, namespace.title(), save=False)
+    config.add_option(ConfigSection.PACKAGE, ConfigOption.DISPLAY_NAME, display_name, save=False)
     config.add_option(
-        ConfigSection.PACKAGE, ConfigOption.PROJECT_DESCRIPTION, f"{display_name} Packs"
+        ConfigSection.PACKAGE, ConfigOption.PROJECT_DESCRIPTION, f"{display_name} Packs", save=False
     )
     config.add_option(
         ConfigSection.PACKAGE,
         ConfigOption.BEHAVIOUR_DESCRIPTION,
         f"{display_name} behavior Pack",
+        save=False,
     )
     config.add_option(
         ConfigSection.PACKAGE,
         ConfigOption.RESOURCE_DESCRIPTION,
         f"{display_name} Resource Pack",
+        save=False,
     )
     config.add_option(
-        ConfigSection.PACKAGE, ConfigOption.TARGET, "addon" if addon else "world"
+        ConfigSection.PACKAGE, ConfigOption.TARGET, "addon" if addon else "world", save=False
     )
 
-    config.add_option(ConfigSection.MANIFEST, ConfigOption.RELEASE, "1.0.0")
-    config.add_option(ConfigSection.MANIFEST, ConfigOption.RP_UUID, [str(uuid.uuid4())])
-    config.add_option(ConfigSection.MANIFEST, ConfigOption.BP_UUID, [str(uuid.uuid4())])
-    config.add_option(ConfigSection.MANIFEST, ConfigOption.PACK_UUID, str(uuid.uuid4()))
+    config.add_option(ConfigSection.MANIFEST, ConfigOption.RELEASE, "1.0.0", save=False)
+    config.add_option(ConfigSection.MANIFEST, ConfigOption.RP_UUID, [str(uuid.uuid4())], save=False)
+    config.add_option(ConfigSection.MANIFEST, ConfigOption.BP_UUID, [str(uuid.uuid4())], save=False)
+    config.add_option(ConfigSection.MANIFEST, ConfigOption.PACK_UUID, str(uuid.uuid4()), save=False)
     config.add_option(
-        ConfigSection.MANIFEST, ConfigOption.DATA_MODULE_UUID, str(uuid.uuid4())
+        ConfigSection.MANIFEST, ConfigOption.DATA_MODULE_UUID, str(uuid.uuid4()), save=False
     )
     config.add_option(
-        ConfigSection.MANIFEST, ConfigOption.RESOURCE_MODULE_UUID, str(uuid.uuid4())
+        ConfigSection.MANIFEST, ConfigOption.RESOURCE_MODULE_UUID, str(uuid.uuid4()), save=False
     )
 
-    config.add_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_API, scriptapi)
-    config.add_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_UI, scriptapi)
-    config.add_option(ConfigSection.FEATURES, ConfigOption.PBR, False)
-    config.add_option(ConfigSection.FEATURES, ConfigOption.RANDOM_SEED, False)
-    config.add_option(ConfigSection.FEATURES, ConfigOption.PREVIEW, preview)
-    config.add_option(ConfigSection.FEATURES, ConfigOption.EXPERIMENTAL, False)
+    config.add_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_API, scriptapi, save=False)
+    config.add_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_UI, scriptapi, save=False)
+    config.add_option(ConfigSection.FEATURES, ConfigOption.PBR, False, save=False)
+    config.add_option(ConfigSection.FEATURES, ConfigOption.RANDOM_SEED, False, save=False)
+    config.add_option(ConfigSection.FEATURES, ConfigOption.PREVIEW, preview, save=False)
+    config.add_option(ConfigSection.FEATURES, ConfigOption.EXPERIMENTAL, False, save=False)
 
     config.add_option(
-        ConfigSection.BUILD, ConfigOption.ENTRY_POINT, "scripts/python/main.py"
+        ConfigSection.BUILD, ConfigOption.ENTRY_POINT, "scripts/python/main.py", save=False
     )
-    config.add_option(ConfigSection.BUILD, ConfigOption.MINIFY, False)
-    config.add_option(ConfigSection.BUILD, ConfigOption.BRARCHIVE, False)
-    config.add_option(ConfigSection.BUILD, ConfigOption.ADD_STAMP, True)
-    config.add_option(ConfigSection.BUILD, ConfigOption.STRICT_RULES, True)
+    config.add_option(ConfigSection.BUILD, ConfigOption.MINIFY, False, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.BRARCHIVE, False, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.ADD_STAMP, True, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.STRICT_RULES, True, save=False)
     export_target = (
         ConfigExportTarget.LOCAL.value
         if sys.platform != "win32"
@@ -95,21 +96,22 @@ def handle_configuration(
             else ConfigExportTarget.RELEASE.value
         )
     )
-    config.add_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET, export_target)
-    config.add_option(ConfigSection.BUILD, ConfigOption.MCADDON, False)
-    config.add_option(ConfigSection.BUILD, ConfigOption.MCWORLD, False)
-    config.add_option(ConfigSection.BUILD, ConfigOption.ZIP, False)
-    config.add_option(ConfigSection.BUILD, ConfigOption.TECH_NOTES, False)
-    config.add_option(ConfigSection.BUILD, ConfigOption.ADDON_TAG, False)
-    config.add_option(ConfigSection.BUILD, ConfigOption.OVERLAY, False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.EXPORT_TARGET, export_target, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.MCADDON, False, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.MCWORLD, False, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.ZIP, False, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.TECH_NOTES, False, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.ADDON_TAG, False, save=False)
+    config.add_option(ConfigSection.BUILD, ConfigOption.OVERLAY, False, save=False)
 
     config.add_option(
         ConfigSection.ANVIL,
         ConfigOption.LAST_CHECK,
         datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        save=False,
     )
-    config.add_option(ConfigSection.ANVIL, ConfigOption.VANILLA_VERSION, MANIFEST_BUILD)
-    config.add_option(ConfigSection.ANVIL, ConfigOption.ANVIL_VERSION, __version__)
+    config.add_option(ConfigSection.ANVIL, ConfigOption.VANILLA_VERSION, MANIFEST_BUILD, save=False)
+    config.add_option(ConfigSection.ANVIL, ConfigOption.ANVIL_VERSION, __version__, save=False)
 
     return config
 
@@ -313,7 +315,7 @@ def init(
         handle_script(config, namespace, project_name, DEV_BEH_DIR, WORKING_DIR, vscode)
     if vscode:
         workspace_file = f"{project_name}.code-workspace"
-        workspace_dir = DESKTOP if DESKTOP.is_dir() else WORKING_DIR
+        workspace_dir = WORKING_DIR
         AnvilIO.file(
             workspace_file,
             scaffold.code_workspace(
