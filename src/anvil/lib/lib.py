@@ -590,6 +590,46 @@ class AnvilArchive:
             content_structure,
         )
 
+    @classmethod
+    def extract(
+        cls, archive: str | Path, destination: str | Path, *, clean: bool = False
+    ) -> None:
+        """Safely extracts a ZIP archive to `destination` after validating all entry paths."""
+        dest_root = Path(destination).resolve()
+        with zipfile.ZipFile(archive, "r") as zip_ref:
+            infos = zip_ref.infolist()
+            for info in infos:
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise ValueError(
+                        f"Unsafe archive entry (symlink): {info.filename!r}"
+                    )
+                member = info.filename.replace("\\", "/")
+                if (
+                    ":" in member
+                    or PurePosixPath(member).is_absolute()
+                    or Path(member).is_absolute()
+                ):
+                    raise ValueError(f"Unsafe archive entry path: {info.filename!r}")
+                target = (dest_root / member).resolve()
+                if target != dest_root and not target.is_relative_to(dest_root):
+                    raise ValueError(f"Unsafe archive entry path: {info.filename!r}")
+
+            if clean:
+                shutil.rmtree(destination, ignore_errors=True)
+                Directory.create(destination)
+
+            for info in infos:
+                member = info.filename.replace("\\", "/").lstrip("/")
+                if not member:
+                    continue
+                target = (dest_root / member).resolve()
+                if info.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zip_ref.open(info, "r") as src, target.open("wb") as dst:
+                        shutil.copyfileobj(src, dst)
+
 
 class AnvilFormatter:
     @staticmethod

@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -58,6 +59,11 @@ def _create_installed_package(root: Path, package: str) -> None:
     (pkg_dir / "package.json").write_text('{"name": "' + package + '"}', encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# process_subcommand & _split_command
+# ---------------------------------------------------------------------------
+
+
 def test_process_subcommand_uses_argv_list_without_shell(monkeypatch):
     recorded: list[tuple[object, dict]] = []
 
@@ -66,9 +72,7 @@ def test_process_subcommand_uses_argv_list_without_shell(monkeypatch):
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    monkeypatch.setattr(
-        shutil, "which", lambda name: f"C:/Tools/{name}.cmd" if name == "npm" else None
-    )
+    monkeypatch.setattr(shutil, "which", lambda name: f"C:/Tools/{name}.cmd" if name == "npm" else None)
 
     lib.process_subcommand(["npm", "install", 'pkg" & calc & "'])
 
@@ -89,10 +93,13 @@ def test_process_subcommand_handles_missing_executable(monkeypatch):
     lib.process_subcommand(["missing-tool", "--flag"], "Tool failed")
 
     with pytest.raises(SystemExit) as exc:
-        lib.process_subcommand(
-            ["missing-tool", "--flag"], "Tool failed", exit_on_error=True
-        )
+        lib.process_subcommand(["missing-tool", "--flag"], "Tool failed", exit_on_error=True)
     assert exc.value.code == 1
+
+
+# ---------------------------------------------------------------------------
+# build_cmd (anvil build / run)
+# ---------------------------------------------------------------------------
 
 
 def test_build_passes_unquoted_argv_list_even_with_spaces_and_no_flags(
@@ -109,8 +116,7 @@ def test_build_passes_unquoted_argv_list_even_with_spaces_and_no_flags(
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda cmd, **kwargs: recorded.append((cmd, kwargs))
-        or SimpleNamespace(returncode=0),
+        lambda cmd, **kwargs: recorded.append((cmd, kwargs)) or SimpleNamespace(returncode=0),
     )
 
     result = CliRunner().invoke(build_cmd.build, [])
@@ -215,6 +221,7 @@ def test_build_missing_package_json_falls_back_and_only_writes_if_accepted(
     _write_project_config(tmp_path, scriptapi=True)
     monkeypatch.chdir(tmp_path)
 
+    # Decline all packages -> package.json must not be created and npm install not run
     monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: False)
     npm_calls: list[object] = []
     build_calls: list[object] = []
@@ -229,6 +236,7 @@ def test_build_missing_package_json_falls_back_and_only_writes_if_accepted(
     assert npm_calls == []
     assert len(build_calls) == 1
 
+    # Accept one package -> package.json is written before npm install
     prompted_pkgs: list[str] = []
     monkeypatch.setattr(
         lib.click,
@@ -244,6 +252,11 @@ def test_build_missing_package_json_falls_back_and_only_writes_if_accepted(
     assert all(p.startswith("[WARN]:") for p in prompted_pkgs)
     assert (tmp_path / "package.json").is_file()
     assert npm_calls == [["/usr/bin/npm", "install", "esbuild"]]
+
+
+# ---------------------------------------------------------------------------
+# init_cmd.handle_script
+# ---------------------------------------------------------------------------
 
 
 def test_init_handle_script_prompts_per_package_without_npm_init(tmp_path, monkeypatch):
@@ -300,6 +313,11 @@ def test_init_handle_script_skips_npm_when_all_declined(tmp_path, monkeypatch):
     assert calls == []
 
 
+# ---------------------------------------------------------------------------
+# profile_cmd, loopback_cmd, core.compile_objects
+# ---------------------------------------------------------------------------
+
+
 def test_init_vscode_writes_workspace_in_project_dir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     launched: list[object] = []
@@ -320,19 +338,6 @@ def test_init_vscode_writes_workspace_in_project_dir(tmp_path, monkeypatch):
     else:
         assert len(launched) == 1
         assert str(workspace_file) in launched[0]
-
-
-def test_init_does_not_write_parent_config_or_stamp_gitignore(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    result = CliRunner().invoke(init_cmd.init, ["myns", "myproj"])
-    assert result.exit_code == 0, result.output
-
-    assert not (tmp_path / "anvilconfig.json").exists()
-    assert (tmp_path / "myproj" / "anvilconfig.json").is_file()
-
-    gitignore = (tmp_path / "myproj" / ".gitignore").read_text(encoding="utf-8")
-    assert not gitignore.lstrip().startswith("//")
-    assert "__pycache__/" in gitignore
 
 
 def test_profile_cmd_uses_argv_list_and_active_python(tmp_path, monkeypatch):
@@ -474,6 +479,24 @@ def test_compile_objects_script_bundle_uses_unquoted_argv(tmp_path, monkeypatch)
     assert kwargs.get("exit_on_error") is True
 
 
+# ---------------------------------------------------------------------------
+# init_cmd parent config & .gitignore, CLI exit codes & help, sounds, clear, zip-slip
+# ---------------------------------------------------------------------------
+
+
+def test_init_does_not_write_parent_config_or_stamp_gitignore(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(init_cmd.init, ["myns", "myproj"])
+    assert result.exit_code == 0, result.output
+
+    assert not (tmp_path / "anvilconfig.json").exists()
+    assert (tmp_path / "myproj" / "anvilconfig.json").is_file()
+
+    gitignore = (tmp_path / "myproj" / ".gitignore").read_text(encoding="utf-8")
+    assert not gitignore.lstrip().startswith("//")
+    assert "__pycache__/" in gitignore
+
+
 def test_cli_help_texts_and_missing_project_exit_codes(tmp_path, monkeypatch):
     help_res = CliRunner().invoke(build_cmd.build, ["--help"])
     assert help_res.exit_code == 0
@@ -487,6 +510,7 @@ def test_cli_help_texts_and_missing_project_exit_codes(tmp_path, monkeypatch):
         assert res.exit_code == 1
         assert "[ERROR]:" in res.output
 
+    # Missing entry_point in config also exits 1
     _write_project_config(tmp_path, entry_point="")
     for cmd_fn in (build_cmd.build, profile_cmd.profile):
         res = CliRunner().invoke(cmd_fn, [])
@@ -497,10 +521,12 @@ def test_cli_help_texts_and_missing_project_exit_codes(tmp_path, monkeypatch):
 def test_process_sounds_validation_downmix_cleanup_and_stderr(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
+    # Missing assets/sounds directory -> exit 1
     res_missing_dir = CliRunner().invoke(process_sounds.process_sounds, [])
     assert res_missing_dir.exit_code == 1
     assert "does not exist" in res_missing_dir.output
 
+    # Missing ffmpeg -> exit 1
     sounds_dir = tmp_path / "assets" / "sounds"
     sounds_dir.mkdir(parents=True)
     monkeypatch.setattr(shutil, "which", lambda name: None)
@@ -508,6 +534,7 @@ def test_process_sounds_validation_downmix_cleanup_and_stderr(tmp_path, monkeypa
     assert res_missing_ffmpeg.exit_code == 1
     assert "ffmpeg was not found" in res_missing_ffmpeg.output
 
+    # Successful conversion removes original .wav and uses -ac 1 instead of pan=mono|c0=c0
     wav_file = sounds_dir / "hit.wav"
     wav_file.write_bytes(b"RIFF")
     ogg_file = sounds_dir / "hit.ogg"
@@ -530,6 +557,7 @@ def test_process_sounds_validation_downmix_cleanup_and_stderr(tmp_path, monkeypa
     assert ogg_file.is_file()
     assert not wav_file.exists()
 
+    # Non-UTF-8 stderr bytes decode safely without crashing
     def fake_fail(cmd, **kwargs):
         raise subprocess.CalledProcessError(1, cmd, stderr=b"\xff\xfe bad")
 
@@ -557,6 +585,7 @@ def test_clear_cmd_includes_world_dir_and_handles_oserror(tmp_path, monkeypatch)
     assert res.exit_code == 0, res.output
     assert not rp.exists() and not bp.exists() and not world.exists()
 
+    # OSError during rmtree exits 1 with clean error
     rp.mkdir(parents=True)
     monkeypatch.setattr(
         shutil,
@@ -566,3 +595,27 @@ def test_clear_cmd_includes_world_dir_and_handles_oserror(tmp_path, monkeypatch)
     res_err = CliRunner().invoke(clear_cmd.clear, input="y\n")
     assert res_err.exit_code == 1
     assert "[ERROR]: Unable to delete" in res_err.output
+
+
+def test_extract_world_pack_rejects_zip_slip_without_wiping_world(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(lib.AnvilArchive, "preset_name", None)
+    (tmp_path / "world").mkdir()
+    mcworld = tmp_path / "world" / "evil.mcworld"
+
+    with config.override(
+        NAMESPACE="test",
+        PROJECT_NAME="evil_proj",
+        _EXPORT_TARGET="local",
+    ) as cfg:
+        cfg._WORLD_PATH.mkdir(parents=True, exist_ok=True)
+        existing = cfg._WORLD_PATH / "keep.txt"
+        existing.write_text("safe", encoding="utf-8")
+
+        for evil_entry in ("../escaped.txt", "/abs.txt", "C:drive.txt"):
+            with zipfile.ZipFile(mcworld, "w") as zf:
+                zf.writestr(evil_entry, "pwn")
+            with pytest.raises(ValueError, match="Unsafe archive entry path"):
+                core.extract_world_pack("evil")
+            assert existing.is_file()
+            assert not (tmp_path / "escaped.txt").exists()
