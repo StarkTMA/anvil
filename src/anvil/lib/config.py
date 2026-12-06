@@ -171,6 +171,10 @@ class Config:
         """
         return section in self._config
 
+    def to_dict(self) -> dict[str, Any]:
+        """Returns a deep copy of the raw config dictionary."""
+        return copy.deepcopy(self._config)
+
     def add_option(
         self,
         section: str,

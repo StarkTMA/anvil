@@ -16,6 +16,7 @@ from anvil.cli_commands import (
     clear_cmd,
     init_cmd,
     loopback_cmd,
+    process_sounds,
     profile_cmd,
 )
 from anvil.lib import config, lib
@@ -491,3 +492,77 @@ def test_cli_help_texts_and_missing_project_exit_codes(tmp_path, monkeypatch):
         res = CliRunner().invoke(cmd_fn, [])
         assert res.exit_code == 1
         assert "No entry point" in res.output
+
+
+def test_process_sounds_validation_downmix_cleanup_and_stderr(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    res_missing_dir = CliRunner().invoke(process_sounds.process_sounds, [])
+    assert res_missing_dir.exit_code == 1
+    assert "does not exist" in res_missing_dir.output
+
+    sounds_dir = tmp_path / "assets" / "sounds"
+    sounds_dir.mkdir(parents=True)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    res_missing_ffmpeg = CliRunner().invoke(process_sounds.process_sounds, [])
+    assert res_missing_ffmpeg.exit_code == 1
+    assert "ffmpeg was not found" in res_missing_ffmpeg.output
+
+    wav_file = sounds_dir / "hit.wav"
+    wav_file.write_bytes(b"RIFF")
+    ogg_file = sounds_dir / "hit.ogg"
+    recorded_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        recorded_cmds.append(cmd)
+        Path(cmd[-2]).write_bytes(b"OggS")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    res_ok = CliRunner().invoke(process_sounds.process_sounds, input="y\n")
+    assert res_ok.exit_code == 0, res_ok.output
+    assert len(recorded_cmds) == 1
+    cmd = recorded_cmds[0]
+    assert "-ac" in cmd and cmd[cmd.index("-ac") + 1] == "1"
+    assert not any("pan=mono|c0=c0" in part for part in cmd)
+    assert ogg_file.is_file()
+    assert not wav_file.exists()
+
+    def fake_fail(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd, stderr=b"\xff\xfe bad")
+
+    monkeypatch.setattr(subprocess, "run", fake_fail)
+    msg = process_sounds.process_file(
+        ogg_file, ogg_file, Path("hit.ogg"), -18.0, 32000, 0.0
+    )
+    assert msg.startswith("Error hit.ogg:")
+
+
+def test_clear_cmd_includes_world_dir_and_handles_oserror(tmp_path, monkeypatch):
+    _write_project_config(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    cfg = config.Config()
+
+    rp, bp = clear_cmd.get_project_dev_pack_paths(cfg)
+    world = clear_cmd.get_project_dev_world_path(cfg)
+    assert world is not None and world.name == "test_proj"
+
+    for d in (rp, bp, world):
+        d.mkdir(parents=True)
+        (d / "marker.txt").write_text("x", encoding="utf-8")
+
+    res = CliRunner().invoke(clear_cmd.clear, input="y\n")
+    assert res.exit_code == 0, res.output
+    assert not rp.exists() and not bp.exists() and not world.exists()
+
+    rp.mkdir(parents=True)
+    monkeypatch.setattr(
+        shutil,
+        "rmtree",
+        lambda p: (_ for _ in ()).throw(PermissionError("locked")),
+    )
+    res_err = CliRunner().invoke(clear_cmd.clear, input="y\n")
+    assert res_err.exit_code == 1
+    assert "[ERROR]: Unable to delete" in res_err.output
