@@ -1,11 +1,13 @@
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import click
 
-DEFAULT_TARGET_LUFS = -18
-DEFAULT_SAMPLE_RATE = "32000"
-DEFAULT_QUALITY = "0"
+DEFAULT_TARGET_LUFS = -18.0
+DEFAULT_SAMPLE_RATE = 32000
+DEFAULT_QUALITY = 0.0
 
 
 def process_file(
@@ -13,28 +15,30 @@ def process_file(
     output_file: Path,
     relative_path: Path,
     target_lufs: float,
-    sample_rate: str,
-    quality: str,
+    sample_rate: int,
+    quality: float,
 ) -> str:
-
     output_file.parent.mkdir(parents=True, exist_ok=True)
 
     temp_output: Path = output_file.with_suffix(".tmp.ogg")
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
 
     ffmpeg_cmd: list[str] = [
-        "ffmpeg",
+        ffmpeg,
         "-threads",
         "1",
         "-i",
         str(input_file),
         "-af",
-        f"loudnorm=I={target_lufs}:LRA=11:TP=-1.5,pan=mono|c0=c0",
+        f"loudnorm=I={target_lufs}:LRA=11:TP=-1.5",
+        "-ac",
+        "1",
         "-c:a",
         "libvorbis",
         "-q:a",
-        quality,
+        str(quality),
         "-ar",
-        sample_rate,
+        str(sample_rate),
         "-map_metadata",
         "-1",
         "-fflags",
@@ -50,11 +54,18 @@ def process_file(
     try:
         subprocess.run(ffmpeg_cmd, check=True, capture_output=True)
         temp_output.replace(output_file)
+        if input_file.resolve() != output_file.resolve() and input_file.exists():
+            input_file.unlink()
         return f"Processed: {relative_path}"
+    except FileNotFoundError as e:
+        if temp_output.exists():
+            temp_output.unlink()
+        return f"Error {relative_path}: {e}"
     except subprocess.CalledProcessError as e:
         if temp_output.exists():
             temp_output.unlink()
-        return f"Error {relative_path}: {e.stderr.decode()}"
+        stderr = (e.stderr or b"").decode("utf-8", errors="replace")
+        return f"Error {relative_path}: {stderr}"
 
 
 @click.command(
@@ -72,17 +83,38 @@ def process_file(
     "--sample-rate",
     default=DEFAULT_SAMPLE_RATE,
     show_default=True,
+    type=int,
     help="Sample rate for output audio.",
 )
 @click.option(
     "--quality",
     default=DEFAULT_QUALITY,
     show_default=True,
+    type=click.FloatRange(0.0, 10.0),
     help="Vorbis quality (0-10, higher is better).",
 )
-def process_sounds(target_lufs, sample_rate, quality) -> None:
+def process_sounds(target_lufs: float, sample_rate: int, quality: float) -> None:
     input_root = Path("assets/sounds")
     output_root = Path("assets/sounds")
+
+    if not input_root.is_dir():
+        click.echo(
+            click.style(
+                "[ERROR]: Sound directory 'assets/sounds' does not exist.", fg="red"
+            ),
+            err=True,
+        )
+        sys.exit(1)
+
+    if shutil.which("ffmpeg") is None:
+        click.echo(
+            click.style(
+                "[ERROR]: ffmpeg was not found on PATH. Please install ffmpeg to process sounds.",
+                fg="red",
+            ),
+            err=True,
+        )
+        sys.exit(1)
 
     click.secho(
         "WARNING: This operation is DESTRUCTIVE and will overwrite all audio files in assets/sounds!",

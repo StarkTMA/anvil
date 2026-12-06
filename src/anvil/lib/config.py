@@ -171,11 +171,17 @@ class Config:
         """
         return section in self._config
 
+    def to_dict(self) -> dict[str, Any]:
+        """Returns a deep copy of the raw config dictionary."""
+        return copy.deepcopy(self._config)
+
     def add_option(
         self,
         section: str,
         option: str,
         value: str | bool | int | float | list[str | bool | int | float],
+        *,
+        save: bool = True,
     ) -> None:
         """Sets a value in the anvilconfig.json file.
 
@@ -183,12 +189,14 @@ class Config:
             section (str): The section to set the value in.
             option (str): The option to set the value in.
             value (Any): The value to set.
+            save (bool, optional): Whether to persist immediately to disk. Defaults to True.
         """
         if not self.has_section(section):
             self.add_section(section)
 
         self._config[section][option] = value
-        self.save()
+        if save:
+            self.save()
 
     def has_option(self, section: str, option: str) -> bool:
         """Checks if an option exists in the anvilconfig.json file.
@@ -200,19 +208,24 @@ class Config:
         Returns:
             bool: True if the option exists, False otherwise.
         """
-        return option in self._config[section]
+        return section in self._config and option in self._config[section]
 
-    def get_option(self, section: ConfigSection, option: ConfigOption) -> Any:
+    def get_option(
+        self, section: ConfigSection, option: ConfigOption, default: Any = MISSING
+    ) -> Any:
         """Gets a value from the anvilconfig.json file.
 
         Args:
             section (ConfigSection): The section to get the value from.
             option (ConfigOption): The option to get the value from.
+            default (Any, optional): Value returned when the section or option is missing.
 
         Returns:
             Any: The value of the option.
         """
-        return self._config[section][option]
+        if default is MISSING:
+            return self._config[section][option]
+        return self._config.get(section, {}).get(option, default)
 
 
 def _initials(project_name: str) -> str:

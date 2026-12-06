@@ -64,7 +64,7 @@ def tsconfig(out_dir: str | Path) -> dict:
             "moduleResolution": "bundler",
             "resolveJsonModule": True,
             "forceConsistentCasingInFileNames": True,
-            "lib": ["ESNext", "DOM"],
+            "lib": ["ESNext"],
         },
         "include": ["scripts/javascript/**/*"],
         "exclude": ["node_modules"],
@@ -248,7 +248,6 @@ ENV/
 
 # Typescript/Javascript
 node_modules/
-package-lock.json
 
 # Anvil
 .vscode/
@@ -343,6 +342,8 @@ _WORKFLOW_RELEASE = r"""name: Release __PROJECT_NAME__
 
 on:
   push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -443,12 +444,16 @@ jobs:
               },
           )
           try:
-              urllib.request.urlopen(request).close()
+              urllib.request.urlopen(request, timeout=30).close()
               should_release = False
           except urllib.error.HTTPError as error:
               if error.code != 404:
                   raise
               should_release = True
+
+          for label, val in (("version", version), ("target", target), ("project_name", project_name)):
+              if "\n" in val or "\r" in val:
+                  raise SystemExit(f"Invalid newline in {label}: {val!r}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
               f.write(f"version={version}\ntarget={target}\nproject_name={project_name}\nshould_release={'true' if should_release else 'false'}\n")
@@ -681,7 +686,9 @@ runs:
         if [ -f requirements.txt ]; then
           python -m pip install -r requirements.txt
         fi
-        if [ -f package.json ]; then
+        if [ -f package-lock.json ]; then
+          npm ci
+        elif [ -f package.json ]; then
           npm install
         fi
 

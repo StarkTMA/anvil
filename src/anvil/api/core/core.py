@@ -4,7 +4,6 @@ import math
 import shutil
 import sys
 import uuid
-import zipfile
 from pathlib import Path, PurePosixPath
 
 import click
@@ -44,6 +43,7 @@ from anvil.lib.lib import (
     AnvilArchive,
     AnvilIO,
     Directory,
+    _split_command,
     process_subcommand,
 )
 from anvil.lib.translator import AnvilTranslator
@@ -154,19 +154,16 @@ def extract_world_pack(extract_world: str | None = None):
     if not isinstance(extract_world, str):
         return
 
-    # The same world is the preset the .mcworld and the zip are packaged from.
-    AnvilArchive.preset_name = extract_world
-
     world_file = Path("world") / f"{extract_world}.mcworld"
     if not world_file.exists():
         raise FileNotFoundError(
             f"'{extract_world}.mcworld' not found. Please ensure the mcworld exists in the world directory."
         )
 
-    shutil.rmtree(CONFIG._WORLD_PATH, ignore_errors=True)
-    Directory.create(CONFIG._WORLD_PATH)
-    with zipfile.ZipFile(world_file, "r") as zip_ref:
-        zip_ref.extractall(CONFIG._WORLD_PATH)
+    AnvilArchive.extract(world_file, CONFIG._WORLD_PATH, clean=True)
+
+    # The same world is the preset the .mcworld and the zip are packaged from.
+    AnvilArchive.preset_name = extract_world
 
 
 def manifests():
@@ -582,15 +579,13 @@ def compile_objects(
         manifests()
 
     if CONFIG._SCRIPT_API:
-        args = [
-            CONFIG._SCRIPT_BUNDLE_SCRIPT,
-            f'--outdir="{(CONFIG.BP_PATH / "scripts").as_posix()}"',
-        ]
+        args = _split_command(CONFIG._SCRIPT_BUNDLE_SCRIPT)
+        args.append(f"--outdir={(CONFIG.BP_PATH / 'scripts').as_posix()}")
         if CONFIG._MINIFY or "--minify" in sys.argv:
             args.append("--minify")
 
         process_subcommand(
-            " ".join(args),
+            args,
             "Building scripts error",
             exit_on_error=True,
         )

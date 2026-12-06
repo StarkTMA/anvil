@@ -1,9 +1,17 @@
 import sys
+from pathlib import Path
 
 import click
 
+from anvil.lib import scaffold
 from anvil.lib.config import CONFIG_FILE, Config, ConfigOption, ConfigSection
-from anvil.lib.lib import process_subcommand
+from anvil.lib.lib import (
+    SCRIPT_API_PACKAGES,
+    AnvilIO,
+    declared_npm_packages,
+    process_subcommand,
+    prompt_install_npm_packages,
+)
 
 
 @click.command(help="Build an Anvil project")
@@ -12,21 +20,21 @@ from anvil.lib.lib import process_subcommand
     is_flag=True,
     default=False,
     show_default=True,
-    help="Skip archive steps (zip, mcaddon, etc.).",
+    help="Compile only the JavaScript/TypeScript scripts and pack manifests.",
 )
 @click.option(
     "--noarch",
     is_flag=True,
     default=False,
     show_default=True,
-    help="Skip archive steps (zip, mcaddon, etc.).",
+    help="Skip archive steps (zip, mcaddon, mcworld).",
 )
 @click.option(
     "--nocompile",
     is_flag=True,
     default=False,
     show_default=True,
-    help="Skip archive steps (zip, mcaddon, etc.).",
+    help="Skip compiling packs and assets.",
 )
 @click.option(
     "--mcaddon",
@@ -121,24 +129,74 @@ def build(
     if not CONFIG_FILE.exists():
         click.echo(
             click.style(
-                "No valid Anvil project found, to create a new project run: `anvil create --help`",
-                fg="yellow",
-            )
+                "[ERROR]: No valid Anvil project found, to create a new project run: `anvil create --help`",
+                fg="red",
+            ),
+            err=True,
         )
-        return None
+        sys.exit(1)
 
     config = Config()
-    entry_point = config.get_option(ConfigSection.BUILD, ConfigOption.ENTRY_POINT)
+    entry_point = config.get_option(ConfigSection.BUILD, ConfigOption.ENTRY_POINT, None)
     if not entry_point:
         click.echo(
             click.style(
-                "\r[INFO]: No entry point found in the Anvil project configuration.",
-                fg="yellow",
-            )
+                "[ERROR]: No entry point found in the Anvil project configuration.",
+                fg="red",
+            ),
+            err=True,
         )
-        return
+        sys.exit(1)
 
-    command = [f'"{sys.executable}" "{entry_point}"']
+    if not nocompile:
+        uses_scriptapi = bool(
+            config.get_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_API, False)
+            or config.get_option(ConfigSection.FEATURES, ConfigOption.SCRIPT_UI, False)
+        )
+        if uses_scriptapi:
+            declared = declared_npm_packages()
+            candidates = declared if declared else SCRIPT_API_PACKAGES
+
+            def ensure_package_json() -> None:
+                if not Path("package.json").exists():
+                    project_name = str(
+                        config.get_option(
+                            ConfigSection.PACKAGE,
+                            ConfigOption.PROJECT_NAME,
+                            "anvil_project",
+                        )
+                    )
+                    release = str(
+                        config.get_option(
+                            ConfigSection.MANIFEST, ConfigOption.RELEASE, "1.0.0"
+                        )
+                    )
+                    description = str(
+                        config.get_option(
+                            ConfigSection.PACKAGE,
+                            ConfigOption.PROJECT_DESCRIPTION,
+                            "",
+                        )
+                    )
+                    company = str(
+                        config.get_option(
+                            ConfigSection.PACKAGE, ConfigOption.COMPANY, ""
+                        )
+                    )
+                    AnvilIO.file(
+                        "package.json",
+                        scaffold.package_json(
+                            project_name, release, description, company
+                        ),
+                        "",
+                        "w",
+                    )
+
+            prompt_install_npm_packages(
+                candidates, only_missing=True, before_install=ensure_package_json
+            )
+
+    command: list[str] = [sys.executable, str(entry_point)]
     if js_only:
         command.append("--js-only")
     if nocompile:
@@ -167,7 +225,7 @@ def build(
         command.append("--debug")
 
     process_subcommand(
-        " ".join(command),
+        command,
         "Unable to run the anvil project.",
         exit_on_error=True,
     )

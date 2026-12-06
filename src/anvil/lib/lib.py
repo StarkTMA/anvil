@@ -1,10 +1,12 @@
 """A collection of useful functions and classes used throughout the program."""
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import zipfile
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -40,6 +42,14 @@ DESKTOP: Path = USERPROFILE / "Desktop"
 OUTPUT = Path("output")
 """The project's output folder, for packages and local exports."""
 IMAGE_EXTENSIONS_PRIORITY = [".tga", ".png", ".jpg", ".jpeg"]
+SCRIPT_API_PACKAGES: tuple[str, ...] = (
+    "@minecraft/server",
+    "@minecraft/server-ui",
+    "@minecraft/vanilla-data",
+    "@starktma/minecraft-utils",
+    "esbuild",
+    "typescript",
+)
 
 
 class Directory:
@@ -116,6 +126,7 @@ class AnvilIO:
         "py": "#",
         "mcfunction": "#",
         "lang": "##",
+        "gitignore": "#",
     }
     _IDENTIFIER_NAMES = frozenset(
         {
@@ -251,6 +262,7 @@ class AnvilIO:
         STAMP_EXCLUDE = [
             "package.json",
             "tsconfig.json",
+            ".gitignore",
         ]
 
         path = Path(directory) / name
@@ -577,6 +589,46 @@ class AnvilArchive:
             OUTPUT / f"{CONFIG.PROJECT_NAME}.mcaddon",
             content_structure,
         )
+
+    @classmethod
+    def extract(
+        cls, archive: str | Path, destination: str | Path, *, clean: bool = False
+    ) -> None:
+        """Safely extracts a ZIP archive to `destination` after validating all entry paths."""
+        dest_root = Path(destination).resolve()
+        with zipfile.ZipFile(archive, "r") as zip_ref:
+            infos = zip_ref.infolist()
+            for info in infos:
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise ValueError(
+                        f"Unsafe archive entry (symlink): {info.filename!r}"
+                    )
+                member = info.filename.replace("\\", "/")
+                if (
+                    ":" in member
+                    or PurePosixPath(member).is_absolute()
+                    or Path(member).is_absolute()
+                ):
+                    raise ValueError(f"Unsafe archive entry path: {info.filename!r}")
+                target = (dest_root / member).resolve()
+                if target != dest_root and not target.is_relative_to(dest_root):
+                    raise ValueError(f"Unsafe archive entry path: {info.filename!r}")
+
+            if clean:
+                shutil.rmtree(destination, ignore_errors=True)
+                Directory.create(destination)
+
+            for info in infos:
+                member = info.filename.replace("\\", "/").lstrip("/")
+                if not member:
+                    continue
+                target = (dest_root / member).resolve()
+                if info.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zip_ref.open(info, "r") as src, target.open("wb") as dst:
+                        shutil.copyfileobj(src, dst)
 
 
 class AnvilFormatter:
@@ -919,58 +971,59 @@ class AnvilValidator:
         outdated_packages: list[dict[str, str]] = []
         supported = cls.supported_npm_versions(preview, experimental)
 
-        try:
-            res = subprocess.run(
-                "npm outdated --json",
-                shell=True,
-                capture_output=True,
-                text=True,
-            )
-            if res.stdout and res.stdout.strip():
-                try:
-                    npm_data = orjson.loads(res.stdout)
-                    for pkg_name, pkg_info in npm_data.items():
-                        if isinstance(pkg_info, dict):
-                            current = str(pkg_info.get("current", "N/A"))
-                            latest = cls._capped_latest(
-                                pkg_name,
-                                current,
-                                str(
-                                    pkg_info.get(
-                                        "latest", pkg_info.get("wanted", "N/A")
-                                    )
-                                ),
-                                supported,
-                            )
-                            if latest is None:
-                                continue
-                            outdated_packages.append(
-                                {
-                                    "name": pkg_name,
-                                    "type": "npm",
-                                    "current": current,
-                                    "latest": latest,
-                                }
-                            )
-                except orjson.JSONDecodeError:
-                    for line in res.stdout.splitlines():
-                        parts = line.split()
-                        if len(parts) >= 4 and not line.startswith("Package"):
-                            latest = cls._capped_latest(
-                                parts[0], parts[1], parts[3], supported
-                            )
-                            if latest is None:
-                                continue
-                            outdated_packages.append(
-                                {
-                                    "name": parts[0],
-                                    "type": "npm",
-                                    "current": parts[1],
-                                    "latest": latest,
-                                }
-                            )
-        except OSError, subprocess.SubprocessError:
-            pass
+        npm = shutil.which("npm")
+        if npm is not None:
+            try:
+                res = subprocess.run(
+                    [npm, "outdated", "--json"],
+                    capture_output=True,
+                    text=True,
+                )
+                if res.stdout and res.stdout.strip():
+                    try:
+                        npm_data = orjson.loads(res.stdout)
+                        for pkg_name, pkg_info in npm_data.items():
+                            if isinstance(pkg_info, dict):
+                                current = str(pkg_info.get("current", "N/A"))
+                                latest = cls._capped_latest(
+                                    pkg_name,
+                                    current,
+                                    str(
+                                        pkg_info.get(
+                                            "latest", pkg_info.get("wanted", "N/A")
+                                        )
+                                    ),
+                                    supported,
+                                )
+                                if latest is None:
+                                    continue
+                                outdated_packages.append(
+                                    {
+                                        "name": pkg_name,
+                                        "type": "npm",
+                                        "current": current,
+                                        "latest": latest,
+                                    }
+                                )
+                    except orjson.JSONDecodeError:
+                        for line in res.stdout.splitlines():
+                            parts = line.split()
+                            if len(parts) >= 4 and not line.startswith("Package"):
+                                latest = cls._capped_latest(
+                                    parts[0], parts[1], parts[3], supported
+                                )
+                                if latest is None:
+                                    continue
+                                outdated_packages.append(
+                                    {
+                                        "name": parts[0],
+                                        "type": "npm",
+                                        "current": parts[1],
+                                        "latest": latest,
+                                    }
+                                )
+            except OSError, subprocess.SubprocessError:
+                pass
 
         try:
             res = subprocess.run(
@@ -1139,23 +1192,148 @@ def frange(start: int, stop: int, num: float = 1) -> list[float]:
     return values
 
 
+def _split_command(command: str) -> list[str]:
+    """Splits a command string into an argv list without invoking a shell."""
+    tokens = shlex.split(command, posix=(sys.platform != "win32"))
+    if sys.platform == "win32":
+        stripped: list[str] = []
+        for token in tokens:
+            if len(token) >= 2 and token[0] == token[-1] and token[0] in ('"', "'"):
+                stripped.append(token[1:-1])
+            else:
+                stripped.append(token)
+        return stripped
+    return tokens
+
+
+def resolve_executable(executable: str | os.PathLike[str]) -> str:
+    """Resolves an executable name via PATH (including Windows `.cmd`/`.bat` shims)."""
+    text = os.fspath(executable)
+    return shutil.which(text) or text
+
+
+def is_npm_package_installed(package: str, root: Path | None = None) -> bool:
+    """Returns True when `package` is installed under `node_modules`."""
+    base = root or Path.cwd()
+    return (
+        base / "node_modules" / Path(*package.split("/")) / "package.json"
+    ).is_file()
+
+
+def declared_npm_packages(root: Path | None = None) -> list[str]:
+    """Returns deduplicated dependency names declared in `package.json`."""
+    pkg_path = (root or Path.cwd()) / "package.json"
+    if not pkg_path.is_file():
+        return []
+    try:
+        data = orjson.loads(pkg_path.read_bytes())
+    except OSError, orjson.JSONDecodeError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    packages: list[str] = []
+    seen: set[str] = set()
+    for section in ("dependencies", "devDependencies"):
+        deps = data.get(section)
+        if not isinstance(deps, dict):
+            continue
+        for name in deps:
+            if isinstance(name, str) and name not in seen:
+                seen.add(name)
+                packages.append(name)
+    return packages
+
+
+def prompt_install_npm_packages(
+    packages: Sequence[str],
+    *,
+    only_missing: bool = False,
+    root: Path | None = None,
+    before_install: Callable[[], None] | None = None,
+) -> list[str]:
+    """Prompts the user for each npm package and installs the accepted ones."""
+    candidates = (
+        [pkg for pkg in packages if not is_npm_package_installed(pkg, root)]
+        if only_missing
+        else list(packages)
+    )
+    if not candidates:
+        return []
+
+    selected: list[str] = []
+    for pkg in candidates:
+        pkg_label = click.style(pkg, fg="cyan", bold=True)
+        prompt = (
+            f"{click.style('[WARN]:', fg='yellow')} Missing npm package {pkg_label}. Install it?"
+            if only_missing
+            else f"{click.style('[INFO]:', fg='cyan')} Install npm package {pkg_label}?"
+        )
+        if click.confirm(prompt, default=True):
+            selected.append(pkg)
+
+    if not selected:
+        return []
+
+    if before_install is not None:
+        before_install()
+
+    npm = shutil.which("npm")
+    if npm is None:
+        click.echo(
+            click.style(
+                "[ERROR]: npm was not found on PATH. Unable to install npm packages.",
+                fg="red",
+            ),
+            err=True,
+        )
+        return []
+
+    packages_list = ", ".join(click.style(pkg, fg="cyan") for pkg in selected)
+    click.echo(
+        f"{click.style('[INFO]:', fg='cyan')} Installing npm packages... [{packages_list}]"
+    )
+    process_subcommand(
+        [npm, "install", *selected],
+        f"Unable to install npm packages [{', '.join(selected)}].",
+    )
+    return selected
+
+
 def process_subcommand(
-    command: str, error_handle: str = "Error", exit_on_error: bool = False
+    command: Sequence[str | os.PathLike[str]] | str,
+    error_handle: str = "Error",
+    exit_on_error: bool = False,
 ):
-    """Executes a subprocess command with error handling.
+    """Executes a subprocess command without a shell and with error handling.
 
     Args:
-        command (str): The command to execute.
+        command (Sequence[str | os.PathLike[str]] | str): The command and arguments to execute.
         error_handle (str, optional): Error message prefix. Defaults to "Error".
         exit_on_error (bool, optional): Exit with the subprocess return code on
             failure instead of continuing (needed for CI so a failed build fails the job).
     """
+    argv = (
+        _split_command(command)
+        if isinstance(command, str)
+        else [os.fspath(part) for part in command]
+    )
+    if not argv:
+        click.echo(click.style(f"{error_handle}: Empty command.", fg="red"), err=True)
+        if exit_on_error:
+            sys.exit(1)
+        return
+
+    argv[0] = resolve_executable(argv[0])
     try:
-        subprocess.run(command, shell=True, check=True)
+        subprocess.run(argv, check=True)
     except subprocess.CalledProcessError as e:
         click.echo(click.style(f"{error_handle}: {e}", fg="red"), err=True)
         if exit_on_error:
             sys.exit(e.returncode or 1)
+    except (FileNotFoundError, OSError) as e:
+        click.echo(click.style(f"{error_handle}: {e}", fg="red"), err=True)
+        if exit_on_error:
+            sys.exit(1)
 
 
 def salt_from_str(s: str) -> int:

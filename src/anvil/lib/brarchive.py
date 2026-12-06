@@ -632,6 +632,71 @@ class BrArchive:
     # --- Class Convenience Methods ---
 
     @classmethod
+    def read_infolist(cls, source: str | Path) -> list[ArchiveInfo]:
+        """Reads and returns entry metadata from a .brarchive without loading payloads."""
+        path = Path(source)
+        if not path.exists():
+            raise FileNotFoundError(f"Archive file not found: '{path}'")
+
+        total_size = path.stat().st_size
+        if total_size < HEADER_SIZE:
+            raise BadArchiveError(
+                f"Data is too short for a header ({total_size} < {HEADER_SIZE} bytes)."
+            )
+
+        with path.open("rb") as f:
+            header = f.read(HEADER_SIZE)
+            if len(header) < HEADER_SIZE:
+                raise BadArchiveError(
+                    f"Data is too short for a header ({len(header)} < {HEADER_SIZE} bytes)."
+                )
+            magic, count, version = struct.unpack_from("<QII", header, 0)
+            if magic != MAGIC:
+                raise BadArchiveError(
+                    f"Invalid magic: {hex(magic)} (expected {hex(MAGIC)})."
+                )
+            if version != VERSION:
+                raise UnsupportedVersionError(f"Unsupported archive version: {version}.")
+
+            content_base = HEADER_SIZE + count * DESCRIPTOR_SIZE
+            if total_size < content_base:
+                raise BadArchiveError(
+                    f"Archive truncated: requires {content_base} bytes for descriptors, but file is {total_size} bytes."
+                )
+
+            desc_bytes_len = count * DESCRIPTOR_SIZE
+            desc_buf = f.read(desc_bytes_len)
+            if len(desc_buf) < desc_bytes_len:
+                raise BadArchiveError(
+                    f"Archive truncated: expected {desc_bytes_len} descriptor bytes, got {len(desc_buf)}."
+                )
+
+        infos: list[ArchiveInfo] = []
+        for i in range(count):
+            desc_offset = i * DESCRIPTOR_SIZE
+            name_len = desc_buf[desc_offset]
+            if name_len > MAX_NAME_LEN:
+                raise InvalidEntryError(
+                    f"Descriptor {i} specifies name length {name_len} > {MAX_NAME_LEN}."
+                )
+
+            name_bytes = desc_buf[desc_offset + 1 : desc_offset + 1 + name_len]
+            try:
+                name = name_bytes.decode("utf-8")
+            except UnicodeDecodeError as e:
+                raise BadArchiveError(f"Descriptor {i} has invalid UTF-8 name.") from e
+
+            canonical_name = sanitize_path(name)
+            offset, size = struct.unpack_from("<II", desc_buf, desc_offset + 248)
+            end = content_base + offset + size
+            if end > total_size:
+                raise BadArchiveError(
+                    f"Entry '{canonical_name}' offset out of bounds: requires byte {end}, file is {total_size} bytes."
+                )
+            infos.append(ArchiveInfo(name=canonical_name, offset=offset, size=size))
+        return infos
+
+    @classmethod
     def pack(
         cls,
         source: Path | str,

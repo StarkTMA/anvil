@@ -16,7 +16,6 @@ from anvil.lib.brarchive import (
     DESCRIPTOR_SIZE,
     HEADER_SIZE,
     BrArchive,
-    BrArchiveError,
 )
 
 
@@ -113,37 +112,34 @@ def brarchive_cmd(
 
         # Action: List archive contents and compute deduplication statistics
         elif action in ("list", "ls"):
-            with BrArchive(target_path, mode="r") as arc:
-                entries = arc.infolist()
-                click.echo(
-                    click.style(
-                        f"\nArchive: {target_path.name} ({len(entries)} entries)\n",
-                        bold=True,
-                    )
+            entries = BrArchive.read_infolist(target_path)
+            click.echo(
+                click.style(
+                    f"\nArchive: {target_path.name} ({len(entries)} entries)\n",
+                    bold=True,
                 )
-                click.echo(f"{'Length':>10}  {'Offset':>10}  {'Name'}")
-                click.echo("-" * 60)
+            )
+            click.echo(f"{'Length':>10}  {'Offset':>10}  {'Name'}")
+            click.echo("-" * 60)
 
-                total_uncompressed = 0
-                for e in entries:
-                    total_uncompressed += e.size
-                    click.echo(f"{_format_size(e.size):>10}  {e.offset:>10}  {e.name}")
+            total_uncompressed = 0
+            for e in entries:
+                total_uncompressed += e.size
+                click.echo(f"{_format_size(e.size):>10}  {e.offset:>10}  {e.name}")
 
-                # Calculate storage savings from deduplication
-                archive_size = target_path.stat().st_size
-                content_base = HEADER_SIZE + len(entries) * DESCRIPTOR_SIZE
-                actual_content_size = max(0, archive_size - content_base)
-                savings = max(0, total_uncompressed - actual_content_size)
+            # Calculate storage savings from deduplication
+            archive_size = target_path.stat().st_size
+            content_base = HEADER_SIZE + len(entries) * DESCRIPTOR_SIZE
+            actual_content_size = max(0, archive_size - content_base)
+            savings = max(0, total_uncompressed - actual_content_size)
 
-                click.echo("-" * 60)
-                click.echo(f"Total entries:      {len(entries)}")
-                click.echo(f"Uncompressed size:  {_format_size(total_uncompressed)}")
-                click.echo(f"Archive file size:  {_format_size(archive_size)}")
-                if savings > 0 and total_uncompressed > 0:
-                    pct = (savings / total_uncompressed) * 100
-                    click.echo(
-                        f"Deduplication save: {_format_size(savings)} ({pct:.1f}%)"
-                    )
+            click.echo("-" * 60)
+            click.echo(f"Total entries:      {len(entries)}")
+            click.echo(f"Uncompressed size:  {_format_size(total_uncompressed)}")
+            click.echo(f"Archive file size:  {_format_size(archive_size)}")
+            if savings > 0 and total_uncompressed > 0:
+                pct = (savings / total_uncompressed) * 100
+                click.echo(f"Deduplication save: {_format_size(savings)} ({pct:.1f}%)")
 
         # Action: Selectively extract a single file from the archive
         elif action in ("extract", "e"):
@@ -167,15 +163,6 @@ def brarchive_cmd(
                     )
                 )
 
-    except BrArchiveError as e:
-        click.echo(
-            click.style(
-                f"\r[ERROR]: {e}",
-                fg="red",
-            ),
-            err=True,
-        )
-        sys.exit(1)
     except Exception as e:
         click.echo(
             click.style(
