@@ -38,6 +38,7 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest", "jsonschema", "pyyaml"]
 docs = ["zensical", "mkdocstrings[python]"]
+profile = ["py-spy"]
 
 [project.urls]
 Homepage = "https://anvil.starktma.com/"

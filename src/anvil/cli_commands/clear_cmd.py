@@ -43,11 +43,12 @@ def clear() -> None:
     if not CONFIG_FILE.exists():
         click.echo(
             click.style(
-                "No valid Anvil project found, to create a new project run: `anvil create --help`",
-                fg="yellow",
-            )
+                "[ERROR]: No valid Anvil project found, to create a new project run: `anvil create --help`",
+                fg="red",
+            ),
+            err=True,
         )
-        return None
+        sys.exit(1)
 
     config = Config()
 

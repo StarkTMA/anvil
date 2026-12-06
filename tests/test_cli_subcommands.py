@@ -11,7 +11,13 @@ import pytest
 from click.testing import CliRunner
 
 from anvil.api.core import core
-from anvil.cli_commands import build_cmd, init_cmd
+from anvil.cli_commands import (
+    build_cmd,
+    clear_cmd,
+    init_cmd,
+    loopback_cmd,
+    profile_cmd,
+)
 from anvil.lib import config, lib
 
 
@@ -328,6 +334,100 @@ def test_init_does_not_write_parent_config_or_stamp_gitignore(tmp_path, monkeypa
     assert "__pycache__/" in gitignore
 
 
+def test_profile_cmd_uses_argv_list_and_active_python(tmp_path, monkeypatch):
+    _write_project_config(tmp_path, entry_point="scripts/my main.py")
+    monkeypatch.chdir(tmp_path)
+
+    calls: list[tuple[object, dict]] = []
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/py-spy" if name == "py-spy" else None)
+    monkeypatch.setattr(
+        profile_cmd, "process_subcommand", lambda cmd, *a, **k: calls.append((cmd, k))
+    )
+
+    result = CliRunner().invoke(profile_cmd.profile, [])
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "output").is_dir()
+    assert calls == [
+        (
+            [
+                "py-spy",
+                "record",
+                "-o",
+                str(Path("output", "anvil_trace.json")),
+                "--format",
+                "speedscope",
+                "--",
+                sys.executable,
+                "scripts/my main.py",
+            ],
+            {"exit_on_error": True},
+        )
+    ]
+
+
+def test_profile_cmd_fails_cleanly_when_pyspy_missing(tmp_path, monkeypatch):
+    _write_project_config(tmp_path, entry_point="scripts/main.py")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+
+    result = CliRunner().invoke(profile_cmd.profile, [])
+
+    assert result.exit_code == 1
+    assert "py-spy was not found on PATH" in result.output
+    assert "mcanvil[profile]" in result.output
+
+
+def test_loopback_cmd_guards_platform_and_supports_preview(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    result_linux = CliRunner().invoke(loopback_cmd.loopback, [])
+    assert result_linux.exit_code == 1
+    assert "[ERROR]:" in result_linux.output
+    assert "only supported on Windows" in result_linux.output
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    calls: list[tuple[object, dict]] = []
+    opened: list[str] = []
+    monkeypatch.setattr(
+        loopback_cmd, "process_subcommand", lambda cmd, *a, **k: calls.append((cmd, k))
+    )
+    monkeypatch.setattr(
+        loopback_cmd.webbrowser, "open", lambda url: opened.append(url) or True
+    )
+
+    result_release = CliRunner().invoke(loopback_cmd.loopback, [])
+    assert result_release.exit_code == 0, result_release.output
+    assert calls == [
+        (
+            [
+                "CheckNetIsolation",
+                "LoopbackExempt",
+                "-a",
+                "-n=Microsoft.MinecraftUWP_8wekyb3d8bbwe",
+            ],
+            {"exit_on_error": True},
+        )
+    ]
+    assert opened == ["http://localhost:7003/"]
+
+    calls.clear()
+    opened.clear()
+    result_preview = CliRunner().invoke(loopback_cmd.loopback, ["--preview"])
+    assert result_preview.exit_code == 0, result_preview.output
+    assert calls == [
+        (
+            [
+                "CheckNetIsolation",
+                "LoopbackExempt",
+                "-a",
+                "-n=Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe",
+            ],
+            {"exit_on_error": True},
+        )
+    ]
+    assert opened == ["http://localhost:7003/"]
+
+
 def test_compile_objects_script_bundle_uses_unquoted_argv(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", ["main.py"])
@@ -371,3 +471,23 @@ def test_compile_objects_script_bundle_uses_unquoted_argv(tmp_path, monkeypatch)
     assert cmd == ["node", "esbuild.js", f"--outdir={expected_outdir}"]
     assert '"' not in cmd[-1]
     assert kwargs.get("exit_on_error") is True
+
+
+def test_cli_help_texts_and_missing_project_exit_codes(tmp_path, monkeypatch):
+    help_res = CliRunner().invoke(build_cmd.build, ["--help"])
+    assert help_res.exit_code == 0
+    assert "Compile only the JavaScript/TypeScript" in help_res.output
+    assert "Skip archive steps (zip, mcaddon, mcworld)." in help_res.output
+    assert "Skip compiling packs and assets." in help_res.output
+
+    monkeypatch.chdir(tmp_path)
+    for cmd_fn in (build_cmd.build, clear_cmd.clear, profile_cmd.profile):
+        res = CliRunner().invoke(cmd_fn, [])
+        assert res.exit_code == 1
+        assert "[ERROR]:" in res.output
+
+    _write_project_config(tmp_path, entry_point="")
+    for cmd_fn in (build_cmd.build, profile_cmd.profile):
+        res = CliRunner().invoke(cmd_fn, [])
+        assert res.exit_code == 1
+        assert "No entry point" in res.output

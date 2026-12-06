@@ -20,21 +20,21 @@ from anvil.lib.lib import (
     is_flag=True,
     default=False,
     show_default=True,
-    help="Skip archive steps (zip, mcaddon, etc.).",
+    help="Compile only the JavaScript/TypeScript scripts and pack manifests.",
 )
 @click.option(
     "--noarch",
     is_flag=True,
     default=False,
     show_default=True,
-    help="Skip archive steps (zip, mcaddon, etc.).",
+    help="Skip archive steps (zip, mcaddon, mcworld).",
 )
 @click.option(
     "--nocompile",
     is_flag=True,
     default=False,
     show_default=True,
-    help="Skip archive steps (zip, mcaddon, etc.).",
+    help="Skip compiling packs and assets.",
 )
 @click.option(
     "--mcaddon",
@@ -129,22 +129,24 @@ def build(
     if not CONFIG_FILE.exists():
         click.echo(
             click.style(
-                "No valid Anvil project found, to create a new project run: `anvil create --help`",
-                fg="yellow",
-            )
+                "[ERROR]: No valid Anvil project found, to create a new project run: `anvil create --help`",
+                fg="red",
+            ),
+            err=True,
         )
-        return None
+        sys.exit(1)
 
     config = Config()
-    entry_point = config.get_option(ConfigSection.BUILD, ConfigOption.ENTRY_POINT)
+    entry_point = config.get_option(ConfigSection.BUILD, ConfigOption.ENTRY_POINT, None)
     if not entry_point:
         click.echo(
             click.style(
-                "\r[INFO]: No entry point found in the Anvil project configuration.",
-                fg="yellow",
-            )
+                "[ERROR]: No entry point found in the Anvil project configuration.",
+                fg="red",
+            ),
+            err=True,
         )
-        return
+        sys.exit(1)
 
     if not nocompile:
         uses_scriptapi = bool(
