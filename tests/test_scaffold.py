@@ -107,3 +107,34 @@ def test_github_workflows():
     assert ".pdf" in workflow
     assert 'newline="\\n"' in workflow
     assert "softprops/action-gh-release@v2" in workflow
+
+
+def test_scaffold_hardening_and_js_targets():
+    tsconfig = scaffold.tsconfig("out/BP")
+    assert tsconfig["compilerOptions"]["lib"] == ["ESNext"]
+
+    gitignore = scaffold.gitignore()
+    assert "package-lock.json" not in gitignore
+
+    esbuild = scaffold.esbuild_js()
+    for pkg in (
+        "@minecraft/server",
+        "@minecraft/server-ui",
+    ):
+        assert pkg in esbuild
+
+    files = {
+        path.as_posix(): text
+        for path, text in scaffold.github_workflows("test_project").items()
+    }
+    release = files[".github/workflows/release.yml"]
+    assert "branches:" in release
+    assert "- main" in release
+    assert "- master" not in release
+
+    version_yml = files[".github/workflows/anvil-version.yml"]
+    assert "timeout=30" in version_yml
+    assert "Invalid newline" in version_yml
+
+    setup_yml = files[".github/actions/anvil-setup/action.yml"]
+    assert "npm ci" in setup_yml
