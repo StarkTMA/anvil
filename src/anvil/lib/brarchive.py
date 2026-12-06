@@ -49,6 +49,8 @@ import io
 import os
 import shutil
 import struct
+import tempfile
+import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -72,6 +74,9 @@ DESCRIPTOR_SIZE: int = 256
 
 # Maximum permitted byte length for UTF-8 encoded entry paths
 MAX_NAME_LEN: int = 247
+
+# Maximum value representable in an unsigned 32-bit integer field
+MAX_UINT32: int = 0xFFFFFFFF
 
 # Default filename patterns to exclude when compiling directories
 DEFAULT_EXCLUDES: tuple[str, ...] = (
@@ -145,7 +150,7 @@ def sanitize_path(name: str) -> str:
     - Normalizes Windows backslashes ('\\') to forward slashes ('/').
     - Strips leading and trailing slashes and whitespace.
     - Rejects null bytes ('\\0') which could terminate C strings prematurely.
-    - Rejects Windows drive letters (e.g. 'C:') and absolute root paths.
+    - Rejects colons (Windows drive letters and NTFS Alternate Data Streams) and absolute root paths.
     - Rejects directory traversal segments ('..') to prevent Zip-Slip vulnerabilities.
     - Enforces the 247-byte maximum UTF-8 length constraint.
 
@@ -169,9 +174,11 @@ def sanitize_path(name: str) -> str:
     if not clean:
         raise InvalidEntryError("Archive entry name cannot resolve to root.")
 
-    # Block Windows drive letters (e.g. "C:/...", "d:/...")
-    if len(clean) >= 2 and clean[1] == ":" and clean[0].isalpha():
-        raise SecurityError(f"Entry name cannot contain drive letters: '{name}'")
+    # Block Windows drive letters (e.g. "C:/...") and NTFS Alternate Data Streams ("foo.txt:stream")
+    if ":" in clean:
+        raise SecurityError(
+            f"Entry name cannot contain ':' (drive letters or alternate data streams): '{name}'"
+        )
 
     # Segment validation: reject ".." traversal and drop redundant "." segments
     parts: list[str] = []
@@ -266,15 +273,28 @@ class BrArchive:
         self.entries: dict[str, bytes] = {}
         self._infos: list[ArchiveInfo] = []
 
-        self.mode = mode.rstrip("b")
+        if mode not in ("r", "rb", "w", "wb", "x", "xb"):
+            raise ValueError(
+                f"Invalid mode: '{mode}'. Expected 'r', 'w', or 'x' (optional 'b' suffix)."
+            )
+        self.mode = mode[0]
         self._target: Path | BinaryIO | None = None
+        self._closed: bool = False
 
         if source is not None:
             if self.mode in ("w", "x"):
                 # In write mode, source is treated as the destination target to write to upon close()
-                self._target = (
-                    Path(source) if isinstance(source, (str, Path)) else source
-                )
+                if isinstance(source, (str, Path)):
+                    target = Path(source)
+                    if self.mode == "x" and target.exists():
+                        raise FileExistsError(
+                            f"Archive file already exists: '{target}'"
+                        )
+                    self._target = target
+                elif hasattr(source, "write"):
+                    self._target = source
+                else:
+                    raise TypeError(f"Unsupported write target type: {type(source)}")
             else:
                 # In read mode, load and parse entries from source
                 self.load(source)
@@ -283,15 +303,24 @@ class BrArchive:
         return self
 
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
-        self.close()
+        if exc_type is None:
+            self.close()
+        else:
+            self._closed = True
+            self._target = None
 
     def close(self) -> None:
         """Saves changes if an output target was specified in write mode."""
-        if self._target is not None:
-            if isinstance(self._target, (str, Path)):
-                self.save(self._target)
-            elif hasattr(self._target, "write"):
-                self._target.write(self.to_bytes())
+        if self._closed:
+            return
+        self._closed = True
+        target = self._target
+        self._target = None
+        if target is not None:
+            if isinstance(target, (str, Path)):
+                self.save(target, exclusive=(self.mode == "x"))
+            elif hasattr(target, "write"):
+                target.write(self.to_bytes())
 
     # --- Container Mapping Protocol ---
 
@@ -420,6 +449,13 @@ class BrArchive:
         canonical = sanitize_path(arcname)
         payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         self.entries[canonical] = payload
+        info = ArchiveInfo(name=canonical, offset=0, size=len(payload))
+        for idx, existing in enumerate(self._infos):
+            if existing.name == canonical:
+                self._infos[idx] = info
+                break
+        else:
+            self._infos.append(info)
 
     def write(self, file_path: Path | str, arcname: str | None = None) -> None:
         """Reads a file from disk and adds it to the archive.
@@ -435,6 +471,36 @@ class BrArchive:
         self.writestr(target_name, path.read_bytes())
 
     # --- Loading & Deserialization ---
+
+    @staticmethod
+    def _parse_descriptor(
+        buf: bytes | bytearray | memoryview,
+        desc_offset: int,
+        index: int,
+        content_base: int,
+        total_size: int,
+    ) -> ArchiveInfo:
+        """Parses and validates a single 256-byte descriptor record."""
+        name_len = buf[desc_offset]
+        if name_len > MAX_NAME_LEN:
+            raise InvalidEntryError(
+                f"Descriptor {index} specifies name length {name_len} > {MAX_NAME_LEN}."
+            )
+
+        name_bytes = buf[desc_offset + 1 : desc_offset + 1 + name_len]
+        try:
+            name = name_bytes.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise BadArchiveError(f"Descriptor {index} has invalid UTF-8 name.") from e
+
+        canonical_name = sanitize_path(name)
+        offset, size = struct.unpack_from("<II", buf, desc_offset + 248)
+        if content_base + offset + size > total_size:
+            end = content_base + offset + size
+            raise BadArchiveError(
+                f"Entry '{canonical_name}' offset out of bounds: requires byte {end}, file is {total_size} bytes."
+            )
+        return ArchiveInfo(name=canonical_name, offset=offset, size=size)
 
     def load(self, source: Path | str | bytes | BinaryIO) -> None:
         """Parses and deserializes a .brarchive payload into this instance.
@@ -490,41 +556,25 @@ class BrArchive:
                 f"Archive truncated: requires {content_base} bytes for descriptors, but file is {total_size} bytes."
             )
 
-        self.entries.clear()
-        self._infos.clear()
+        new_entries: dict[str, bytes] = {}
+        new_infos: list[ArchiveInfo] = []
 
         # 3. Parse Descriptors (256 bytes per entry)
         for i in range(count):
             desc_offset = HEADER_SIZE + i * DESCRIPTOR_SIZE
-            name_len = raw[desc_offset]
-            if name_len > MAX_NAME_LEN:
-                raise InvalidEntryError(
-                    f"Descriptor {i} specifies name length {name_len} > {MAX_NAME_LEN}."
-                )
-
-            name_bytes = raw[desc_offset + 1 : desc_offset + 1 + name_len]
-            try:
-                name = name_bytes.decode("utf-8")
-            except UnicodeDecodeError as e:
-                raise BadArchiveError(f"Descriptor {i} has invalid UTF-8 name.") from e
-
-            canonical_name = sanitize_path(name)
-
-            # Unpack Content Offset (uint32 LE) and Content Length (uint32 LE) at bytes 248..255
-            offset, size = struct.unpack_from("<II", raw, desc_offset + 248)
-
-            start = content_base + offset
-            end = start + size
-            if end > total_size:
+            info = self._parse_descriptor(raw, desc_offset, i, content_base, total_size)
+            if info.name in new_entries:
                 raise BadArchiveError(
-                    f"Entry '{canonical_name}' offset out of bounds: requires byte {end}, file is {total_size} bytes."
+                    f"Duplicate entry name in archive: '{info.name}'."
                 )
 
-            # Extract entry slice and register metadata
-            self.entries[canonical_name] = raw[start:end]
-            self._infos.append(
-                ArchiveInfo(name=canonical_name, offset=offset, size=size)
-            )
+            start = content_base + info.offset
+            end = start + info.size
+            new_entries[info.name] = raw[start:end]
+            new_infos.append(info)
+
+        self.entries = new_entries
+        self._infos = new_infos
 
     # --- Saving & Serialization ---
 
@@ -546,7 +596,7 @@ class BrArchive:
             bytes: The complete serialized .brarchive binary file content.
         """
         count = len(self.entries)
-        if count > 0xFFFFFFFF:
+        if count > MAX_UINT32:
             raise BadArchiveError(f"Entry count {count} exceeds uint32 limit.")
 
         # Canonical alphabetical sort ensures bit-for-bit reproducible packaging
@@ -555,37 +605,41 @@ class BrArchive:
         descriptors: list[tuple[bytes, int, int]] = []
         unique_chunks: list[bytes] = []
         current_offset = 0
+        seen_hashes: dict[str, int] | None = {} if self.deduplicate else None
 
-        if self.deduplicate:
-            # Map SHA-256 digest -> Content Offset
-            seen_hashes: dict[str, int] = {}
-            for name in sorted_names:
-                data = self.entries[name]
-                if not data:
-                    descriptors.append((name.encode("utf-8"), 0, 0))
-                    continue
-                digest = hashlib.sha256(data).hexdigest()
+        for name in sorted_names:
+            data = self.entries[name]
+            size = len(data)
+            if size > MAX_UINT32:
+                raise BadArchiveError(
+                    f"Entry '{name}' size ({size} bytes) exceeds uint32 limit."
+                )
+            if not data:
+                descriptors.append((name.encode("utf-8"), 0, 0))
+                continue
 
-                if digest in seen_hashes:
-                    # Reuse existing offset for duplicate payload
-                    offset = seen_hashes[digest]
-                else:
-                    offset = current_offset
-                    seen_hashes[digest] = offset
-                    unique_chunks.append(data)
-                    current_offset += len(data)
-
-                descriptors.append((name.encode("utf-8"), offset, len(data)))
-        else:
-            for name in sorted_names:
-                data = self.entries[name]
-                if not data:
-                    descriptors.append((name.encode("utf-8"), 0, 0))
-                    continue
+            digest = (
+                hashlib.sha256(data).hexdigest() if seen_hashes is not None else None
+            )
+            if seen_hashes is not None and digest in seen_hashes:
+                # Reuse existing offset for duplicate payload
+                offset = seen_hashes[digest]
+            else:
+                if current_offset > MAX_UINT32:
+                    raise BadArchiveError(
+                        f"Entry '{name}' content offset ({current_offset}) exceeds uint32 limit."
+                    )
+                if current_offset + size > MAX_UINT32:
+                    raise BadArchiveError(
+                        f"Archive content size ({current_offset + size} bytes) exceeds uint32 limit."
+                    )
                 offset = current_offset
+                if seen_hashes is not None and digest is not None:
+                    seen_hashes[digest] = offset
                 unique_chunks.append(data)
-                current_offset += len(data)
-                descriptors.append((name.encode("utf-8"), offset, len(data)))
+                current_offset += size
+
+            descriptors.append((name.encode("utf-8"), offset, size))
 
         # Build binary archive buffer
         buf = bytearray()
@@ -615,18 +669,50 @@ class BrArchive:
 
         return bytes(buf)
 
-    def save(self, path: Path | str) -> Path:
-        """Serializes and writes the archive to disk.
+    def save(self, path: Path | str, *, exclusive: bool = False) -> Path:
+        """Serializes and writes the archive to disk atomically.
 
         Args:
             path: Destination file path.
+            exclusive: When True, fail with FileExistsError if destination already exists.
 
         Returns:
             Path: The output file path.
         """
         out_path = Path(path)
+        data = self.to_bytes()
+        if exclusive and out_path.exists():
+            raise FileExistsError(f"Archive file already exists: '{out_path}'")
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_bytes(self.to_bytes())
+
+        tmp_file = tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=out_path.parent,
+            prefix=f".{out_path.name}.",
+            suffix=".part",
+            delete=False,
+        )
+        tmp_path = Path(tmp_file.name)
+        try:
+            with tmp_file:
+                tmp_file.write(data)
+            if exclusive:
+                try:
+                    os.link(tmp_path, out_path)
+                except FileExistsError:
+                    raise
+                except OSError:
+                    with open(out_path, "xb") as exclusive_file:
+                        try:
+                            exclusive_file.write(data)
+                        except BaseException:
+                            out_path.unlink(missing_ok=True)
+                            raise
+            else:
+                os.replace(tmp_path, out_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
         return out_path
 
     # --- Class Convenience Methods ---
@@ -656,7 +742,9 @@ class BrArchive:
                     f"Invalid magic: {hex(magic)} (expected {hex(MAGIC)})."
                 )
             if version != VERSION:
-                raise UnsupportedVersionError(f"Unsupported archive version: {version}.")
+                raise UnsupportedVersionError(
+                    f"Unsupported archive version: {version}."
+                )
 
             content_base = HEADER_SIZE + count * DESCRIPTOR_SIZE
             if total_size < content_base:
@@ -672,28 +760,18 @@ class BrArchive:
                 )
 
         infos: list[ArchiveInfo] = []
+        seen: set[str] = set()
         for i in range(count):
             desc_offset = i * DESCRIPTOR_SIZE
-            name_len = desc_buf[desc_offset]
-            if name_len > MAX_NAME_LEN:
-                raise InvalidEntryError(
-                    f"Descriptor {i} specifies name length {name_len} > {MAX_NAME_LEN}."
-                )
-
-            name_bytes = desc_buf[desc_offset + 1 : desc_offset + 1 + name_len]
-            try:
-                name = name_bytes.decode("utf-8")
-            except UnicodeDecodeError as e:
-                raise BadArchiveError(f"Descriptor {i} has invalid UTF-8 name.") from e
-
-            canonical_name = sanitize_path(name)
-            offset, size = struct.unpack_from("<II", desc_buf, desc_offset + 248)
-            end = content_base + offset + size
-            if end > total_size:
+            info = cls._parse_descriptor(
+                desc_buf, desc_offset, i, content_base, total_size
+            )
+            if info.name in seen:
                 raise BadArchiveError(
-                    f"Entry '{canonical_name}' offset out of bounds: requires byte {end}, file is {total_size} bytes."
+                    f"Duplicate entry name in archive: '{info.name}'."
                 )
-            infos.append(ArchiveInfo(name=canonical_name, offset=offset, size=size))
+            seen.add(info.name)
+            infos.append(info)
         return infos
 
     @classmethod
@@ -720,17 +798,14 @@ class BrArchive:
         if not src_path.exists():
             raise FileNotFoundError(f"Source path does not exist: '{src_path}'")
 
-        # Determine output file path
+        # Determine output file path without stripping dotted version segments
         if output is None:
-            out_path = (
-                src_path.with_suffix(".brarchive")
-                if src_path.is_file()
-                else src_path.parent / f"{src_path.name}.brarchive"
-            )
+            base = src_path if src_path.name else src_path.resolve()
+            out_path = base.with_name(f"{base.name}.brarchive")
         else:
             out_path = Path(output)
             if out_path.suffix != ".brarchive":
-                out_path = out_path.with_suffix(".brarchive")
+                out_path = out_path.with_name(f"{out_path.name}.brarchive")
 
         exclude_list = tuple(exclude)
         archive = cls(deduplicate=deduplicate)
@@ -866,6 +941,9 @@ class BrArchivePacker:
     )
     """Top-level folders left as they are, with no archive."""
 
+    _lock: ClassVar[threading.RLock] = threading.RLock()
+    """Synchronizes access to `_memory`."""
+
     _memory: ClassVar[dict[Path, bytes]] = {}
     """Stored files captured during the build, by absolute path, waiting for `bake`."""
 
@@ -875,7 +953,18 @@ class BrArchivePacker:
 
     @staticmethod
     def _absolute(path: Path | str) -> Path:
-        return Path(os.path.abspath(path))
+        return Path(path).resolve()
+
+    @classmethod
+    def clear(cls, pack: Path | str | None = None) -> None:
+        """Clears captured in-memory entries, optionally scoped to one pack root."""
+        with cls._lock:
+            if pack is None:
+                cls._memory.clear()
+                return
+            pack_root = cls._absolute(pack)
+            for path in [p for p in cls._memory if p.is_relative_to(pack_root)]:
+                del cls._memory[path]
 
     @classmethod
     def _archived(cls, rel: PurePosixPath) -> bool:
@@ -929,10 +1018,11 @@ class BrArchivePacker:
         """
         if not cls.captures(path):
             return False
-        path = cls._absolute(path)
-        cls._memory[path] = (
-            (cls._memory.get(path, b"") + data) if append else bytes(data)
-        )
+        resolved = cls._absolute(path)
+        with cls._lock:
+            cls._memory[resolved] = (
+                (cls._memory.get(resolved, b"") + data) if append else bytes(data)
+            )
         return True
 
     @classmethod
@@ -960,13 +1050,15 @@ class BrArchivePacker:
         """
         pack = cls._absolute(pack)
         archive_root = pack / cls.ARCHIVE_DIR
-        if archive_root.exists():
-            shutil.rmtree(archive_root)
 
-        # Captured files of this pack, by folder.
+        # Snapshot captured files of this pack without mutating _memory until bake succeeds.
         captured: dict[Path, dict[str, bytes]] = {}
-        for path in [p for p in cls._memory if p.is_relative_to(pack)]:
-            captured.setdefault(path.parent, {})[path.name] = cls._memory.pop(path)
+        with cls._lock:
+            captured_snapshot = {
+                p: data for p, data in cls._memory.items() if p.is_relative_to(pack)
+            }
+        for path, data in captured_snapshot.items():
+            captured.setdefault(path.parent, {})[path.name] = data
 
         # Every folder that gets an archive: folders on disk, and the folders of
         # captured files with all their parents.
@@ -982,27 +1074,58 @@ class BrArchivePacker:
                 folder = folder.parent
 
         to_remove: list[Path] = []
-        for folder in sorted(folders):
-            entries = dict(captured.get(folder, {}))
-            if folder.is_dir():
-                for file in sorted(folder.iterdir()):
-                    if not file.is_file() or cls._is_hidden(file.name):
-                        continue
-                    rel = PurePosixPath(file.relative_to(pack).as_posix())
-                    if cls._stored(rel):
-                        entries.setdefault(file.name, file.read_bytes())
-                        if not cls._kept_loose(rel):
-                            to_remove.append(file)
-                    else:
-                        entries.setdefault(file.name, b"")
-
-            archive = BrArchive(deduplicate=False)
-            for name, data in entries.items():
-                archive.writestr(name, data)
-            rel_folder = folder.relative_to(pack)
-            archive.save(
-                archive_root / rel_folder.parent / f"{rel_folder.name}.brarchive"
+        if folders:
+            pack.mkdir(parents=True, exist_ok=True)
+            staging_root = Path(
+                tempfile.mkdtemp(prefix=f".{cls.ARCHIVE_DIR}.", dir=pack)
             )
+            try:
+                for folder in sorted(folders):
+                    entries = dict(captured.get(folder, {}))
+                    if folder.is_dir():
+                        for file in sorted(folder.iterdir()):
+                            if not file.is_file() or cls._is_hidden(file.name):
+                                continue
+                            rel = PurePosixPath(file.relative_to(pack).as_posix())
+                            if cls._stored(rel):
+                                entries.setdefault(file.name, file.read_bytes())
+                                if not cls._kept_loose(rel):
+                                    to_remove.append(file)
+                            else:
+                                entries.setdefault(file.name, b"")
+
+                    archive = BrArchive(deduplicate=False)
+                    for name, data in entries.items():
+                        archive.writestr(name, data)
+                    rel_folder = folder.relative_to(pack)
+                    archive.save(
+                        staging_root
+                        / rel_folder.parent
+                        / f"{rel_folder.name}.brarchive"
+                    )
+
+                if archive_root.exists():
+                    backup_root = staging_root.with_name(f"{staging_root.name}.old")
+                    archive_root.rename(backup_root)
+                    try:
+                        staging_root.rename(archive_root)
+                    except BaseException:
+                        if not archive_root.exists() and backup_root.exists():
+                            backup_root.rename(archive_root)
+                        raise
+                    shutil.rmtree(backup_root, ignore_errors=True)
+                else:
+                    staging_root.rename(archive_root)
+            except BaseException:
+                shutil.rmtree(staging_root, ignore_errors=True)
+                raise
+        elif archive_root.exists():
+            shutil.rmtree(archive_root)
+
+        with cls._lock:
+            for path, data in captured_snapshot.items():
+                if cls._memory.get(path) is data:
+                    del cls._memory[path]
 
         for file in to_remove:
             file.unlink()

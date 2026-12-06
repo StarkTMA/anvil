@@ -1,10 +1,12 @@
 import io
+import os
 import struct
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
+import anvil.lib.brarchive as brarchive_mod
 from anvil.cli import cli
 from anvil.lib.brarchive import (
     MAGIC,
@@ -444,7 +446,9 @@ def test_read_infolist_reads_metadata_without_loading_payloads(tmp_path, monkeyp
     monkeypatch.setattr(
         BrArchive,
         "load",
-        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Should not load full payloads")),
+        lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("Should not load full payloads")
+        ),
     )
 
     infos = BrArchive.read_infolist(archive_path)
@@ -461,3 +465,300 @@ def test_read_infolist_reads_metadata_without_loading_payloads(tmp_path, monkeyp
     bad_file.write_bytes(struct.pack("<QII", MAGIC, 3, 1) + b"\x00" * 10)
     with pytest.raises(BadArchiveError):
         BrArchive.read_infolist(bad_file)
+
+
+def _raw_archive_from_descriptors(
+    entries: list[tuple[bytes, int, int]], payload: bytes = b""
+) -> bytes:
+    buf = bytearray(struct.pack("<QII", MAGIC, len(entries), 1))
+    for name_bytes, offset, size in entries:
+        desc = bytearray(256)
+        desc[0] = len(name_bytes)
+        desc[1 : 1 + len(name_bytes)] = name_bytes
+        struct.pack_into("<II", desc, 248, offset, size)
+        buf.extend(desc)
+    buf.extend(payload)
+    return bytes(buf)
+
+
+def test_to_bytes_uint32_overflow_raises_bad_archive_error(monkeypatch):
+    monkeypatch.setattr(brarchive_mod, "MAX_UINT32", 16)
+
+    # Single entry exceeding limit
+    arc_single = BrArchive()
+    arc_single.writestr("big.bin", b"x" * 17)
+    with pytest.raises(BadArchiveError, match="size"):
+        arc_single.to_bytes()
+
+    # Cumulative size exceeding limit with deduplicate=False
+    arc_no_dedup = BrArchive(deduplicate=False)
+    arc_no_dedup.writestr("a.bin", b"A" * 10)
+    arc_no_dedup.writestr("b.bin", b"B" * 10)
+    with pytest.raises(BadArchiveError, match="content size"):
+        arc_no_dedup.to_bytes()
+
+    # Cumulative unique size exceeding limit with deduplicate=True
+    arc_dedup_overflow = BrArchive(deduplicate=True)
+    arc_dedup_overflow.writestr("a.bin", b"A" * 10)
+    arc_dedup_overflow.writestr("b.bin", b"B" * 10)
+    with pytest.raises(BadArchiveError, match="content size"):
+        arc_dedup_overflow.to_bytes()
+
+    # Deduplicated identical entries whose unique payload fits within limit succeed
+    arc_dedup_ok = BrArchive(deduplicate=True)
+    arc_dedup_ok.writestr("a.bin", b"A" * 10)
+    arc_dedup_ok.writestr("b.bin", b"A" * 10)
+    assert len(BrArchive.from_bytes(arc_dedup_ok.to_bytes())) == 2
+
+
+def test_write_mode_context_manager_close_and_atomic_save(tmp_path, monkeypatch):
+    # Invalid modes raise ValueError instead of silently falling back to read mode
+    for bad_mode in ("a", "z", "rbb", ""):
+        with pytest.raises(ValueError, match="Invalid mode"):
+            BrArchive(tmp_path / "ignored.brarchive", mode=bad_mode)
+
+    # mode="x" refuses existing files and creates new ones exclusively
+    existing = tmp_path / "existing.brarchive"
+    existing.write_bytes(b"KEEP_ME")
+    with pytest.raises(FileExistsError):
+        BrArchive(existing, mode="x")
+    assert existing.read_bytes() == b"KEEP_ME"
+
+    race_target = tmp_path / "race.brarchive"
+    with pytest.raises(FileExistsError):
+        with BrArchive(race_target, mode="x") as arc:
+            arc.writestr("a.txt", b"hello")
+            race_target.write_bytes(b"CREATED_DURING_CONTEXT")
+    assert race_target.read_bytes() == b"CREATED_DURING_CONTEXT"
+
+    created = tmp_path / "fresh.brarchive"
+    with BrArchive(created, mode="xb") as arc:
+        arc.writestr("ok.txt", b"123")
+    assert BrArchive(created).read("ok.txt") == b"123"
+
+    # Exception inside with-block skips writing partial/corrupt data (file & stream)
+    preexisting = tmp_path / "preserve.brarchive"
+    preexisting.write_bytes(b"ORIGINAL")
+    with pytest.raises(RuntimeError, match="boom"):
+        with BrArchive(preexisting, mode="w") as arc:
+            arc.writestr("partial.txt", b"bad")
+            raise RuntimeError("boom")
+    assert preexisting.read_bytes() == b"ORIGINAL"
+    arc.close()
+    assert preexisting.read_bytes() == b"ORIGINAL"
+
+    buf = io.BytesIO()
+    with pytest.raises(RuntimeError, match="boom"):
+        with BrArchive(buf, mode="w") as stream_arc:
+            stream_arc.writestr("partial.txt", b"bad")
+            raise RuntimeError("boom")
+    assert buf.getvalue() == b""
+    stream_arc.close()
+    assert buf.getvalue() == b""
+
+    # Calling close() multiple times only writes once
+    stream = io.BytesIO()
+    multi = BrArchive(stream, mode="w")
+    multi.writestr("one.txt", b"payload")
+    single_size = len(multi.to_bytes())
+    multi.close()
+    multi.close()
+    assert len(stream.getvalue()) == single_size
+
+    # Atomic save preserves pre-existing archive and leaves no .part temp files on error
+    target = tmp_path / "atomic.brarchive"
+    seed = BrArchive()
+    seed.writestr("v1.txt", b"v1")
+    seed.save(target)
+    original_bytes = target.read_bytes()
+
+    failing = BrArchive()
+    failing.writestr("v2.txt", b"v2")
+
+    def _fail_replace(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", _fail_replace)
+    with pytest.raises(OSError, match="disk full"):
+        failing.save(target)
+
+    assert target.read_bytes() == original_bytes
+    assert list(tmp_path.glob("*.part")) == []
+
+
+def test_duplicate_descriptor_names_rejected_and_writestr_stays_synced(tmp_path):
+    dup_exact = _raw_archive_from_descriptors(
+        [(b"dup.txt", 0, 1), (b"dup.txt", 1, 1)], payload=b"ab"
+    )
+    dup_canonical = _raw_archive_from_descriptors(
+        [(b"a/b.txt", 0, 1), (rb"a\b.txt", 1, 1)], payload=b"ab"
+    )
+
+    for label, raw in [("exact", dup_exact), ("canonical", dup_canonical)]:
+        with pytest.raises(BadArchiveError, match="Duplicate entry name"):
+            BrArchive.from_bytes(raw)
+        path = tmp_path / f"{label}.brarchive"
+        path.write_bytes(raw)
+        with pytest.raises(BadArchiveError, match="Duplicate entry name"):
+            BrArchive.read_infolist(path)
+
+    # Overwriting via writestr keeps infolist(), namelist(), and getinfo() synchronized
+    arc = BrArchive()
+    arc.writestr("a.txt", b"123")
+    arc.writestr("a.txt", b"123456")
+    assert arc.namelist() == ["a.txt"]
+    assert len(arc.infolist()) == len(arc.namelist()) == 1
+    assert arc.getinfo("a.txt").size == 6
+
+
+def test_ntfs_alternate_data_streams_rejected():
+    for bad in ("foo.txt:stream", "dir/file.txt:Zone.Identifier", ":hidden"):
+        with pytest.raises(SecurityError):
+            sanitize_path(bad)
+
+    raw_ads = _raw_archive_from_descriptors(
+        [(b"file.txt:hidden", 0, 4)], payload=b"DATA"
+    )
+    with pytest.raises(SecurityError):
+        BrArchive.from_bytes(raw_ads)
+
+
+def test_pack_preserves_dotted_filenames(tmp_path):
+    src_dir = tmp_path / "pack.1.0"
+    src_dir.mkdir()
+    (src_dir / "a.json").write_bytes(b"{}")
+
+    # Default output from dotted directory
+    out_dir_default = BrArchive.pack(src_dir)
+    assert out_dir_default == tmp_path / "pack.1.0.brarchive"
+    assert out_dir_default.exists()
+
+    # Explicit output with dotted version name
+    out_explicit = BrArchive.pack(src_dir, tmp_path / "release.1.2.3")
+    assert out_explicit == tmp_path / "release.1.2.3.brarchive"
+    assert out_explicit.exists()
+
+    # Explicit output already ending with .brarchive is not doubled
+    out_suffixed = BrArchive.pack(src_dir, tmp_path / "release.1.2.3.brarchive")
+    assert out_suffixed == tmp_path / "release.1.2.3.brarchive"
+
+    # Single dotted file with default output
+    src_file = tmp_path / "asset.v2.png"
+    src_file.write_bytes(b"PNG")
+    out_file_default = BrArchive.pack(src_file)
+    assert out_file_default == tmp_path / "asset.v2.png.brarchive"
+    assert BrArchive(out_file_default).read("asset.v2.png") == b"PNG"
+
+
+def test_brarchive_packer_clear_symlinks_and_atomic_bake(tmp_path, monkeypatch):
+    from anvil.lib import config
+
+    monkeypatch.chdir(tmp_path)
+
+    with config.override(
+        NAMESPACE="testns",
+        PROJECT_NAME="proj",
+        _EXPORT_TARGET="local",
+        _BRARCHIVE=True,
+    ) as cfg:
+        rp = cfg.RP_PATH
+        bp = cfg.BP_PATH
+        assert BrArchivePacker.capture(rp / "entity/a.entity.json", b"{}")
+        assert BrArchivePacker.capture(bp / "entities/b.json", b"{}")
+
+        # Scoped clear removes only entries for the specified pack
+        BrArchivePacker.clear(rp)
+        remaining = list(BrArchivePacker._memory.keys())
+        assert len(remaining) == 1
+        assert remaining[0].is_relative_to(bp.resolve())
+
+        BrArchivePacker.clear()
+        assert BrArchivePacker._memory == {}
+
+    # Seed valid baked archive first, then simulate failure mid-bake on update
+    pack = tmp_path / "pack_atomic"
+    (pack / "entity").mkdir(parents=True)
+    (pack / "entity/a.entity.json").write_bytes(b"OLD")
+    assert BrArchivePacker.bake(pack) == 1
+    assert (
+        BrArchive(pack / "__brarchive/entity.brarchive").read("a.entity.json") == b"OLD"
+    )
+
+    with config.override(
+        NAMESPACE="testns",
+        PROJECT_NAME="proj",
+        _EXPORT_TARGET="local",
+        _BRARCHIVE=True,
+    ) as cfg:
+        real_rp = cfg.RP_PATH
+        (real_rp / "entity").mkdir(parents=True)
+        (real_rp / "entity/a.entity.json").write_bytes(b"OLD")
+        assert BrArchivePacker.bake(real_rp) == 1
+
+        loose_sound = real_rp / "sounds/mob/hit.ogg"
+        loose_sound.parent.mkdir(parents=True)
+        loose_sound.write_bytes(b"OGG")
+        assert BrArchivePacker.capture(
+            real_rp / "entity/new.entity.json", b'{"new":true}'
+        )
+        captured_snapshot = dict(BrArchivePacker._memory)
+
+        original_save = BrArchive.save
+        save_calls = 0
+
+        def _fail_on_second(self, path, *, exclusive=False):
+            nonlocal save_calls
+            save_calls += 1
+            if save_calls == 2:
+                raise OSError("simulated bake failure")
+            return original_save(self, path, exclusive=exclusive)
+
+        monkeypatch.setattr(BrArchive, "save", _fail_on_second)
+        with pytest.raises(OSError, match="simulated bake failure"):
+            BrArchivePacker.bake(real_rp)
+
+        # Previous __brarchive, _memory, and loose files remain intact; no staging dir leaks
+        assert (
+            BrArchive(real_rp / "__brarchive/entity.brarchive").read("a.entity.json")
+            == b"OLD"
+        )
+        assert BrArchivePacker._memory == captured_snapshot
+        assert loose_sound.exists()
+        assert not any(p.name.startswith(".__brarchive") for p in real_rp.iterdir())
+
+
+def test_brarchive_packer_symlinked_pack_path(tmp_path, monkeypatch):
+    from anvil.lib import config
+
+    monkeypatch.chdir(tmp_path)
+
+    real_root = tmp_path / "real_root"
+    real_root.mkdir()
+    link_root = tmp_path / "link_root"
+    try:
+        link_root.symlink_to(real_root, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlinks are not permitted in this environment.")
+
+    with config.override(
+        NAMESPACE="testns",
+        PROJECT_NAME="proj",
+        _EXPORT_TARGET="local",
+        _BRARCHIVE=True,
+    ) as cfg:
+        # Point both resolved RP and symlink path at the same underlying directory
+        real_rp = cfg.RP_PATH.resolve()
+        real_rp.mkdir(parents=True, exist_ok=True)
+        rp_link = link_root / "rp_link"
+        try:
+            rp_link.symlink_to(real_rp, target_is_directory=True)
+        except OSError:
+            pytest.skip("Directory symlinks are not permitted in this environment.")
+
+        assert BrArchivePacker.captures(rp_link / "entity/mob.entity.json")
+        assert BrArchivePacker.capture(rp_link / "entity/mob.entity.json", b'{"ok":1}')
+        assert BrArchivePacker.bake(real_rp) == 1
+        assert (
+            BrArchive(real_rp / "__brarchive/entity.brarchive").read("mob.entity.json")
+            == b'{"ok":1}'
+        )
