@@ -29,7 +29,6 @@ from anvil.lib.jsonmodel import (
     MinMax,
     NonNegative,
     Positive,
-    Trigger,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import (
@@ -392,8 +391,6 @@ class EntityAIAdmireItem(AIGoal):
         priority (int, optional): Lower values run first. Game default 0.
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         admire_item_sound (str, optional): The sound event to play when admiring the item.
-        on_admire_item_start (EventTrigger | str, optional): Event to run when the mob starts admiring an item.
-        on_admire_item_stop (EventTrigger | str, optional): Event to run when the mob stops admiring an item.
         sound_interval (float | tuple[float, float], optional): The range of time in seconds to randomly wait before playing the sound again. Can be a number, an array [min, max], or an object with range_min and range_max. Game default 0.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_admire_item)
@@ -402,15 +399,45 @@ class EntityAIAdmireItem(AIGoal):
     identifier = "minecraft:behavior.admire_item"
 
     admire_item_sound: str | None = json_field(default=None)
-    on_admire_item_start: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_admire_item_stop: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_admire_item_start: EventTrigger | None = json_field(default=None, init=False)
+    on_admire_item_stop: EventTrigger | None = json_field(default=None, init=False)
     sound_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
+
+    def set_on_admire_item_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_admire_item_start` trigger. Event to run when the mob starts admiring an item.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_admire_item_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_admire_item_stop(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_admire_item_stop` trigger. Event to run when the mob stops admiring an item.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_admire_item_stop = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIAquaticChargeAttack(AIGoal):
@@ -450,7 +477,6 @@ class EntityAIAvoidBlock(AIGoal):
         priority (int, optional): Lower values run first. Game default 0.
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         avoid_block_sound (str, optional): The sound event to play when the mob is avoiding a block.
-        on_escape (EventTrigger | str, optional): Event triggers that fire when the entity escapes from the avoided block. Can be a single trigger or an array of triggers.
         search_height (int, optional): Maximum distance to look for a block in y. Game default 0.
         search_range (int, optional): Maximum distance to look for a block in xz. Game default 0.
         sound_interval (float | tuple[float, float], optional): The range of time in seconds to randomly wait before playing the sound again.
@@ -466,7 +492,9 @@ class EntityAIAvoidBlock(AIGoal):
     identifier = "minecraft:behavior.avoid_block"
 
     avoid_block_sound: str | None = json_field(default=None)
-    on_escape: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_escape: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
     search_height: int | None = json_field(default=None)
     search_range: int | None = json_field(default=None)
     sound_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
@@ -479,6 +507,23 @@ class EntityAIAvoidBlock(AIGoal):
     target_selection_method: str | None = json_field(default=None)
     tick_interval: int | None = json_field(default=None)
     walk_speed_modifier: float | None = json_field(default=None)
+
+    def add_on_escape(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_escape` trigger. Event triggers that fire when the entity escapes from the avoided block.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_escape.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
 
 
 class EntityAIAvoidMobType(EntityTypesAIGoal):
@@ -494,7 +539,6 @@ class EntityAIAvoidMobType(EntityTypesAIGoal):
         ignore_visibility (bool, optional): Whether or not to ignore direct line of sight while this entity is running away from other specified entities. Game default false.
         max_dist (float, optional): Maximum distance to look for an avoid target for the entity. Game default 3.
         max_flee (float, optional): How many blocks away from its avoid target the entity must be for it to stop fleeing from the avoid target. Game default 10.
-        on_escape_event (EventTrigger | str, optional): Event that is triggered when escaping from a mob.
         probability_per_strength (float, optional): Percent chance this entity will stop avoiding another entity based on that entity's strength, where 1.0 = 100%. Game default 1.
         remove_target (bool, optional): Determine if we should remove target when fleeing or not. Game default false.
         river_speed_multiplier (float, optional): Multiplier for speed when following river. 1.0 means keep the regular speed, while higher numbers make the speed faster. Game default 0.75.
@@ -514,9 +558,7 @@ class EntityAIAvoidMobType(EntityTypesAIGoal):
     ignore_visibility: bool | None = json_field(default=None)
     max_dist: float | None = json_field(default=None)
     max_flee: float | None = json_field(default=None)
-    on_escape_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_escape_event: EventTrigger | None = json_field(default=None, init=False)
     probability_per_strength: Annotated[float, Chance] | None = json_field(default=None)
     remove_target: bool | None = json_field(default=None)
     river_speed_multiplier: float | None = json_field(default=None)
@@ -526,6 +568,23 @@ class EntityAIAvoidMobType(EntityTypesAIGoal):
     sprint_distance: float | None = json_field(default=None)
     sprint_speed_multiplier: float | None = json_field(default=None)
     walk_speed_multiplier: float | None = json_field(default=None)
+
+    def set_on_escape_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_escape_event` trigger. Event that is triggered when escaping from a mob.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_escape_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIBarter(AIGoal):
@@ -599,7 +658,6 @@ class EntityAICelebrate(AIGoal):
         celebration_sound (str, optional): The sound event to trigger during the celebration. Game default celebrate.
         duration (float, optional): The duration in seconds that the celebration lasts for. Game default 30.
         jump_interval (float | tuple[float, float], optional): Minimum and maximum time between jumping (positive, in seconds). Check that the limits imposed on the range (minimum, maximum and maximum distance between values) are respected.
-        on_celebration_end_event (EventTrigger | str, optional): The event to trigger when the goal's duration expires.
         sound_interval (float | tuple[float, float], optional): Minimum and maximum time between sound events (positive, in seconds). Check that the limits imposed on the range (minimum, maximum and maximum distance between values) are respected.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_celebrate)
@@ -612,12 +670,27 @@ class EntityAICelebrate(AIGoal):
     jump_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
-    on_celebration_end_event: Annotated[EventTrigger | str, Trigger] | None = (
-        json_field(default=None)
-    )
+    on_celebration_end_event: EventTrigger | None = json_field(default=None, init=False)
     sound_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
+
+    def set_on_celebration_end_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_celebration_end_event` trigger. The event to trigger when the goal's duration expires.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_celebration_end_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAICelebrateSurvive(AIGoal):
@@ -628,7 +701,6 @@ class EntityAICelebrateSurvive(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         duration (float, optional): The duration in seconds that the celebration lasts for. Game default 30.
         fireworks_interval (float | tuple[float, float], optional): Minimum and maximum time between firework (positive, in seconds).
-        on_celebration_end_event (EventTrigger | str, optional): The event to trigger when the goal's duration expires.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_celebrate_survive)
     """
@@ -639,9 +711,24 @@ class EntityAICelebrateSurvive(AIGoal):
     fireworks_interval: Annotated[float | tuple[float, float], MinMax] | None = (
         json_field(default=None)
     )
-    on_celebration_end_event: Annotated[EventTrigger | str, Trigger] | None = (
-        json_field(default=None)
-    )
+    on_celebration_end_event: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_on_celebration_end_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_celebration_end_event` trigger. The event to trigger when the goal's duration expires.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_celebration_end_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIChargeAttack(AIGoal):
@@ -777,7 +864,6 @@ class EntityAIDefendTrustedTarget(EntityTypesAIGoal):
         entity_types (list[GoalEntityType], optional): List of entity types that this mob considers valid targets. Add entries with `add_entity_type`.
         must_see (bool, optional): If true, only entities in this mob's viewing range can be selected as targets. Game default false.
         must_see_forget_duration (float, optional): Determines the amount of time in seconds that this mob will look for a target before forgetting about it and looking for a new one when the target isn't visible any more. Game default 3.
-        on_defend_start (EventTrigger | str, optional): Trigger to be executed when defending begins.
         within_radius (float, optional): Distance in blocks that the target can be within to launch an attack. Game default 0.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_defend_trusted_target)
@@ -789,10 +875,25 @@ class EntityAIDefendTrustedTarget(EntityTypesAIGoal):
     attack_interval: int | None = json_field(default=None)
     must_see: bool | None = json_field(default=None)
     must_see_forget_duration: float | None = json_field(default=None)
-    on_defend_start: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_defend_start: EventTrigger | None = json_field(default=None, init=False)
     within_radius: float | None = json_field(default=None)
+
+    def set_on_defend_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_defend_start` trigger. Trigger to be executed when defending begins.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_defend_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIDefendVillageTarget(EntityTypesAIGoal):
@@ -839,8 +940,6 @@ class EntityAIDelayedAttack(AIGoal):
         max_path_time (float, optional): Maximum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.55.
         melee_fov (float, optional): Field of view, in degrees, used by the hard-coded sensing component to detect a valid attack target. Game default 90.
         min_path_time (float, optional): Minimum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.2.
-        on_attack (EventTrigger | str, optional): Defines the event to trigger when this entity successfully attacks.
-        on_kill (EventTrigger | str, optional): Defines the event to trigger when this entity kills the target.
         outer_boundary_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the target is beyond "path_outer_boundary". Game default 0.5.
         path_fail_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the mob cannot move along the current path. Game default 0.75.
         path_inner_boundary (float, optional): Distance at which to increase attack path recalculation by "inner_boundary_time_increase". Game default 16.
@@ -868,8 +967,8 @@ class EntityAIDelayedAttack(AIGoal):
     max_path_time: float | None = json_field(default=None)
     melee_fov: float | None = json_field(default=None)
     min_path_time: float | None = json_field(default=None)
-    on_attack: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_kill: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_attack: EventTrigger | None = json_field(default=None, init=False)
+    on_kill: EventTrigger | None = json_field(default=None, init=False)
     outer_boundary_time_increase: float | None = json_field(default=None)
     path_fail_time_increase: float | None = json_field(default=None)
     path_inner_boundary: float | None = json_field(default=None)
@@ -883,6 +982,40 @@ class EntityAIDelayedAttack(AIGoal):
     x_max_rotation: float | None = json_field(default=None)
     y_max_head_rotation: float | None = json_field(default=None)
 
+    def set_on_attack(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_attack` trigger. Defines the event to trigger when this entity successfully attacks.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_attack = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_kill(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_kill` trigger. Defines the event to trigger when this entity kills the target.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_kill = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
 
 class EntityAIDig(AIGoal):
     """Allows this entity to dig into the ground before despawning.
@@ -894,7 +1027,6 @@ class EntityAIDig(AIGoal):
         digs_in_daylight (bool, optional): Indicates that the actor should start digging when it sees daylight. Game default false.
         duration (float, optional): Goal duration in seconds. Game default 0.
         idle_time (float, optional): The minimum idle time in seconds between the last detected disturbance to the start of digging. Game default 0.
-        on_start (EventTrigger | str, optional): Event(s) to run when the goal starts.
         suspicion_is_disturbance (bool, optional): If true, finding new suspicious locations count as disturbances that may delay the start of this goal. Game default false.
         vibration_is_disturbance (bool, optional): If true, vibrations count as disturbances that may delay the start of this goal. Game default false.
 
@@ -907,9 +1039,26 @@ class EntityAIDig(AIGoal):
     digs_in_daylight: bool | None = json_field(default=None)
     duration: float | None = json_field(default=None)
     idle_time: float | None = json_field(default=None)
-    on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_start: EventTrigger | None = json_field(default=None, init=False)
     suspicion_is_disturbance: bool | None = json_field(default=None)
     vibration_is_disturbance: bool | None = json_field(default=None)
+
+    def set_on_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_start` trigger. Event(s) to run when the goal starts.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIDoorInteract(AIGoal):
@@ -986,7 +1135,6 @@ class EntityAIDropItemFor(EntityTypesAIGoal):
         max_head_look_at_height (float, optional): The maximum height the entities head will look at when dropping the item. The entity will always be looking at its target. Game default 10.
         minimum_teleport_distance (float, optional): If the target position is farther away than this distance on any tick, the entity will teleport to the target position. Game default 2.
         offering_distance (float, optional): The preferred distance the entity tries to be from the target it is dropping an item for. Game default 1.
-        on_drop_attempt (EventTrigger | str, optional): The event to trigger when the entity attempts to drop an item.
         search_count (int, optional): The number of randomly selected blocks each tick that the mob will check within its search range and height for a valid block to move to. Game default 0.
         search_height (int, optional): The height in blocks the entity will search within to find a valid target position. Game default 1.
         search_range (int, optional): The distance in blocks the entity will search within to find a valid target position. Game default 0.
@@ -1008,9 +1156,7 @@ class EntityAIDropItemFor(EntityTypesAIGoal):
     max_head_look_at_height: float | None = json_field(default=None)
     minimum_teleport_distance: float | None = json_field(default=None)
     offering_distance: float | None = json_field(default=None)
-    on_drop_attempt: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_drop_attempt: EventTrigger | None = json_field(default=None, init=False)
     search_count: int | None = json_field(default=None)
     search_height: Annotated[int, Positive] | None = json_field(default=None)
     search_range: Annotated[int, Positive] | None = json_field(default=None)
@@ -1022,6 +1168,23 @@ class EntityAIDropItemFor(EntityTypesAIGoal):
         json_field(default=None)
     )
 
+    def set_on_drop_attempt(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_drop_attempt` trigger. The event to trigger when the entity attempts to drop an item.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_drop_attempt = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
 
 class EntityAIEatBlock(AIGoal):
     """Allows the entity to consume a block, replace the eaten block with another block, and trigger an event as a result.
@@ -1030,7 +1193,6 @@ class EntityAIEatBlock(AIGoal):
         priority (int, optional): Lower values run first. Game default 0.
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         eat_and_replace_block_pairs (list[EatBlockPair], optional): A collection of pairs of blocks; the first ("eat_block") is the block the entity should eat, the second ("replace_block") is the block that should replace the eaten block. Add more with `add_block_pair`.
-        on_eat (EventTrigger | str, optional): The event to trigger when the block eating animation has completed.
         success_chance (Molang | str | float, optional): A molang expression defining the success chance the entity has to consume a block. Game default 0.02.
         time_until_eat (float, optional): The amount of time (in seconds) it takes for the block to be eaten upon a successful eat attempt. Game default 1.8.
 
@@ -1042,7 +1204,7 @@ class EntityAIEatBlock(AIGoal):
     eat_and_replace_block_pairs: list[EatBlockPair] = json_field(
         default_factory=list, omit_default=True
     )
-    on_eat: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_eat: EventTrigger | None = json_field(default=None, init=False)
     success_chance: Molang | str | float | None = json_field(default=None)
     time_until_eat: float | None = json_field(default=None)
 
@@ -1056,6 +1218,23 @@ class EntityAIEatBlock(AIGoal):
         self.eat_and_replace_block_pairs.append(
             EatBlockPair(eat_block=eat_block, replace_block=replace_block)
         )
+        return self
+
+    def set_on_eat(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_eat` trigger. The event to trigger when the block eating animation has completed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_eat = EventTrigger(event=event, filters=filters, target=target)
         return self
 
 
@@ -1109,7 +1288,6 @@ class EntityAIEmerge(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         cooldown_time (float, optional): Time in seconds the mob has to wait before using the goal again. Game default 0.5.
         duration (float, optional): Goal duration in seconds. Game default 5.
-        on_done (EventTrigger | str, optional): Trigger to be executed when the goal execution is about to end.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_emerge)
     """
@@ -1118,7 +1296,24 @@ class EntityAIEmerge(AIGoal):
 
     cooldown_time: float | None = json_field(default=None)
     duration: float | None = json_field(default=None)
-    on_done: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_done: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_on_done(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_done` trigger. Trigger to be executed when the goal execution is about to end.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_done = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIEndermanLeaveBlock(AIGoal):
@@ -1378,8 +1573,6 @@ class EntityAIFloatTempt(AIGoal):
         can_tempt_vertically (bool, optional): If true, vertical distance to the player will be considered when tempting. Game default false.
         can_tempt_while_ridden (bool, optional): If true, the mob can be tempted even if it has a passenger (i.e. if being ridden). Game default false.
         items (list[str | Item], optional): List of items that can tempt the mob.
-        on_tempt_end (EventTrigger | str, optional): Event to trigger when this mob stops being tempted.
-        on_tempt_start (EventTrigger | str, optional): Event to trigger when this mob starts being tempted.
         sound_interval (float | tuple[float, float], optional): Range of random ticks to wait between tempt sounds.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this AI Goal. Game default 1.
         stop_distance (float, optional): The distance at which the mob will stop following the player. Game default 1.5.
@@ -1395,12 +1588,8 @@ class EntityAIFloatTempt(AIGoal):
     can_tempt_vertically: bool | None = json_field(default=None)
     can_tempt_while_ridden: bool | None = json_field(default=None)
     items: list[Annotated[str | Item, ItemId]] | None = json_field(default=None)
-    on_tempt_end: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_tempt_start: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_tempt_end: EventTrigger | None = json_field(default=None, init=False)
+    on_tempt_start: EventTrigger | None = json_field(default=None, init=False)
     sound_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
@@ -1408,6 +1597,40 @@ class EntityAIFloatTempt(AIGoal):
     stop_distance: float | None = json_field(default=None)
     tempt_sound: str | None = json_field(default=None)
     within_radius: float | None = json_field(default=None)
+
+    def set_on_tempt_end(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_tempt_end` trigger. Event to trigger when this mob stops being tempted.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_tempt_end = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_tempt_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_tempt_start` trigger. Event to trigger when this mob starts being tempted.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_tempt_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIFloatWander(AIGoal):
@@ -1572,7 +1795,6 @@ class EntityAIGoAndGiveItemsToNoteblock(AIGoal):
         priority (int, optional): Lower values run first. Game default 0.
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         listen_time (int, optional): Sets the time an entity should continue delivering items to a noteblock after hearing it. Game default 30.
-        on_item_throw (EventTrigger | str | list[EventTrigger | str], optional): Event(s) to run when this mob throws items.
         reach_block_distance (float, optional): Sets the desired distance to be reached before throwing the items towards the block. Game default 3.
         run_speed (float, optional): Sets the entity's speed when running toward the block. Game default 1.
         throw_force (float, optional): Sets the throw force. Game default 0.2.
@@ -1585,16 +1807,31 @@ class EntityAIGoAndGiveItemsToNoteblock(AIGoal):
     identifier = "minecraft:behavior.go_and_give_items_to_noteblock"
 
     listen_time: int | None = json_field(default=None)
-    on_item_throw: (
-        Annotated[EventTrigger | str, Trigger]
-        | list[Annotated[EventTrigger | str, Trigger]]
-        | None
-    ) = json_field(default=None)
+    on_item_throw: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
     reach_block_distance: float | None = json_field(default=None)
     run_speed: float | None = json_field(default=None)
     throw_force: float | None = json_field(default=None)
     throw_sound: str | None = json_field(default=None)
     vertical_throw_mul: float | None = json_field(default=None)
+
+    def add_on_item_throw(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_item_throw` trigger. Event(s) to run when this mob throws items.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_item_throw.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
 
 
 class EntityAIGoAndGiveItemsToOwner(AIGoal):
@@ -1603,7 +1840,6 @@ class EntityAIGoAndGiveItemsToOwner(AIGoal):
     Args:
         priority (int, optional): Lower values run first. Game default 0.
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
-        on_item_throw (EventTrigger | str | list[EventTrigger | str], optional): Event(s) to run when this mob throws items.
         reach_mob_distance (float, optional): Sets the desired distance to be reached before giving items to owner. Game default 3.
         run_speed (float, optional): Sets the entity's speed when running toward the owner. Game default 1.
         throw_force (float, optional): Sets the throw force. Game default 0.2.
@@ -1615,16 +1851,31 @@ class EntityAIGoAndGiveItemsToOwner(AIGoal):
 
     identifier = "minecraft:behavior.go_and_give_items_to_owner"
 
-    on_item_throw: (
-        Annotated[EventTrigger | str, Trigger]
-        | list[Annotated[EventTrigger | str, Trigger]]
-        | None
-    ) = json_field(default=None)
+    on_item_throw: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
     reach_mob_distance: float | None = json_field(default=None)
     run_speed: float | None = json_field(default=None)
     throw_force: float | None = json_field(default=None)
     throw_sound: str | None = json_field(default=None)
     vertical_throw_mul: float | None = json_field(default=None)
+
+    def add_on_item_throw(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_item_throw` trigger. Event(s) to run when this mob throws items.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_item_throw.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
 
 
 class EntityAIGoHome(AIGoal):
@@ -1636,8 +1887,6 @@ class EntityAIGoHome(AIGoal):
         calculate_new_path_radius (float, optional): Distance in blocks that the mob is considered close enough to the end of the current path. A new path will then be calculated to continue toward home. Game default 2.
         goal_radius (float, optional): Distance in blocks within the mob considers it has reached the goal. This is the "wiggle room" to stop the AI from bouncing back and forth trying to reach a specific spot. Game default 0.5.
         interval (int, optional): A random value to determine when to randomly move somewhere. This has a 1/interval chance to choose this goal. Game default 120.
-        on_failed (EventTrigger | str | list[EventTrigger | str], optional): Event(s) to run when this goal fails.
-        on_home (EventTrigger | str | list[EventTrigger | str], optional): Event(s) to run when this mob gets home.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this AI Goal. Game default 1.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_go_home)
@@ -1648,17 +1897,47 @@ class EntityAIGoHome(AIGoal):
     calculate_new_path_radius: float | None = json_field(default=None)
     goal_radius: float | None = json_field(default=None)
     interval: int | None = json_field(default=None)
-    on_failed: (
-        Annotated[EventTrigger | str, Trigger]
-        | list[Annotated[EventTrigger | str, Trigger]]
-        | None
-    ) = json_field(default=None)
-    on_home: (
-        Annotated[EventTrigger | str, Trigger]
-        | list[Annotated[EventTrigger | str, Trigger]]
-        | None
-    ) = json_field(default=None)
+    on_failed: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
+    on_home: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
     speed_multiplier: float | None = json_field(default=None)
+
+    def add_on_failed(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_failed` trigger. Event(s) to run when this goal fails.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_failed.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
+
+    def add_on_home(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_home` trigger. Event(s) to run when this mob gets home.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_home.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
 
 
 class EntityAIGuardianAttack(AIGoal):
@@ -1758,7 +2037,6 @@ class EntityAIHoldGround(AIGoal):
         broadcast (bool, optional): Whether to broadcast out the mob's target to other mobs of the same type. Game default false.
         broadcast_range (float, optional): Range in blocks for how far to broadcast. Game default 0.
         min_radius (float, optional): Minimum distance the target must be for the mob to run this goal. Game default 10.
-        within_radius_event (EventTrigger | str, optional): Event to run when target is within the radius. This event is broadcasted if broadcast is true.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_hold_ground)
     """
@@ -1768,9 +2046,24 @@ class EntityAIHoldGround(AIGoal):
     broadcast: bool | None = json_field(default=None)
     broadcast_range: float | None = json_field(default=None)
     min_radius: float | None = json_field(default=None)
-    within_radius_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    within_radius_event: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_within_radius_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `within_radius_event` trigger. Event to run when target is within the radius. This event is broadcasted if broadcast is true.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.within_radius_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIHurtByTarget(EntityTypesAIGoal):
@@ -1938,7 +2231,6 @@ class EntityAIKnockbackRoar(AIGoal):
         knockback_horizontal_strength (int, optional): The strength of the horizontal knockback. Game default 4.
         knockback_range (int, optional): The radius (in blocks) of the knockback effect. Game default 4.
         knockback_vertical_strength (int, optional): The strength of the vertical knockback. Game default 4.
-        on_roar_end (EventTrigger | str, optional): Event that is triggered when the roar ends. Can be an object with event and target properties, or a simple event string.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_knockback_roar)
     """
@@ -1955,9 +2247,24 @@ class EntityAIKnockbackRoar(AIGoal):
     knockback_horizontal_strength: int | None = json_field(default=None)
     knockback_range: int | None = json_field(default=None)
     knockback_vertical_strength: int | None = json_field(default=None)
-    on_roar_end: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_roar_end: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_on_roar_end(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_roar_end` trigger. Event that is triggered when the roar ends.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_roar_end = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAILayDown(AIGoal):
@@ -1989,7 +2296,6 @@ class EntityAILayEgg(AIGoal):
         goal_radius (float, optional): Distance in blocks within the mob considers it has reached the goal. This is the "wiggle room" to stop the AI from bouncing back and forth trying to reach a specific spot. Game default 0.5.
         lay_egg_sound (str, optional): Name of the sound event played when laying the egg. Defaults to lay_egg, which is used for Turtles. Game default lay_egg.
         lay_seconds (float, optional): Duration of the laying egg process in seconds. From 1.26.10 onward, `lay_seconds` only accepts values greater than or equal to 0; entity JSON with negative values will fail to load. Game default 10.
-        on_lay (EventTrigger | str, optional): Event to run when this mob lays the egg.
         search_height (int, optional): The height in blocks the mob will look for the block to move towards. Game default 1.
         search_range (int, optional): The distance in blocks it will look for the block to move towards. Game default 0.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this goal. Game default 1.
@@ -2009,7 +2315,7 @@ class EntityAILayEgg(AIGoal):
     goal_radius: Annotated[float, Positive] | None = json_field(default=None)
     lay_egg_sound: str | None = json_field(default=None)
     lay_seconds: float | None = json_field(default=None)
-    on_lay: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_lay: EventTrigger | None = json_field(default=None, init=False)
     search_height: Annotated[int, Positive] | None = json_field(default=None)
     search_range: Annotated[int, Positive] | None = json_field(default=None)
     speed_multiplier: float | None = json_field(default=None)
@@ -2020,6 +2326,23 @@ class EntityAILayEgg(AIGoal):
         json_field(default=None)
     )
     use_default_animation: bool | None = json_field(default=None)
+
+    def set_on_lay(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_lay` trigger. Event to run when this mob lays the egg.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_lay = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAILeapAtTarget(AIGoal):
@@ -2177,8 +2500,6 @@ class EntityAIMeleeAttack(AIGoal):
         max_path_time (float, optional): Maximum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.55.
         melee_fov (float, optional): Field of view, in degrees, used by the hard-coded sensing component to detect a valid attack target. Game default 90.
         min_path_time (float, optional): Minimum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.2.
-        on_attack (EventTrigger | str, optional): Defines the event to trigger when this entity successfully attacks.
-        on_kill (EventTrigger | str, optional): Defines the event to trigger when this entity kills the target.
         outer_boundary_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the target is beyond "path_outer_boundary". Game default 0.5.
         path_fail_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the mob cannot move along the current path. Game default 0.75.
         path_inner_boundary (float, optional): Distance at which to increase attack path recalculation by "inner_boundary_time_increase". Game default 16.
@@ -2204,8 +2525,8 @@ class EntityAIMeleeAttack(AIGoal):
     max_path_time: float | None = json_field(default=None)
     melee_fov: float | None = json_field(default=None)
     min_path_time: float | None = json_field(default=None)
-    on_attack: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_kill: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_attack: EventTrigger | None = json_field(default=None, init=False)
+    on_kill: EventTrigger | None = json_field(default=None, init=False)
     outer_boundary_time_increase: float | None = json_field(default=None)
     path_fail_time_increase: float | None = json_field(default=None)
     path_inner_boundary: float | None = json_field(default=None)
@@ -2217,6 +2538,40 @@ class EntityAIMeleeAttack(AIGoal):
     track_target: bool | None = json_field(default=None)
     x_max_rotation: float | None = json_field(default=None)
     y_max_head_rotation: float | None = json_field(default=None)
+
+    def set_on_attack(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_attack` trigger. Defines the event to trigger when this entity successfully attacks.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_attack = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_kill(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_kill` trigger. Defines the event to trigger when this entity kills the target.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_kill = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIMeleeBoxAttack(AIGoal):
@@ -2234,8 +2589,6 @@ class EntityAIMeleeBoxAttack(AIGoal):
         max_path_time (float, optional): Maximum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.55.
         melee_fov (float, optional): Field of view, in degrees, used by the hard-coded sensing component to detect a valid attack target. Game default 90.
         min_path_time (float, optional): Minimum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.2.
-        on_attack (EventTrigger | str, optional): Defines the event to trigger when this entity successfully attacks.
-        on_kill (EventTrigger | str, optional): Defines the event to trigger when this entity kills the target.
         outer_boundary_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the target is beyond "path_outer_boundary". Game default 0.5.
         path_fail_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the mob cannot move along the current path. Game default 0.75.
         path_inner_boundary (float, optional): Distance at which to increase attack path recalculation by "inner_boundary_time_increase". Game default 16.
@@ -2261,8 +2614,8 @@ class EntityAIMeleeBoxAttack(AIGoal):
     max_path_time: float | None = json_field(default=None)
     melee_fov: float | None = json_field(default=None)
     min_path_time: float | None = json_field(default=None)
-    on_attack: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_kill: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_attack: EventTrigger | None = json_field(default=None, init=False)
+    on_kill: EventTrigger | None = json_field(default=None, init=False)
     outer_boundary_time_increase: float | None = json_field(default=None)
     path_fail_time_increase: float | None = json_field(default=None)
     path_inner_boundary: float | None = json_field(default=None)
@@ -2273,6 +2626,40 @@ class EntityAIMeleeBoxAttack(AIGoal):
     track_target: bool | None = json_field(default=None)
     x_max_rotation: float | None = json_field(default=None)
     y_max_head_rotation: float | None = json_field(default=None)
+
+    def set_on_attack(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_attack` trigger. Defines the event to trigger when this entity successfully attacks.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_attack = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_kill(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_kill` trigger. Defines the event to trigger when this entity kills the target.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_kill = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIMingle(AIGoal):
@@ -2420,8 +2807,6 @@ class EntityAIMoveToBlock(AIGoal):
         priority (int, optional): Lower values run first. Game default 0.
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         goal_radius (float, optional): Distance in blocks within the mob considers it has reached the goal. This is the "wiggle room" to stop the AI from bouncing back and forth trying to reach a specific spot. Game default 0.5.
-        on_reach (EventTrigger | str | list[EventTrigger | str], optional): Event to run on block reached.
-        on_stay_completed (EventTrigger | str | list[EventTrigger | str], optional): Event to run on completing a stay of stay_duration at the block.
         search_height (int, optional): The height in blocks that the mob will look for the block. Game default 1.
         search_range (int, optional): The distance in blocks that the mob will look for the block. Game default 0.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this AI Goal. Game default 1.
@@ -2439,16 +2824,12 @@ class EntityAIMoveToBlock(AIGoal):
     identifier = "minecraft:behavior.move_to_block"
 
     goal_radius: float | None = json_field(default=None)
-    on_reach: (
-        Annotated[EventTrigger | str, Trigger]
-        | list[Annotated[EventTrigger | str, Trigger]]
-        | None
-    ) = json_field(default=None)
-    on_stay_completed: (
-        Annotated[EventTrigger | str, Trigger]
-        | list[Annotated[EventTrigger | str, Trigger]]
-        | None
-    ) = json_field(default=None)
+    on_reach: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
+    on_stay_completed: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
     search_height: int | None = json_field(default=None)
     search_range: int | None = json_field(default=None)
     speed_multiplier: float | None = json_field(default=None)
@@ -2463,6 +2844,40 @@ class EntityAIMoveToBlock(AIGoal):
         default=None
     )
     tick_interval: int | None = json_field(default=None)
+
+    def add_on_reach(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_reach` trigger. Event to run on block reached.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_reach.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
+
+    def add_on_stay_completed(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_stay_completed` trigger. Event to run on completing a stay of stay_duration at the block.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_stay_completed.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
 
 
 class EntityAIMoveToLand(AIGoal):
@@ -2989,8 +3404,6 @@ class EntityAIPickupItems(AIGoal):
         excluded_items (list[str | Item], optional): List of items this mob will not pick up.
         goal_radius (float, optional): Distance in blocks within the mob considers it has reached the goal. This is the "wiggle room" to stop the AI from bouncing back and forth trying to reach a specific spot. Game default 0.5.
         max_dist (int, optional): Maximum distance this mob will look for items to pick up. Game default 1.
-        on_pickup_item_end (EventTrigger | str, optional): Event to run when this mob either finishes or loses interest in picking up an item.
-        on_pickup_item_start (EventTrigger | str, optional): Event to run when this mob moves to pick up an item.
         pickup_based_on_chance (bool, optional): If true, depending on the difficulty, there is a random chance that the mob may not be able to pickup items. Game default false.
         pickup_same_items_as_in_hand (bool, optional): If true, the mob will only pick up items that match what it is already holding. Game default false.
         search_height (int, optional): Height in blocks the mob will search for items. Game default 1.
@@ -3011,18 +3424,48 @@ class EntityAIPickupItems(AIGoal):
     )
     goal_radius: float | None = json_field(default=None)
     max_dist: int | None = json_field(default=None)
-    on_pickup_item_end: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_pickup_item_start: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_pickup_item_end: EventTrigger | None = json_field(default=None, init=False)
+    on_pickup_item_start: EventTrigger | None = json_field(default=None, init=False)
     pickup_based_on_chance: bool | None = json_field(default=None)
     pickup_same_items_as_in_hand: bool | None = json_field(default=None)
     search_height: int | None = json_field(default=None)
     speed_multiplier: float | None = json_field(default=None)
     stop_if_holding_item: bool | None = json_field(default=None)
     track_target: bool | None = json_field(default=None)
+
+    def set_on_pickup_item_end(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_pickup_item_end` trigger. Event to run when this mob either finishes or loses interest in picking up an item.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_pickup_item_end = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_pickup_item_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_pickup_item_start` trigger. Event to run when this mob moves to pick up an item.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_pickup_item_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIPlaceBlock(AIGoal):
@@ -3034,7 +3477,6 @@ class EntityAIPlaceBlock(AIGoal):
         affected_by_griefing_rule (bool, optional): If true, whether the goal is affected by the mob griefing game rule. Game default true.
         can_place (Filter, optional): Filters for if the entity should try to place its block. Self and Target are set.
         chance (float, optional): Chance each tick for the entity to try and place a block. Game default 1.
-        on_place (EventTrigger | str, optional): Trigger ran if the entity does place its block. Self, Target, and Block are set.
         placeable_carried_blocks (list[str | Block | BlockDescriptor], optional): Block descriptors for which blocks are valid to be placed from the entity's carried item, if empty all blocks are valid.
         randomly_placeable_blocks (list[PlaceableBlock], optional): Weighted block descriptors for which blocks should be randomly placed, if empty the entity will try to place its carried block from placeable_carried_blocks. Add more with `add_randomly_placeable_block`.
         xz_range (tuple[int, int], optional): XZ range from which the entity will try and place blocks in.
@@ -3048,7 +3490,7 @@ class EntityAIPlaceBlock(AIGoal):
     affected_by_griefing_rule: bool | None = json_field(default=None)
     can_place: Filter | None = json_field(default=None)
     chance: Annotated[float, Chance] | None = json_field(default=None)
-    on_place: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_place: EventTrigger | None = json_field(default=None, init=False)
     placeable_carried_blocks: (
         list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
@@ -3069,6 +3511,23 @@ class EntityAIPlaceBlock(AIGoal):
         self.randomly_placeable_blocks.append(
             PlaceableBlock(block=block, filter=filter, weight=weight)
         )
+        return self
+
+    def set_on_place(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_place` trigger. Trigger ran if the entity does place its block. Self, Target, and Block are set.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_place = EventTrigger(event=event, filters=filters, target=target)
         return self
 
 
@@ -3231,7 +3690,6 @@ class EntityAIRamAttack(AIGoal):
         knockback_force (float, optional): The force of the knockback of the ram attack. Game default 5.
         knockback_height (float, optional): The height of the knockback of the ram attack. Game default 0.1.
         min_ram_distance (int, optional): The minimum distance at which the mob can start a ram attack. Game default 4.
-        on_start (EventTrigger | str, optional): The event to trigger when attacking.
         pre_ram_sound (str, optional): The sound to play when an entity is about to perform a ram attack.
         ram_distance (int, optional): The distance at which the mob start to run with ram speed. Game default 7.
         ram_impact_sound (str, optional): The sound to play when an entity is impacting on a ram attack.
@@ -3250,12 +3708,31 @@ class EntityAIRamAttack(AIGoal):
     knockback_force: float | None = json_field(default=None)
     knockback_height: float | None = json_field(default=None)
     min_ram_distance: int | None = json_field(default=None)
-    on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_start: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
     pre_ram_sound: str | None = json_field(default=None)
     ram_distance: int | None = json_field(default=None)
     ram_impact_sound: str | None = json_field(default=None)
     ram_speed: float | None = json_field(default=None)
     run_speed: float | None = json_field(default=None)
+
+    def add_on_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_start` trigger. The event to trigger when attacking.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_start.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
 
 
 class EntityAIRandomBreach(AIGoal):
@@ -3413,12 +3890,6 @@ class EntityAIRandomSearchAndDig(AIGoal):
         find_valid_position_retries (int, optional): Amount of retries to find a valid target position within search range. Game default 5.
         goal_radius (float, optional): Distance in blocks within the entity to considers it has reached it's target position. Game default 1.5.
         item_table (LootTable | str, optional): File path relative to the resource pack root for items to spawn list (loot table format).
-        on_digging_start (EventTrigger | str, optional): Event to run when the goal ends searching has begins digging.
-        on_fail_during_digging (EventTrigger | str, optional): Event to run when the goal failed while in digging state.
-        on_fail_during_searching (EventTrigger | str, optional): Event to run when the goal failed while in searching state.
-        on_item_found (EventTrigger | str, optional): Event to run when the goal find a item.
-        on_searching_start (EventTrigger | str, optional): Event to run when the goal starts searching.
-        on_success (EventTrigger | str, optional): Event to run when searching and digging has ended.
         search_range_xz (int, optional): Width and length of the volume around the entity used to find a valid target position. Game default 10.
         search_range_y (int, optional): Height of the volume around the entity used to find a valid target position. Game default 7.
         spawn_item_after_seconds (float, optional): Digging duration before spawning item in seconds. Game default 0.
@@ -3441,22 +3912,12 @@ class EntityAIRandomSearchAndDig(AIGoal):
     find_valid_position_retries: int | None = json_field(default=None)
     goal_radius: float | None = json_field(default=None)
     item_table: LootTable | str | None = json_field(default=None)
-    on_digging_start: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_fail_during_digging: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_fail_during_searching: Annotated[EventTrigger | str, Trigger] | None = (
-        json_field(default=None)
-    )
-    on_item_found: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_searching_start: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_success: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_digging_start: EventTrigger | None = json_field(default=None, init=False)
+    on_fail_during_digging: EventTrigger | None = json_field(default=None, init=False)
+    on_fail_during_searching: EventTrigger | None = json_field(default=None, init=False)
+    on_item_found: EventTrigger | None = json_field(default=None, init=False)
+    on_searching_start: EventTrigger | None = json_field(default=None, init=False)
+    on_success: EventTrigger | None = json_field(default=None, init=False)
     search_range_xz: int | None = json_field(default=None)
     search_range_y: int | None = json_field(default=None)
     spawn_item_after_seconds: float | None = json_field(default=None)
@@ -3466,6 +3927,108 @@ class EntityAIRandomSearchAndDig(AIGoal):
         list[Annotated[str | Block | BlockDescriptor, BlockObject]] | None
     ) = json_field(default=None)
     target_dig_position_offset: float | None = json_field(default=None)
+
+    def set_on_digging_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_digging_start` trigger. Event to run when the goal ends searching has begins digging.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_digging_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_fail_during_digging(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_fail_during_digging` trigger. Event to run when the goal failed while in digging state.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_fail_during_digging = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_fail_during_searching(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_fail_during_searching` trigger. Event to run when the goal failed while in searching state.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_fail_during_searching = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_item_found(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_item_found` trigger. Event to run when the goal find a item.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_item_found = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_searching_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_searching_start` trigger. Event to run when the goal starts searching.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_searching_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_success(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_success` trigger. Event to run when searching and digging has ended.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_success = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIRandomSitting(AIGoal):
@@ -4225,8 +4788,6 @@ class EntityAIStompAttack(AIGoal):
         max_path_time (float, optional): Maximum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.55.
         min_path_time (float, optional): Minimum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.2.
         no_damage_range_multiplier (float, optional): Multiplied with the final AoE damage range to determine a no damage range. The stomp attack will go on cooldown if target is in this no damage range. Game default 2.
-        on_attack (EventTrigger | str, optional): Defines the event to trigger when this entity successfully attacks.
-        on_kill (EventTrigger | str, optional): Defines the event to trigger when this entity kills the target.
         outer_boundary_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the target is beyond "path_outer_boundary". Game default 0.5.
         path_fail_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the mob cannot move along the current path. Game default 0.75.
         path_inner_boundary (float, optional): Distance at which to increase attack path recalculation by "inner_boundary_time_increase". Game default 16.
@@ -4255,8 +4816,8 @@ class EntityAIStompAttack(AIGoal):
     no_damage_range_multiplier: Annotated[float, Positive] | None = json_field(
         default=None
     )
-    on_attack: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_kill: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_attack: EventTrigger | None = json_field(default=None, init=False)
+    on_kill: EventTrigger | None = json_field(default=None, init=False)
     outer_boundary_time_increase: float | None = json_field(default=None)
     path_fail_time_increase: float | None = json_field(default=None)
     path_inner_boundary: float | None = json_field(default=None)
@@ -4269,6 +4830,40 @@ class EntityAIStompAttack(AIGoal):
     track_target: bool | None = json_field(default=None)
     x_max_rotation: float | None = json_field(default=None)
     y_max_head_rotation: float | None = json_field(default=None)
+
+    def set_on_attack(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_attack` trigger. Defines the event to trigger when this entity successfully attacks.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_attack = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_kill(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_kill` trigger. Defines the event to trigger when this entity kills the target.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_kill = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIStompTurtleEgg(AIGoal):
@@ -4540,7 +5135,6 @@ class EntityAITakeBlock(AIGoal):
         blocks (list[str | Block | BlockDescriptor], optional): Block descriptors for which blocks are valid to be taken by the entity, if empty all blocks are valid.
         can_take (Filter, optional): Filters for if the entity should try to take a block. Self and Target are set.
         chance (float, optional): Chance each tick for the entity to try and take a block. Game default 1.
-        on_take (EventTrigger | str, optional): Trigger ran if the entity does take a block. Self, Target, and Block are set.
         requires_line_of_sight (bool, optional): If true, whether the entity needs line of sight to the block they are trying to take. Game default true.
         xz_range (tuple[int, int], optional): XZ range from which the entity will try and take blocks from.
         y_range (tuple[int, int], optional): Y range from which the entity will try and take blocks from.
@@ -4556,10 +5150,27 @@ class EntityAITakeBlock(AIGoal):
     )
     can_take: Filter | None = json_field(default=None)
     chance: Annotated[float, Chance] | None = json_field(default=None)
-    on_take: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_take: EventTrigger | None = json_field(default=None, init=False)
     requires_line_of_sight: bool | None = json_field(default=None)
     xz_range: Annotated[tuple[int, int], MinMax] | None = json_field(default=None)
     y_range: Annotated[tuple[int, int], MinMax] | None = json_field(default=None)
+
+    def set_on_take(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_take` trigger. Trigger ran if the entity does take a block. Self, Target, and Block are set.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_take = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAITakeFlower(AIGoal):
@@ -4574,7 +5185,6 @@ class EntityAITakeFlower(AIGoal):
         max_wait_time (float, optional): The maximum amount of time (in seconds) for the mob to randomly wait for before taking the flower. Game default 20.
         min_distance_to_target (float, optional): Minimum distance (in blocks) for the entity to be considered having reached its target. Game default 2.
         min_wait_time (float, optional): The minimum amount of time (in seconds) for the mob to randomly wait for before taking the flower. Game default 4.
-        on_take_flower (EventTrigger | str, optional): Event triggered when the entity takes a flower from another entity.
         search_area (tuple[float, float, float], optional): The dimensions of the AABB used to search for a potential mob to take a flower from.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this AI Goal. Game default 0.5.
 
@@ -4589,11 +5199,26 @@ class EntityAITakeFlower(AIGoal):
     max_wait_time: float | None = json_field(default=None)
     min_distance_to_target: Annotated[float, Positive] | None = json_field(default=None)
     min_wait_time: float | None = json_field(default=None)
-    on_take_flower: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_take_flower: EventTrigger | None = json_field(default=None, init=False)
     search_area: tuple[float, float, float] | None = json_field(default=None)
     speed_multiplier: float | None = json_field(default=None)
+
+    def set_on_take_flower(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_take_flower` trigger. Event triggered when the entity takes a flower from another entity.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_take_flower = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAITeleportToOwner(AIGoal):
@@ -4624,8 +5249,6 @@ class EntityAITempt(AIGoal):
         can_tempt_vertically (bool, optional): If true, vertical distance to the player will be considered when tempting. Game default false.
         can_tempt_while_ridden (bool, optional): If true, the mob can be tempted even if it has a passenger (i.e. if being ridden). Game default false.
         items (list[str | Item], optional): List of items that can tempt the mob.
-        on_tempt_end (EventTrigger | str, optional): Event to trigger when this mob stops being tempted.
-        on_tempt_start (EventTrigger | str, optional): Event to trigger when this mob starts being tempted.
         sound_interval (float | tuple[float, float], optional): Range of random ticks to wait between tempt sounds. Can be a number, an array [min, max], or an object with range_min/range_max or min/max.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this AI Goal. Game default 1.
         stop_distance (float, optional): The distance at which the mob will stop following the player. Game default 1.5.
@@ -4641,12 +5264,8 @@ class EntityAITempt(AIGoal):
     can_tempt_vertically: bool | None = json_field(default=None)
     can_tempt_while_ridden: bool | None = json_field(default=None)
     items: list[Annotated[str | Item, ItemId]] | None = json_field(default=None)
-    on_tempt_end: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_tempt_start: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_tempt_end: EventTrigger | None = json_field(default=None, init=False)
+    on_tempt_start: EventTrigger | None = json_field(default=None, init=False)
     sound_interval: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
@@ -4654,6 +5273,40 @@ class EntityAITempt(AIGoal):
     stop_distance: float | None = json_field(default=None)
     tempt_sound: str | None = json_field(default=None)
     within_radius: float | None = json_field(default=None)
+
+    def set_on_tempt_end(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_tempt_end` trigger. Event to trigger when this mob stops being tempted.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_tempt_end = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_tempt_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_tempt_start` trigger. Event to trigger when this mob starts being tempted.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_tempt_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAITimerFlag1(AIGoal):
@@ -4664,8 +5317,6 @@ class EntityAITimerFlag1(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         cooldown_range (float | tuple[float, float], optional): Goal cooldown range in seconds. Can be a range object or a single number.
         duration_range (float | tuple[float, float], optional): Goal duration range in seconds. Can be a range object or a single number.
-        on_end (EventTrigger | str, optional): Event(s) to run when the goal ends.
-        on_start (EventTrigger | str, optional): Event(s) to run when the goal starts.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_timer_flag_1)
     """
@@ -4678,11 +5329,45 @@ class EntityAITimerFlag1(AIGoal):
     duration_range: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
-    on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_end: EventTrigger | None = json_field(default=None, init=False)
+    on_start: EventTrigger | None = json_field(default=None, init=False)
     trigger_on_end_when_interrupted: bool | None = json_field(
         default=None, preview=True
     )
+
+    def set_on_end(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_end` trigger. Event(s) to run when the goal ends.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_end = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_start` trigger. Event(s) to run when the goal starts.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAITimerFlag2(AIGoal):
@@ -4693,8 +5378,6 @@ class EntityAITimerFlag2(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         cooldown_range (float | tuple[float, float], optional): Goal cooldown range in seconds. Can be a range object or a single number.
         duration_range (float | tuple[float, float], optional): Goal duration range in seconds. Can be a range object or a single number.
-        on_end (EventTrigger | str, optional): Event(s) to run when the goal ends.
-        on_start (EventTrigger | str, optional): Event(s) to run when the goal starts.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_timer_flag_2)
     """
@@ -4707,11 +5390,45 @@ class EntityAITimerFlag2(AIGoal):
     duration_range: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
-    on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_end: EventTrigger | None = json_field(default=None, init=False)
+    on_start: EventTrigger | None = json_field(default=None, init=False)
     trigger_on_end_when_interrupted: bool | None = json_field(
         default=None, preview=True
     )
+
+    def set_on_end(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_end` trigger. Event(s) to run when the goal ends.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_end = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_start` trigger. Event(s) to run when the goal starts.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAITimerFlag3(AIGoal):
@@ -4722,8 +5439,6 @@ class EntityAITimerFlag3(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         cooldown_range (float | tuple[float, float], optional): Goal cooldown range in seconds. Can be a range object or a single number.
         duration_range (float | tuple[float, float], optional): Goal duration range in seconds. Can be a range object or a single number.
-        on_end (EventTrigger | str, optional): Event(s) to run when the goal ends.
-        on_start (EventTrigger | str, optional): Event(s) to run when the goal starts.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_timer_flag_3)
     """
@@ -4736,11 +5451,45 @@ class EntityAITimerFlag3(AIGoal):
     duration_range: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
-    on_end: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_start: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_end: EventTrigger | None = json_field(default=None, init=False)
+    on_start: EventTrigger | None = json_field(default=None, init=False)
     trigger_on_end_when_interrupted: bool | None = json_field(
         default=None, preview=True
     )
+
+    def set_on_end(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_end` trigger. Event(s) to run when the goal ends.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_end = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_start(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_start` trigger. Event(s) to run when the goal starts.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_start = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAITradeInterest(AIGoal):
@@ -4857,8 +5606,6 @@ class EntityAIUseKineticWeapon(AIGoal):
         max_path_time (float, optional): Maximum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.55.
         melee_fov (float, optional): Field of view, in degrees, used by the hard-coded sensing component to detect a valid attack target. Game default 90.
         min_path_time (float, optional): Minimum base time, in seconds, before recalculating a new attack path to the target (before increases are applied). Game default 0.2.
-        on_attack (EventTrigger | str, optional): Defines the event to trigger when this entity successfully attacks.
-        on_kill (EventTrigger | str, optional): Defines the event to trigger when this entity kills the target.
         outer_boundary_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the target is beyond "path_outer_boundary". Game default 0.5.
         path_fail_time_increase (float, optional): Time, in seconds, added to the attack path recalculation interval when the mob cannot move along the current path. Game default 0.75.
         path_inner_boundary (float, optional): Distance at which to increase attack path recalculation by "inner_boundary_time_increase". Game default 16.
@@ -4893,8 +5640,8 @@ class EntityAIUseKineticWeapon(AIGoal):
     max_path_time: float | None = json_field(default=None)
     melee_fov: float | None = json_field(default=None)
     min_path_time: float | None = json_field(default=None)
-    on_attack: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_kill: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_attack: EventTrigger | None = json_field(default=None, init=False)
+    on_kill: EventTrigger | None = json_field(default=None, init=False)
     outer_boundary_time_increase: float | None = json_field(default=None)
     path_fail_time_increase: float | None = json_field(default=None)
     path_inner_boundary: float | None = json_field(default=None)
@@ -4911,6 +5658,40 @@ class EntityAIUseKineticWeapon(AIGoal):
     weapon_reach_multiplier: float | None = json_field(default=None)
     x_max_rotation: float | None = json_field(default=None)
     y_max_head_rotation: float | None = json_field(default=None)
+
+    def set_on_attack(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_attack` trigger. Defines the event to trigger when this entity successfully attacks.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_attack = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_kill(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_kill` trigger. Defines the event to trigger when this entity kills the target.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_kill = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIVexCopyOwnerTarget(EntityTypesAIGoal):
@@ -4949,7 +5730,6 @@ class EntityAIWork(AIGoal):
         active_time (int, optional): The amount of ticks the NPC will stay in their the work location. Game default 0.
         can_work_in_rain (bool, optional): If true, this entity can work when their jobsite POI is being rained on. Game default false.
         goal_cooldown (int, optional): The amount of ticks the goal will be on cooldown before it can be used again. Game default 0.
-        on_arrival (EventTrigger | str, optional): Event to run when the mob reaches their jobsite.
         sound_delay_max (int, optional): The max interval in which a sound will play. Game default 0.
         sound_delay_min (int, optional): The min interval in which a sound will play. Game default 0.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this AI Goal. Game default 0.5.
@@ -4963,11 +5743,28 @@ class EntityAIWork(AIGoal):
     active_time: int | None = json_field(default=None)
     can_work_in_rain: bool | None = json_field(default=None)
     goal_cooldown: int | None = json_field(default=None)
-    on_arrival: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_arrival: EventTrigger | None = json_field(default=None, init=False)
     sound_delay_max: int | None = json_field(default=None)
     sound_delay_min: int | None = json_field(default=None)
     speed_multiplier: Annotated[float, Positive] | None = json_field(default=None)
     work_in_rain_tolerance: int | None = json_field(default=None)
+
+    def set_on_arrival(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_arrival` trigger. Event to run when the mob reaches their jobsite.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_arrival = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityAIWorkComposter(AIGoal):
@@ -4984,7 +5781,6 @@ class EntityAIWorkComposter(AIGoal):
         goal_cooldown (int, optional): The amount of ticks the goal will be on cooldown before it can be used again. Game default 0.
         items_per_use_max (int, optional): The maximum number of items which can be added to the composter per block interaction. Game default 20.
         min_item_count (int, optional): Limits the amount of each compostable item the mob can use. Any amount held over this number will be composted if possible. Game default 10.
-        on_arrival (EventTrigger | str, optional): Event to run when the mob reaches their jobsite.
         speed_multiplier (float, optional): Movement speed multiplier of the mob when using this AI Goal. Game default 0.5.
         use_block_max (int, optional): The maximum interval in which the mob will interact with the composter. Game default 200.
         use_block_min (int, optional): The minimum interval in which the mob will interact with the composter. Game default 100.
@@ -5003,11 +5799,28 @@ class EntityAIWorkComposter(AIGoal):
     goal_cooldown: int | None = json_field(default=None)
     items_per_use_max: int | None = json_field(default=None)
     min_item_count: int | None = json_field(default=None)
-    on_arrival: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_arrival: EventTrigger | None = json_field(default=None, init=False)
     speed_multiplier: Annotated[float, Positive] | None = json_field(default=None)
     use_block_max: int | None = json_field(default=None)
     use_block_min: int | None = json_field(default=None)
     work_in_rain_tolerance: int | None = json_field(default=None)
+
+    def set_on_arrival(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_arrival` trigger. Event to run when the mob reaches their jobsite.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_arrival = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 # endregion

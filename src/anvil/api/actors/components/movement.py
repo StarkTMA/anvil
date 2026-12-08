@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
@@ -21,10 +21,10 @@ from anvil.lib.jsonmodel import (
     MetersPerSecond,
     NonNegative,
     RangeMinMax,
-    Trigger,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import (
+    FilterSubject,
     LeashSpringType,
     RideableDismountMode,
 )
@@ -232,8 +232,6 @@ class EntityBalloonable(JsonComponent):
         mass (float, optional): Mass used when computing balloon pull forces. Game default 1.
         max_distance (float, optional): Distance in blocks at which the balloon breaks. Game default 10.
         soft_distance (float, optional): Distance in blocks at which the 'spring' effect lifts it. Game default 2.
-        on_balloon (EventTrigger | str, optional): Event to run when this entity is ballooned.
-        on_unballoon (EventTrigger | str, optional): Event to run when this entity is unballooned.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_balloonable)
     """
@@ -243,10 +241,42 @@ class EntityBalloonable(JsonComponent):
     mass: Annotated[float, NonNegative] | None = json_field(default=None)
     max_distance: Annotated[float, NonNegative] | None = json_field(default=None)
     soft_distance: Annotated[float, NonNegative] | None = json_field(default=None)
-    on_balloon: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_unballoon: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_balloon: EventTrigger | None = json_field(default=None, init=False)
+    on_unballoon: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_on_balloon(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_balloon` trigger. Event to run when this entity is ballooned.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_balloon = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_unballoon(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_unballoon` trigger. Event to run when this entity is unballooned.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_unballoon = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityBlockClimber(JsonComponent):
@@ -714,8 +744,6 @@ class EntityLeashable(JsonComponent):
         can_be_stolen (bool, optional): Players can leash the entity while it is leashed to another. Game default false.
         hard_distance (int, optional): Distance in blocks at which the leash stiffens. Game default 6.
         max_distance (int, optional): Distance in blocks at which the leash breaks.
-        on_leash (EventTrigger | str, optional): Event to run when the entity is leashed.
-        on_unleash (EventTrigger | str, optional): Event to run when the entity is unleashed.
         on_unleash_interact_only (bool, optional): `on_unleash` runs only when a player unleashes the entity. Game default false.
         presets (list[LeashPreset], optional): How the entity behaves while leashed; the first matching preset applies. Add more with `add_preset`.
         soft_distance (int, optional): Distance in blocks at which the spring starts pulling the entity. Game default 4.
@@ -730,12 +758,46 @@ class EntityLeashable(JsonComponent):
     can_be_stolen: bool | None = json_field(default=None)
     hard_distance: Annotated[int, NonNegative] | None = json_field(default=None)
     max_distance: Annotated[int, NonNegative] | None = json_field(default=None)
-    on_leash: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_unleash: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_leash: EventTrigger | None = json_field(default=None, init=False)
+    on_unleash: EventTrigger | None = json_field(default=None, init=False)
     on_unleash_interact_only: bool | None = json_field(default=None)
     presets: list[LeashPreset] = json_field(default_factory=list, omit_default=True)
     soft_distance: Annotated[int, NonNegative] | None = json_field(default=None)
     unleash_on_removal: bool | None = json_field(default=None)
+
+    def set_on_leash(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_leash` trigger. Event to run when the entity is leashed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_leash = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_unleash(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_unleash` trigger. Event to run when the entity is unleashed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_unleash = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
     def add_preset(
         self,

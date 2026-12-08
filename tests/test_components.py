@@ -12,7 +12,6 @@ from anvil.api.actors.components import (
     ProjectileSpawnChance,
     ProjectileStickInGround,
 )
-from anvil.api.core.components import EventTrigger
 from anvil.api.vanilla import MinecraftEffects
 from anvil.lib.jsonmodel import JsonComponent
 from anvil.lib.lib import AnvilIO
@@ -100,8 +99,7 @@ def test_entity_projectile_on_hit_parts():
                 spawn_definition="minecraft:chicken",
                 first_spawn_chance=0.5,
                 first_spawn_count=1,
-                on_spawn=[EventTrigger(event="minecraft:entity_born")],
-            ),
+            ).add_on_spawn(event="minecraft:entity_born"),
         )
     )
     assert _exported(proj) == {

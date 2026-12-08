@@ -47,8 +47,10 @@ def test_entity_npc_schema():
 
 
 def test_entity_timer_schema():
-    timer = EntityTimer(time_down_event="explode").add_random_time_choice(
-        weight=1, value=2
+    timer = (
+        EntityTimer()
+        .set_time_down_event(event="explode")
+        .add_random_time_choice(weight=1, value=2)
     )
     schema = _check(timer)
     payload = schema["properties"]["minecraft:timer"]
@@ -63,7 +65,7 @@ def test_entity_timer_schema():
 
 def test_breedable_schema_keys_partners_by_mate():
     breedable = EntityBreedable().add_breeds_with(
-        mate_type="minecraft:cow", breed_event="become_baby"
+        mate_type="minecraft:cow", event="become_baby"
     )
     _check(breedable)
 
@@ -273,10 +275,52 @@ def test_breed_partner_without_event_and_render_controller_schemas():
     from anvil.lib.jsonmodel import Identifier
 
     _check(BreedPartner(mate_type="minecraft:cow"))
-    _check(BreedPartner(mate_type="minecraft:cow", breed_event="become_baby"))
+    _check(BreedPartner(mate_type="minecraft:cow").set_breed_event(event="become_baby"))
     _check(EntityBreedable().add_breeds_with(mate_type="minecraft:cow"))
 
     rc = _RenderController("default", owner=Identifier("testns", "mob"))
     schema = _check(rc)
     assert schema["required"] == ["materials"]
     jsonschema.validate(rc.__json__(), schema, cls=jsonschema.Draft202012Validator)
+
+
+def test_actor_trigger_component_schemas():
+    from anvil.api.actors.components import (
+        EntityAIAvoidBlock,
+        EntityAIGoHome,
+        EntityAIMeleeAttack,
+        EntityAIRamAttack,
+        EntityDamageSensor,
+        EntityEquippable,
+        EntityInsideBlockNotifier,
+        EntityInteract,
+        EntityProjectile,
+        EntitySpawnEntity,
+        ProjectileDefinitionEvent,
+        ProjectileSpawnChance,
+    )
+
+    for component in (
+        EntityAIMeleeAttack().set_on_attack(event="hit").set_on_kill(event="kill"),
+        EntityAIAvoidBlock().add_on_escape(event="escaped"),
+        EntityAIRamAttack().add_on_start(event="charging"),
+        EntityAIGoHome().add_on_home(event="home").add_on_failed(event="lost"),
+        EntityDamageSensor().add_trigger(event="hurt"),
+        EntityInteract().add_interaction(event="interacted"),
+        EntityEquippable().add_slot(slot=0, on_equip_event="equipped"),
+        EntityInsideBlockNotifier().add_block(
+            block="minecraft:water", entered_block_event="wet"
+        ),
+        EntitySpawnEntity().add_entity(
+            spawn_item="minecraft:egg",
+            spawn_event="minecraft:entity_born",
+            spawn_item_event="laid",
+        ),
+        EntityProjectile().set_on_hit(
+            definition_event=ProjectileDefinitionEvent(event="boom"),
+            spawn_chance=ProjectileSpawnChance(
+                spawn_definition="minecraft:chicken"
+            ).add_on_spawn(event="minecraft:entity_born"),
+        ),
+    ):
+        _check(component)

@@ -1,4 +1,5 @@
-from typing import Annotated, Literal
+from dataclasses import InitVar
+from typing import Annotated, Literal, Self
 
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
@@ -29,13 +30,13 @@ from anvil.lib.jsonmodel import (
     Pairs,
     PropertyName,
     RangeMinMax,
-    Trigger,
     Unique,
     Wrapped,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import (
     ContainerType,
+    FilterSubject,
     Slots,
     Vibrations,
 )
@@ -52,8 +53,6 @@ class EquippableSlot(JsonObject):
         item (str | Item, optional): The item that can be equipped in this slot.
         accepted_items (list[str | Item], optional): The items that can go in this slot.
         interact_text (str, optional): Text shown on the interact button with touch controls. It is added to the language file.
-        on_equip (EventTrigger | str, optional): Event to run when an item is equipped in this slot.
-        on_unequip (EventTrigger | str, optional): Event to run when the item is removed from this slot.
     """
 
     slot: Annotated[int, NonNegative] = json_field()
@@ -62,14 +61,48 @@ class EquippableSlot(JsonObject):
         default=None
     )
     interact_text: str | None = json_field(default=None)
-    on_equip: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_unequip: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_equip: EventTrigger | None = json_field(default=None, init=False)
+    on_unequip: EventTrigger | None = json_field(default=None, init=False)
 
     def __post_init__(self) -> None:
         if self.interact_text is not None:
             self.interact_text = AnvilTranslator().localize(
                 self.interact_text, prefix="action.interact"
             )
+
+    def set_on_equip(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_equip` trigger. Event to run when an item is equipped in this slot.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_equip = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_unequip(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_unequip` trigger. Event to run when the item is removed from this slot.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_unequip = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class FeedItem(JsonObject):
@@ -121,11 +154,27 @@ class NameAction(JsonObject):
 
     Args:
         name_filter (str | list[str]): The name, or names, that run the event.
-        on_named (EventTrigger | str, optional): Event to run when the entity gets one of these names.
     """
 
     name_filter: str | list[str] = json_field()
-    on_named: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_named: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_on_named(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_named` trigger. Event to run when the entity gets one of these names.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_named = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class NPCOffsets(JsonObject):
@@ -210,15 +259,29 @@ class BreedPartner(JsonValue):
 
     Args:
         mate_type (str | Entity): The entity this entity can mate with.
-        breed_event (EventTrigger | str, optional): Event to run when this entity breeds.
     """
 
     mate_type: Annotated[str | Entity, EntityId] = json_field(exclude=True)
-    breed_event: Annotated[EventTrigger | str, Trigger] | KeptObject | None = None
+    breed_event: EventTrigger | KeptObject = json_field(
+        default_factory=KeptObject, init=False
+    )
 
-    def __post_init__(self) -> None:
-        if self.breed_event is None:
-            self.breed_event = KeptObject()
+    def set_breed_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `breed_event` trigger. Event to run when this entity breeds.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.breed_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class DenyParentsVariant(JsonObject):
@@ -255,14 +318,19 @@ class GeneticVariant(JsonObject):
     Each allele option is a number, or a `(min, max)` range.
 
     Args:
-        birth_event (EventTrigger | str): Event to run when the mob is born with matching alleles.
+        event (str): Event to run when the mob is born with matching alleles.
+        filters (Filter, optional): Conditions for the event to run.
+        target (FilterSubject, optional): The entity the event runs on. Game default self.
         both_allele (int | tuple[float, float], optional): Matches when both the main and hidden allele match.
         either_allele (int | tuple[float, float], optional): Matches when the main or the hidden allele matches.
         hidden_allele (int | tuple[float, float], optional): Matches the hidden allele.
         main_allele (int | tuple[float, float], optional): Matches the main allele.
     """
 
-    birth_event: Annotated[EventTrigger | str, Trigger] = json_field()
+    event: InitVar[str]
+    filters: InitVar[Filter | None] = None
+    target: InitVar[FilterSubject | None] = None
+    birth_event: EventTrigger = json_field(init=False)
     both_allele: Annotated[int | tuple[int, int], RangeMinMax] | None = json_field(
         default=None
     )
@@ -275,6 +343,14 @@ class GeneticVariant(JsonObject):
     main_allele: Annotated[int | tuple[int, int], RangeMinMax] | None = json_field(
         default=None
     )
+
+    def __post_init__(
+        self,
+        event: str,
+        filters: Filter | None,
+        target: FilterSubject | None,
+    ) -> None:
+        self.birth_event = EventTrigger(event=event, filters=filters, target=target)
 
     def __validate__(self) -> None:
         if all(
@@ -311,16 +387,20 @@ class Gene(JsonObject):
     def add_genetic_variant(
         self,
         *,
-        birth_event: EventTrigger | str,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
         both_allele: int | tuple[float, float] | None = None,
         either_allele: int | tuple[float, float] | None = None,
         hidden_allele: int | tuple[float, float] | None = None,
         main_allele: int | tuple[float, float] | None = None,
-    ) -> "Gene":
+    ) -> Self:
         """Adds a genetic variant. See `GeneticVariant` for the parameters."""
         self.genetic_variants.append(
             GeneticVariant(
-                birth_event=birth_event,
+                event=event,
+                filters=filters,
+                target=target,
                 both_allele=both_allele,
                 either_allele=either_allele,
                 hidden_allele=hidden_allele,
@@ -388,7 +468,6 @@ class Interaction(JsonObject):
         health_amount (int, optional): Health the entity gains, or loses when negative. Game default 0.
         hurt_item (int, optional): Damage the item takes. Game default 0.
         interact_text (str, optional): Text shown on the interact button with touch controls. It is added to the language file.
-        on_interact (EventTrigger, optional): Event to run when the interaction happens.
         particle_on_start (InteractParticle, optional): Particle effect at the start of the interaction.
         play_sounds (list[str], optional): Sounds played when the interaction happens.
         repair_entity_item (RepairEntityItem, optional): Repairs one of the entity's items.
@@ -417,7 +496,7 @@ class Interaction(JsonObject):
     health_amount: int | None = json_field(default=None)
     hurt_item: int | None = json_field(default=None)
     interact_text: str | None = json_field(default=None)
-    on_interact: EventTrigger | None = json_field(default=None)
+    on_interact: EventTrigger | None = json_field(default=None, init=False)
     particle_on_start: InteractParticle | None = json_field(default=None)
     play_sounds: list[str] | None = json_field(default=None)
     repair_entity_item: RepairEntityItem | None = json_field(default=None)
@@ -438,6 +517,27 @@ class Interaction(JsonObject):
             self.interact_text = AnvilTranslator().localize(
                 self.interact_text, prefix="action.interact"
             )
+
+    def set_on_interact(
+        self,
+        *,
+        event: str | None = None,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_interact` trigger. Event and/or conditions for the interaction.
+
+        Args:
+            event (str, optional): The event to run.
+            filters (Filter, optional): Conditions for the interaction to occur.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        if event is None and filters is None:
+            raise ValueError(
+                "Interaction `on_interact` needs at least `event` or `filters`."
+            )
+        self.on_interact = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class MutationFactor(JsonObject):
@@ -514,11 +614,8 @@ class EntityAgeable(JsonComponent):
         drop_items (list[str | Item], optional): Items dropped when the entity grows up.
         duration (float, optional): Seconds before the entity grows up; -1 stays a baby forever. Game default 1200.
         feed_items (list[str | Item | AgeableFeedItem], optional): Items that age the entity up when fed. Add more with `add_feed_item`.
-        grow_up (EventTrigger | str, optional): Event to run when the entity grows up.
         interact_filters (Filter, optional): Conditions for the entity to be fed.
-        pause_growth (EventTrigger | str, optional): Event to run when growth is paused by a `pause_growth_items` feed.
         pause_growth_items (list[str | Item], optional): Items that pause the growth of a baby.
-        reset_growth (EventTrigger | str, optional): Event to run when growth is reset by a `reset_growth_items` feed.
         reset_growth_items (list[str | Item], optional): Items that reset the growth timer of a baby.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_ageable)
@@ -531,20 +628,67 @@ class EntityAgeable(JsonComponent):
     feed_items: list[Annotated[str | Item, ItemId] | AgeableFeedItem] = json_field(
         default_factory=list, omit_default=True
     )
-    grow_up: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    grow_up: EventTrigger | None = json_field(default=None, init=False)
     interact_filters: Filter | None = json_field(default=None)
-    pause_growth: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    pause_growth: EventTrigger | None = json_field(default=None, init=False)
     pause_growth_items: list[Annotated[str | Item, ItemId]] | None = json_field(
         default=None
     )
-    reset_growth: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    reset_growth: EventTrigger | None = json_field(default=None, init=False)
     reset_growth_items: list[Annotated[str | Item, ItemId]] | None = json_field(
         default=None
     )
+
+    def set_grow_up(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `grow_up` trigger. Event to run when the entity grows up.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.grow_up = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_pause_growth(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `pause_growth` trigger. Event to run when growth is paused by a `pause_growth_items` feed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.pause_growth = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_reset_growth(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `reset_growth` trigger. Event to run when growth is reset by a `reset_growth_items` feed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.reset_growth = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
     def add_feed_item(
         self,
@@ -674,12 +818,26 @@ class EntityBreedable(JsonComponent):
         self,
         *,
         mate_type: str | Entity,
-        breed_event: EventTrigger | str | None = None,
-    ) -> "EntityBreedable":
-        """Adds an entity this entity can breed with. See `BreedPartner` for the parameters."""
-        self.breeds_with.append(
-            BreedPartner(mate_type=mate_type, breed_event=breed_event)
-        )
+        event: str | None = None,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an entity this entity can breed with.
+
+        Args:
+            mate_type (str | Entity): The entity this entity can mate with.
+            event (str, optional): Event to run when this entity breeds.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        if event is None and (filters is not None or target is not None):
+            raise ValueError(
+                "EntityBreedable.add_breeds_with: `filters` and `target` require `event`."
+            )
+        partner = BreedPartner(mate_type=mate_type)
+        if event is not None:
+            partner.set_breed_event(event=event, filters=filters, target=target)
+        self.breeds_with.append(partner)
         return self
 
     def add_environment_requirement(
@@ -898,20 +1056,60 @@ class EntityEquippable(JsonComponent):
         item: str | Item | None = None,
         accepted_items: list[str | Item] | None = None,
         interact_text: str | None = None,
-        on_equip: EventTrigger | str | None = None,
-        on_unequip: EventTrigger | str | None = None,
-    ) -> "EntityEquippable":
-        """Adds a slot. See `EquippableSlot` for the parameters."""
-        self.slots.append(
-            EquippableSlot(
-                slot=slot,
-                item=item,
-                accepted_items=accepted_items,
-                interact_text=interact_text,
-                on_equip=on_equip,
-                on_unequip=on_unequip,
+        on_equip_event: str | None = None,
+        on_equip_filters: Filter | None = None,
+        on_equip_target: FilterSubject | None = None,
+        on_unequip_event: str | None = None,
+        on_unequip_filters: Filter | None = None,
+        on_unequip_target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds a slot.
+
+        Args:
+            slot (int): The slot number.
+            item (str | Item, optional): The item that can be equipped in this slot.
+            accepted_items (list[str | Item], optional): The items that can go in this slot.
+            interact_text (str, optional): Text shown on the interact button with touch controls. It is added to the language file.
+            on_equip_event (str, optional): Event to run when an item is equipped in this slot.
+            on_equip_filters (Filter, optional): Conditions for `on_equip_event` to run.
+            on_equip_target (FilterSubject, optional): The entity `on_equip_event` runs on. Game default self.
+            on_unequip_event (str, optional): Event to run when the item is removed from this slot.
+            on_unequip_filters (Filter, optional): Conditions for `on_unequip_event` to run.
+            on_unequip_target (FilterSubject, optional): The entity `on_unequip_event` runs on. Game default self.
+        """
+        if on_equip_event is None and (
+            on_equip_filters is not None or on_equip_target is not None
+        ):
+            raise ValueError(
+                "EntityEquippable.add_slot: `on_equip_filters` and `on_equip_target` "
+                "require `on_equip_event`."
             )
+        if on_unequip_event is None and (
+            on_unequip_filters is not None or on_unequip_target is not None
+        ):
+            raise ValueError(
+                "EntityEquippable.add_slot: `on_unequip_filters` and `on_unequip_target` "
+                "require `on_unequip_event`."
+            )
+        entry = EquippableSlot(
+            slot=slot,
+            item=item,
+            accepted_items=accepted_items,
+            interact_text=interact_text,
         )
+        if on_equip_event is not None:
+            entry.set_on_equip(
+                event=on_equip_event,
+                filters=on_equip_filters,
+                target=on_equip_target,
+            )
+        if on_unequip_event is not None:
+            entry.set_on_unequip(
+                event=on_unequip_event,
+                filters=on_unequip_filters,
+                target=on_unequip_target,
+            )
+        self.slots.append(entry)
         return self
 
 
@@ -957,7 +1155,6 @@ class EntityGiveable(JsonComponent):
 
     Args:
         items (list[str | Item], optional): The items that can be given to the entity to place in their inventory. Add more with `add_items`.
-        on_give (EventTrigger | str, optional): Event to fire when the correct item is given.
         cooldown (float, optional): An optional cool down in seconds to prevent spamming interactions. Game default 0.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_giveable)
@@ -968,12 +1165,29 @@ class EntityGiveable(JsonComponent):
     items: list[Annotated[str | Item, ItemId]] = json_field(
         default_factory=list, omit_default=True
     )
-    on_give: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_give: EventTrigger | None = json_field(default=None, init=False)
     cooldown: Annotated[float, NonNegative] | None = json_field(default=None)
 
     def add_items(self, *items: str | Item) -> "EntityGiveable":
         """Adds items that can be given to the entity."""
         self.items.extend(items)
+        return self
+
+    def set_on_give(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_give` trigger. Event to fire when the correct item is given.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_give = EventTrigger(event=event, filters=filters, target=target)
         return self
 
 
@@ -1048,7 +1262,9 @@ class EntityInteract(JsonComponent):
     def add_interaction(
         self,
         *,
-        on_interact: EventTrigger | None = None,
+        event: str | None = None,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
         add_items: LootTable | str | None = None,
         admire: bool | None = None,
         barter: bool | None = None,
@@ -1071,35 +1287,41 @@ class EntityInteract(JsonComponent):
         transform_to_item: str | None = None,
         use_item: bool | None = None,
         vibration: Vibrations | None = None,
-    ) -> "EntityInteract":
-        """Adds an interaction. See `Interaction` for the parameters."""
-        self.interactions.append(
-            Interaction(
-                on_interact=on_interact,
-                add_items=add_items,
-                admire=admire,
-                barter=barter,
-                cooldown=cooldown,
-                cooldown_after_being_attacked=cooldown_after_being_attacked,
-                drop_item_slot=drop_item_slot,
-                drop_item_y_offset=drop_item_y_offset,
-                equip_item_slot=equip_item_slot,
-                give_item=give_item,
-                health_amount=health_amount,
-                hurt_item=hurt_item,
-                interact_text=interact_text,
-                particle_on_start=particle_on_start,
-                play_sounds=play_sounds,
-                repair_entity_item=repair_entity_item,
-                spawn_entities=spawn_entities,
-                spawn_items=spawn_items,
-                swing=swing,
-                take_item=take_item,
-                transform_to_item=transform_to_item,
-                use_item=use_item,
-                vibration=vibration,
-            )
+    ) -> Self:
+        """Adds an interaction. See `Interaction` for the other parameters.
+
+        Args:
+            event (str, optional): Event to run when the interaction happens.
+            filters (Filter, optional): Conditions for the interaction to occur.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        interaction = Interaction(
+            add_items=add_items,
+            admire=admire,
+            barter=barter,
+            cooldown=cooldown,
+            cooldown_after_being_attacked=cooldown_after_being_attacked,
+            drop_item_slot=drop_item_slot,
+            drop_item_y_offset=drop_item_y_offset,
+            equip_item_slot=equip_item_slot,
+            give_item=give_item,
+            health_amount=health_amount,
+            hurt_item=hurt_item,
+            interact_text=interact_text,
+            particle_on_start=particle_on_start,
+            play_sounds=play_sounds,
+            repair_entity_item=repair_entity_item,
+            spawn_entities=spawn_entities,
+            spawn_items=spawn_items,
+            swing=swing,
+            take_item=take_item,
+            transform_to_item=transform_to_item,
+            use_item=use_item,
+            vibration=vibration,
         )
+        if event is not None or filters is not None or target is not None:
+            interaction.set_on_interact(event=event, filters=filters, target=target)
+        self.interactions.append(interaction)
         return self
 
 
@@ -1194,7 +1416,6 @@ class EntityNameable(JsonComponent):
     Args:
         allow_name_tag_renaming (bool, optional): Whether name tags can rename this entity. Game default true.
         always_show (bool, optional): Whether the name is always shown. Game default false.
-        default_trigger (EventTrigger | str, optional): Event to run when the entity gets named.
         name_actions (list[NameAction], optional): Special names and the events they run. Add more with `add_name_action`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_nameable)
@@ -1204,19 +1425,50 @@ class EntityNameable(JsonComponent):
 
     allow_name_tag_renaming: bool | None = json_field(default=None)
     always_show: bool | None = json_field(default=None)
-    default_trigger: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    default_trigger: EventTrigger | None = json_field(default=None, init=False)
     name_actions: list[NameAction] = json_field(default_factory=list, omit_default=True)
+
+    def set_default_trigger(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `default_trigger` trigger. Event to run when the entity gets named.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.default_trigger = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
     def add_name_action(
         self,
         *,
         name_filter: str | list[str],
-        on_named: EventTrigger | str | None = None,
-    ) -> "EntityNameable":
-        """Adds a special name. See `NameAction` for the parameters."""
-        self.name_actions.append(NameAction(name_filter=name_filter, on_named=on_named))
+        event: str | None = None,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds a special name and the event it runs.
+
+        Args:
+            name_filter (str | list[str]): The name, or names, that run the event.
+            event (str, optional): Event to run when the entity gets one of these names.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        if event is None and (filters is not None or target is not None):
+            raise ValueError(
+                "EntityNameable.add_name_action: `filters` and `target` require `event`."
+            )
+        action = NameAction(name_filter=name_filter)
+        if event is not None:
+            action.set_on_named(event=event, filters=filters, target=target)
+        self.name_actions.append(action)
         return self
 
 
@@ -1369,7 +1621,6 @@ class EntityTameable(JsonComponent):
 
     Args:
         tame_items (list[str | Item | TameItem], optional): Items that tame the entity. A `TameItem` also names the item it becomes. Add more with `add_tame_items`.
-        tame_event (EventTrigger | str, optional): Event to run when the entity is tamed.
         probability (float, optional): The chance of taming with each item use, from 0 to 1. Game default 1.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_tameable)
@@ -1380,12 +1631,29 @@ class EntityTameable(JsonComponent):
     tame_items: list[Annotated[str | Item, ItemId] | TameItem] = json_field(
         default_factory=list, omit_default=True
     )
-    tame_event: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    tame_event: EventTrigger | None = json_field(default=None, init=False)
     probability: Annotated[float, Chance] | None = json_field(default=None)
 
     def add_tame_items(self, *items: str | Item | TameItem) -> "EntityTameable":
         """Adds items that tame the entity."""
         self.tame_items.extend(items)
+        return self
+
+    def set_tame_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `tame_event` trigger. Event to run when the entity is tamed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.tame_event = EventTrigger(event=event, filters=filters, target=target)
         return self
 
 
@@ -1400,7 +1668,6 @@ class EntityTamemount(JsonComponent):
         max_temper (int, optional): Maximum random starting temper. Game default 100.
         min_temper (int, optional): Minimum random starting temper. Game default 0.
         ride_text (str, optional): Text of the riding interact button. It is added to the language file.
-        tame_event (EventTrigger | str, optional): Event to run when the entity becomes tamed.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_tamemount)
     """
@@ -1416,7 +1683,7 @@ class EntityTamemount(JsonComponent):
     max_temper: Annotated[int, NonNegative] | None = json_field(default=None)
     min_temper: Annotated[int, NonNegative] | None = json_field(default=None)
     ride_text: str | None = json_field(default=None)
-    tame_event: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    tame_event: EventTrigger | None = json_field(default=None, init=False)
 
     def __post_init__(self) -> None:
         if self.ride_text is not None:
@@ -1430,6 +1697,23 @@ class EntityTamemount(JsonComponent):
     ) -> "EntityTamemount":
         """Adds an item that raises the temper. See `FeedItem`."""
         self.feed_items.append(FeedItem(item=item, temper_mod=temper_mod))
+        return self
+
+    def set_tame_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `tame_event` trigger. Event to run when the entity becomes tamed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.tame_event = EventTrigger(event=event, filters=filters, target=target)
         return self
 
 
@@ -1482,7 +1766,6 @@ class EntityTrusting(JsonComponent):
 
     Args:
         trust_items (list[str | Item], optional): The items that can be used to get the entity to trust players. Add more with `add_trust_items`.
-        trust_event (EventTrigger | str, optional): Event to run when this entity becomes trusting.
         probability (float, optional): The chance of the entity trusting with each item use between 0.0 and 1.0, where 1.0 is 100%. Game default 1.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_trusting)
@@ -1493,14 +1776,29 @@ class EntityTrusting(JsonComponent):
     trust_items: list[Annotated[str | Item, ItemId]] = json_field(
         default_factory=list, omit_default=True
     )
-    trust_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    trust_event: EventTrigger | None = json_field(default=None, init=False)
     probability: Annotated[float, Chance] | None = json_field(default=None)
 
     def add_trust_items(self, *items: str | Item) -> "EntityTrusting":
         """Adds items that get the entity to trust players."""
         self.trust_items.extend(items)
+        return self
+
+    def set_trust_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `trust_event` trigger. Event to run when this entity becomes trusting.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.trust_event = EventTrigger(event=event, filters=filters, target=target)
         return self
 
 

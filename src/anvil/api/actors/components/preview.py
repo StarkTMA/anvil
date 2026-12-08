@@ -2,7 +2,8 @@
 `features.preview` in `anvilconfig.json` and is re-exported from `anvil.api.actors.components`.
 """
 
-from typing import Annotated, Literal
+from dataclasses import InitVar
+from typing import Annotated, Literal, Self
 
 from anvil.api.actors.components.attributes import EntityIsCollidable
 from anvil.api.actors.entity import Entity
@@ -217,12 +218,25 @@ class TimeMarkerSensorTrigger(JsonObject):
     Args:
         clock (str): The name of the world clock to listen to.
         time_marker (str): The name of the time marker on the clock to listen for.
-        on_time_marker (EventTrigger): Event to run when the time marker fires, with its conditions and target.
+        event (str): Event to run when the time marker fires.
+        filters (Filter, optional): Conditions for the event to run.
+        target (FilterSubject, optional): The entity the event runs on. Game default self.
     """
 
     clock: str = json_field()
     time_marker: str = json_field()
-    on_time_marker: EventTrigger = json_field()
+    event: InitVar[str]
+    filters: InitVar[Filter | None] = None
+    target: InitVar[FilterSubject | None] = None
+    on_time_marker: EventTrigger = json_field(init=False)
+
+    def __post_init__(
+        self,
+        event: str,
+        filters: Filter | None,
+        target: FilterSubject | None,
+    ) -> None:
+        self.on_time_marker = EventTrigger(event=event, filters=filters, target=target)
 
 
 @preview
@@ -245,7 +259,7 @@ class EntityTimeMarkerSensor(JsonComponent):
         event: str,
         filters: Filter | None = None,
         target: FilterSubject | None = None,
-    ) -> "EntityTimeMarkerSensor":
+    ) -> Self:
         """Adds a world clock time marker to listen for, and the event to run when it fires.
 
         Args:
@@ -259,9 +273,9 @@ class EntityTimeMarkerSensor(JsonComponent):
             TimeMarkerSensorTrigger(
                 clock=clock,
                 time_marker=time_marker,
-                on_time_marker=EventTrigger(
-                    event=event, filters=filters, target=target
-                ),
+                event=event,
+                filters=filters,
+                target=target,
             )
         )
         return self

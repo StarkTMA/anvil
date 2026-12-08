@@ -30,7 +30,6 @@ __all__ = [
     "Namespaced",
     "PropertyName",
     "RedstoneSignal",
-    "Trigger",
     "VanillaId",
     "XpRange",
     "check_vanilla_object",
@@ -82,20 +81,6 @@ def _icon_texture(value: Any) -> dict[str, str]:
     if isinstance(value, Enum):
         return {"default": value.value}
     return {"default": f"{CONFIG.NAMESPACE}:{value}"}
-
-
-def _trigger(value: Any) -> Any:
-    from anvil.api.core.components import EventTrigger
-    from anvil.lib.jsonmodel.enums import FilterSubject
-
-    if isinstance(value, str):
-        return EventTrigger(event=value, target=FilterSubject.Self)
-    return value
-
-
-def _trigger_schema(inner: dict[str, Any]) -> dict[str, Any]:
-    arms = inner.get("anyOf", [inner])
-    return next((arm for arm in arms if "$ref" in arm), inner)
 
 
 @cache
@@ -297,10 +282,6 @@ a valid identifier, is refused."""
 PropertyName = Namespaced("Entity Property")
 """An entity property name in the project namespace when it has none: `"size"` is
 `"<namespace>:size"`. A `minecraft:` property is left as is."""
-
-Trigger = Encoded(_trigger, _trigger_schema)
-"""An event name as `{"event": name, "target": "self"}`; an `EventTrigger` as it is. The game
-reads a bare event name only on some keys, so a name is always written in full."""
 
 XpRange = Bounds("minXP", "maxXP", exact=True)
 
