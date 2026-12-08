@@ -66,6 +66,7 @@ from anvil.lib.jsonmodel.enums import (
     BlockFaceValues,
     BlockLiquidDetectionTouching,
     BlockMaterial,
+    expand_block_face_sides,
 )
 from anvil.lib.jsonmodel.identifier import Identifier
 from anvil.lib.jsonmodel.types import (
@@ -448,6 +449,7 @@ class _BlockVisual(JsonComponent, abstract=True):
 # region Components
 
 
+# region 1.26.60
 class BlockCustomComponent(JsonCustomComponent, abstract=True):
     """Base of block custom components: components registered by a script, with parameters.
 
@@ -1737,4 +1739,84 @@ class BlockTransformation(JsonComponent):
 
 
 # endregion
+
+# region 1.26.70.03
+
+
+class BlockJukeBoxPlaylistSource(JsonComponent):
+    """Allows a jukebox directly below this block to use its existing container
+    as a playlist source. This component is an empty object. It does not create a container
+    and has no effect without one.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftjukebox_playlist_source)
+    """
+
+    identifier = "minecraft:jukebox_playlist_source"
+
+
+class BlockVibrationProperties(JsonComponent):
+    """How the block affects vibrations.
+
+    Args:
+        dampen_vibrations (bool, optional): Whether the block dampens vibrations. The game defaults to False.
+        occlude_vibrations (bool, optional): Whether the block occludes vibrations. The game defaults to False.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftvibration_properties)
+    """
+
+    identifier = "minecraft:vibration_properties"
+
+    dampen_vibrations: bool | None = json_field(default=None)
+    occlude_vibrations: bool | None = json_field(default=None)
+
+
+class BlockNeighborChange(JsonComponent):
+    """Which neighbouring block changes trigger the neighbor change after event of
+    the block's custom components.
+
+    Args:
+        neighbor_directions (list[BlockFaceValues]): The directions to observe, 1 to 6 of them, no repeats. `"all"` must be used alone; `"side"` and `"all"` expand to their faces on export.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftneighbor_change)
+    """
+
+    identifier = "minecraft:neighbor_change"
+
+    neighbor_directions: Annotated[
+        list[BlockFaceValues],
+        Length(1, 6),
+        ExpandFaces,
+    ] = json_field()
+
+    def __validate__(self) -> None:
+        directions = self.neighbor_directions
+        if BlockFaceValues.All in directions and len(directions) > 1:
+            raise ValueError(
+                "BlockNeighborChange: 'all' must be used alone in neighbor_directions."
+            )
+        expanded = expand_block_face_sides(list(directions))
+        if len(set(expanded)) != len(expanded):
+            raise ValueError(
+                f"BlockNeighborChange: neighbor_directions {directions} repeats a direction."
+            )
+
+
+class BlockEnchantmentPowerTransmitter(JsonValueComponent):
+    """Whether the block transmits enchantment power. When true and the block sits
+    in the 1 block gap between an enchanting table and a bookshelf, the table stays powered by
+    the bookshelf.
+
+    Args:
+        value (bool, optional): Whether the block transmits enchantment power. Defaults to True.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftenchantment_power_transmitter)
+    """
+
+    identifier = "minecraft:enchantment_power_transmitter"
+
+    value: bool = json_field(default=True)
+
+
+# endregion
+
 # endregion

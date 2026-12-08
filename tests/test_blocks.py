@@ -178,9 +178,9 @@ def test_boxes():
     assert _export(BlockCollisionBox(enabled=False)) == {
         "minecraft:collision_box": False
     }
-    assert _export(
-        BlockCollisionBox().add_box(min=(0, 0, 0), max=(16, 8, 16))
-    ) == {"minecraft:collision_box": [{"min": [0, 0, 0], "max": [16, 8, 16]}]}
+    assert _export(BlockCollisionBox().add_box(min=(0, 0, 0), max=(16, 8, 16))) == {
+        "minecraft:collision_box": [{"min": [0, 0, 0], "max": [16, 8, 16]}]
+    }
     assert _export(
         BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 8, 16))
     ) == {"minecraft:collision_box": [{"min": [0, 0, 0], "max": [16, 8, 16]}]}
@@ -305,7 +305,9 @@ def test_block_geometry_default():
 
     g_unit = BlockGeometry(blockbench=custom)
     g_unit.block_culling("minecraft:unit_cube")
-    assert _export(g_unit)["minecraft:geometry"]["culling_shape"] == "minecraft:unit_cube"
+    assert (
+        _export(g_unit)["minecraft:geometry"]["culling_shape"] == "minecraft:unit_cube"
+    )
 
     g_empty = BlockGeometry(blockbench=custom)
     g_empty.block_culling(culling_shape="minecraft:empty")
@@ -382,7 +384,9 @@ def test_block_geometry_block_culling_blockbench_shape(tmp_path, monkeypatch):
     culling.add_rule(BlockFaceValues.Up, "slab", BlockFaceValues.Up, 0)
     exported = _export(geo_whole)["minecraft:geometry"]
     assert exported["culling"] == f"{config.CONFIG.NAMESPACE}:oak_slab"
-    assert exported["culling_shape"] == f"{config.CONFIG.NAMESPACE}:shapes_culling_shape"
+    assert (
+        exported["culling_shape"] == f"{config.CONFIG.NAMESPACE}:shapes_culling_shape"
+    )
     assert "shapes" in _Blockbench("shapes", "blocks").model._queued_voxel_shapes
 
     geo_coll = BlockGeometry(blockbench=rendered)
@@ -996,56 +1000,69 @@ def test_preview_block_entity_fields():
         ]
 
 
-def test_preview_block_components():
+def test_graduated_block_components():
     from anvil.api.blocks.components import (
         BlockEnchantmentPowerTransmitter,
+        BlockJukeBoxPlaylistSource,
         BlockNeighborChange,
         BlockVibrationProperties,
     )
-    from anvil.lib import config
 
-    components = [
-        BlockEnchantmentPowerTransmitter(),
-        BlockVibrationProperties(dampen_vibrations=True),
-        BlockNeighborChange(neighbor_directions=["up", "down"]),
-    ]
-    for component in components:
-        with pytest.raises(ValueError, match="Preview"):
-            _export(component)
-    with config.override(_PREVIEW=True):
-        assert [_export(component) for component in components] == [
-            {"minecraft:enchantment_power_transmitter": True},
-            {"minecraft:vibration_properties": {"dampen_vibrations": True}},
-            {"minecraft:neighbor_change": {"neighbor_directions": ["up", "down"]}},
-        ]
-        assert _export(
-            BlockVibrationProperties(dampen_vibrations=False, occlude_vibrations=True)
-        ) == {
+    assert [
+        _export(component)
+        for component in (
+            BlockEnchantmentPowerTransmitter(),
+            BlockEnchantmentPowerTransmitter(value=False),
+            BlockJukeBoxPlaylistSource(),
+            BlockVibrationProperties(dampen_vibrations=True),
+            BlockVibrationProperties(dampen_vibrations=False, occlude_vibrations=True),
+            BlockNeighborChange(neighbor_directions=["up", "down"]),
+            BlockNeighborChange(neighbor_directions=[BlockFaceValues.Side]),
+            BlockNeighborChange(neighbor_directions=[BlockFaceValues.All]),
+        )
+    ] == [
+        {"minecraft:enchantment_power_transmitter": True},
+        {"minecraft:enchantment_power_transmitter": False},
+        {"minecraft:jukebox_playlist_source": {}},
+        {"minecraft:vibration_properties": {"dampen_vibrations": True}},
+        {
             "minecraft:vibration_properties": {
                 "dampen_vibrations": False,
                 "occlude_vibrations": True,
             }
-        }
-        with pytest.raises(ValueError, match="alone"):
-            _export(BlockNeighborChange(neighbor_directions=["all", "up"]))
-        with pytest.raises(ValueError, match="repeats"):
-            _export(BlockNeighborChange(neighbor_directions=["up", "up"]))
-        with pytest.raises(ValueError):
-            _export(BlockNeighborChange(neighbor_directions=[]))
-        with pytest.raises(ValueError):
-            _export(BlockNeighborChange(neighbor_directions=["side"]))
+        },
+        {"minecraft:neighbor_change": {"neighbor_directions": ["up", "down"]}},
+        {
+            "minecraft:neighbor_change": {
+                "neighbor_directions": ["north", "south", "east", "west"]
+            }
+        },
+        {
+            "minecraft:neighbor_change": {
+                "neighbor_directions": [
+                    "north",
+                    "south",
+                    "east",
+                    "west",
+                    "up",
+                    "down",
+                ]
+            }
+        },
+    ]
 
-
-def test_jukebox_playlist_source_requires_preview():
-    from anvil.api.blocks.components import BlockJukeBoxPlaylistSource
-    from anvil.lib import config
-
-    with pytest.raises(ValueError, match="Preview"):
-        _export(BlockJukeBoxPlaylistSource())
-    with config.override(_PREVIEW=True):
-        assert _export(BlockJukeBoxPlaylistSource()) == {
-            "minecraft:jukebox_playlist_source": {}
-        }
+    with pytest.raises(ValueError, match="alone"):
+        _export(BlockNeighborChange(neighbor_directions=["all", "up"]))
+    with pytest.raises(ValueError, match="repeats"):
+        _export(BlockNeighborChange(neighbor_directions=["up", "up"]))
+    with pytest.raises(ValueError, match="repeats"):
+        _export(
+            BlockNeighborChange(
+                neighbor_directions=[BlockFaceValues.Side, BlockFaceValues.North]
+            )
+        )
+    with pytest.raises(ValueError):
+        _export(BlockNeighborChange(neighbor_directions=[]))
 
 
 def test_climbable_requires_preview():
@@ -1116,9 +1133,7 @@ def test_collision_box_min_max():
             .add_box(min=(0, 0, 0), max=(16, 8, 16))
             .add_box(min=(-1, 0, 0), max=(4, 4, 4))
         )
-    with pytest.raises(
-        ValueError, match="BlockMinMaxBox: min .* must not be above"
-    ):
+    with pytest.raises(ValueError, match="BlockMinMaxBox: min .* must not be above"):
         _export(
             BlockCollisionBox()
             .add_box(min=(0, 0, 0), max=(16, 8, 16))

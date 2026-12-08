@@ -419,7 +419,9 @@ class EntityAIAdmireItem(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_admire_item_start = EventTrigger(event=event, filters=filters, target=target)
+        self.on_admire_item_start = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
     def set_on_admire_item_stop(
@@ -436,7 +438,9 @@ class EntityAIAdmireItem(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_admire_item_stop = EventTrigger(event=event, filters=filters, target=target)
+        self.on_admire_item_stop = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
 
@@ -689,7 +693,9 @@ class EntityAICelebrate(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_celebration_end_event = EventTrigger(event=event, filters=filters, target=target)
+        self.on_celebration_end_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
 
@@ -727,7 +733,9 @@ class EntityAICelebrateSurvive(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_celebration_end_event = EventTrigger(event=event, filters=filters, target=target)
+        self.on_celebration_end_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
 
@@ -1830,7 +1838,9 @@ class EntityAIGoAndGiveItemsToNoteblock(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_item_throw.append(EventTrigger(event=event, filters=filters, target=target))
+        self.on_item_throw.append(
+            EventTrigger(event=event, filters=filters, target=target)
+        )
         return self
 
 
@@ -1874,7 +1884,9 @@ class EntityAIGoAndGiveItemsToOwner(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_item_throw.append(EventTrigger(event=event, filters=filters, target=target))
+        self.on_item_throw.append(
+            EventTrigger(event=event, filters=filters, target=target)
+        )
         return self
 
 
@@ -2062,7 +2074,9 @@ class EntityAIHoldGround(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.within_radius_event = EventTrigger(event=event, filters=filters, target=target)
+        self.within_radius_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
 
@@ -2876,7 +2890,9 @@ class EntityAIMoveToBlock(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_stay_completed.append(EventTrigger(event=event, filters=filters, target=target))
+        self.on_stay_completed.append(
+            EventTrigger(event=event, filters=filters, target=target)
+        )
         return self
 
 
@@ -3447,7 +3463,9 @@ class EntityAIPickupItems(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_pickup_item_end = EventTrigger(event=event, filters=filters, target=target)
+        self.on_pickup_item_end = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
     def set_on_pickup_item_start(
@@ -3464,7 +3482,9 @@ class EntityAIPickupItems(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_pickup_item_start = EventTrigger(event=event, filters=filters, target=target)
+        self.on_pickup_item_start = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
 
@@ -3942,7 +3962,9 @@ class EntityAIRandomSearchAndDig(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_digging_start = EventTrigger(event=event, filters=filters, target=target)
+        self.on_digging_start = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
     def set_on_fail_during_digging(
@@ -3959,7 +3981,9 @@ class EntityAIRandomSearchAndDig(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_fail_during_digging = EventTrigger(event=event, filters=filters, target=target)
+        self.on_fail_during_digging = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
     def set_on_fail_during_searching(
@@ -3976,7 +4000,9 @@ class EntityAIRandomSearchAndDig(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_fail_during_searching = EventTrigger(event=event, filters=filters, target=target)
+        self.on_fail_during_searching = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
     def set_on_item_found(
@@ -4010,7 +4036,9 @@ class EntityAIRandomSearchAndDig(AIGoal):
             filters (Filter, optional): Conditions for the event to run.
             target (FilterSubject, optional): The entity the event runs on. Game default self.
         """
-        self.on_searching_start = EventTrigger(event=event, filters=filters, target=target)
+        self.on_searching_start = EventTrigger(
+            event=event, filters=filters, target=target
+        )
         return self
 
     def set_on_success(

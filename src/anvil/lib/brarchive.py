@@ -656,7 +656,9 @@ class BrArchive:
                     f"Invalid magic: {hex(magic)} (expected {hex(MAGIC)})."
                 )
             if version != VERSION:
-                raise UnsupportedVersionError(f"Unsupported archive version: {version}.")
+                raise UnsupportedVersionError(
+                    f"Unsupported archive version: {version}."
+                )
 
             content_base = HEADER_SIZE + count * DESCRIPTOR_SIZE
             if total_size < content_base:

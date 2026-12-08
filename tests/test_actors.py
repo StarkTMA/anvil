@@ -1115,13 +1115,10 @@ def test_part_builders_match_constructor_parts():
 def test_strict_float_ranges_write_objects():
     from anvil.api.actors.components import EntityMovementJump, EntityTimer
 
-    assert (
-        payload(EntityTimer(time=3.5).set_time_down_event(event="ring"))["time"]
-        == {
-            "min": 3.5,
-            "max": 3.5,
-        }
-    )
+    assert payload(EntityTimer(time=3.5).set_time_down_event(event="ring"))["time"] == {
+        "min": 3.5,
+        "max": 3.5,
+    }
     assert payload(EntityMovementJump(jump_delay=0.1))["jump_delay"] == {
         "min": 0.1,
         "max": 0.1,
