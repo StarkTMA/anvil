@@ -750,30 +750,23 @@ class BlockDestructibleByMining(JsonSwitchableComponent):
     """Describes how long the block takes to mine.
 
     Args:
-        seconds_to_destroy (float, optional): The seconds to mine the block with base equipment. Game default 0.
+        base_time_to_destroy (float, optional): The base time to mine the block with base equipment. Game default 0.
         item_specific_speeds (list[ItemSpecificSpeed], optional): The seconds to mine it with specific items. Set them directly or add them with `add_item_specific_speed`.
         enabled (bool, optional): False makes the block indestructible by mining, written as `false`. Defaults to True.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_destructible_by_mining)
     """
 
+    __required__ = ["base_time_to_destroy"]
+
     identifier = "minecraft:destructible_by_mining"
 
-    seconds_to_destroy: Annotated[float, NonNegative] | None = json_field(default=None)
-    base_time_to_destroy: int | None = json_field(default=None, preview=True)
+    base_time_to_destroy: Annotated[float, NonNegative] | None = json_field(
+        default=None
+    )
     item_specific_speeds: list[ItemSpecificSpeed] = json_field(
         default_factory=list, omit_default=True
     )
-
-    def __validate__(self) -> None:
-        super().__validate__()
-        if (
-            self.base_time_to_destroy is not None
-            and self.seconds_to_destroy is not None
-        ):
-            raise ValueError(
-                "BlockDestructibleByMining takes base_time_to_destroy or seconds_to_destroy, not both."
-            )
 
     def add_item_specific_speed(
         self,

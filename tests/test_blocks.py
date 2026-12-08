@@ -210,14 +210,14 @@ def test_boxes():
 
 
 def test_destructible_by_mining_item_speeds():
-    mining = BlockDestructibleByMining(seconds_to_destroy=4.5)
+    mining = BlockDestructibleByMining(base_time_to_destroy=4.5)
     mining.add_item_specific_speed(item="minecraft:iron_axe", destroy_speed=1)
     mining.add_item_specific_speed(
         item=ItemTagFilter(tags="q.any_tag('minecraft:is_axe')"), destroy_speed=2
     )
     assert _export(mining) == {
         "minecraft:destructible_by_mining": {
-            "seconds_to_destroy": 4.5,
+            "base_time_to_destroy": 4.5,
             "item_specific_speeds": [
                 {"item": "minecraft:iron_axe", "destroy_speed": 1},
                 {"item": {"tags": "q.any_tag('minecraft:is_axe')"}, "destroy_speed": 2},
@@ -227,6 +227,10 @@ def test_destructible_by_mining_item_speeds():
     assert _export(BlockDestructibleByMining(enabled=False)) == {
         "minecraft:destructible_by_mining": False
     }
+    with pytest.raises(ValueError):
+        _export(BlockDestructibleByMining(base_time_to_destroy=-1))
+    with pytest.raises(TypeError):
+        BlockDestructibleByMining(seconds_to_destroy=2)
 
 
 def test_faces_are_expanded():
@@ -1217,41 +1221,6 @@ def test_collision_box_min_max_voxel_shape(tmp_path, monkeypatch):
             BlockCollisionBox(enabled=False).set_voxel_shape("minecraft:empty")
         with pytest.raises(ValueError, match="needs both min and max"):
             BlockCollisionBox().add_box(min=(0, 0, 0))
-
-
-def test_preview_destructible_by_mining_base_time_to_destroy():
-    from anvil.api.blocks.components import BlockDestructibleByMining
-    from anvil.lib import config
-
-    with pytest.raises(
-        ValueError, match=r"BlockDestructibleByMining\.base_time_to_destroy"
-    ):
-        _export(BlockDestructibleByMining(base_time_to_destroy=40))
-    with config.override(_PREVIEW=True):
-        mining = BlockDestructibleByMining(base_time_to_destroy=40)
-        mining.add_item_specific_speed(item="minecraft:iron_axe", destroy_speed=1)
-        mining.add_item_specific_speed(
-            item=ItemTagFilter(tags="q.any_tag('minecraft:is_axe')"), destroy_speed=2
-        )
-        assert _export(mining) == {
-            "minecraft:destructible_by_mining": {
-                "base_time_to_destroy": 40,
-                "item_specific_speeds": [
-                    {"item": "minecraft:iron_axe", "destroy_speed": 1},
-                    {
-                        "item": {"tags": "q.any_tag('minecraft:is_axe')"},
-                        "destroy_speed": 2,
-                    },
-                ],
-            }
-        }
-        assert _export(BlockDestructibleByMining(enabled=False)) == {
-            "minecraft:destructible_by_mining": False
-        }
-        with pytest.raises(ValueError, match="not both"):
-            _export(
-                BlockDestructibleByMining(base_time_to_destroy=40, seconds_to_destroy=2)
-            )
 
 
 def test_block_entity_combines_release_and_preview_fields():

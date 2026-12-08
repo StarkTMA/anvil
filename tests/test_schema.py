@@ -232,7 +232,7 @@ def test_switchable_and_collision_box_schemas():
         BlockDestructibleByExplosion(explosion_resistance=6.0),
         BlockDestructibleByMining(),
         BlockDestructibleByMining(enabled=False),
-        BlockDestructibleByMining(seconds_to_destroy=1.5),
+        BlockDestructibleByMining(base_time_to_destroy=1.5),
         BlockFlammable(),
         BlockFlammable(enabled=False),
         BlockFlammable(catch_chance_modifier=5, destroy_chance_modifier=20),
