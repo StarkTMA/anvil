@@ -77,6 +77,7 @@ from anvil.lib.jsonmodel.types import (
     BlockConnectionSource,
     BlockCullingLayer,
     BlockDefaultGeometry,
+    BlockDefaultVoxelShape,
     BlockLavaFlammable,
     BlockMovementType,
     BlockPrecipitationBehavior,
@@ -482,14 +483,15 @@ class BlockCollisionBox(_BlockBoxComponent):
     Args:
         enabled (bool, optional): False makes the block collide with nothing, written as `false`. Defaults to True.
 
-    Add boxes with `add_box` (using either `origin`/`size` or beta `min`/`max`, up to 32), or
+    Add boxes with `add_box` (using `min`/`max`, or deprecated `origin`/`size`, up to 32), or
     set a voxel shape with `set_voxel_shape`. Boxes are always written as a list, even when
     there is only one.
 
-    The beta deprecates `origin` and `size`. With preview on, Anvil warns once and writes every
-    `origin`/`size` box as `min` and `max` instead. The corners are the origin shifted by
-    (8, 0, 8) and that point plus the size, sorted per axis, with x mirrored the way the game
-    does it: `min` is (16 - high x, low y, low z) and `max` is (16 - low x, high y, high z).
+    `origin` and `size` are deprecated and will be removed from Anvil in a future release to
+    allow migration. Anvil warns once and writes every `origin`/`size` box as `min` and `max`
+    instead. The corners are the origin shifted by (8, 0, 8) and that point plus the size,
+    sorted per axis, with x mirrored the way the game does it: `min` is
+    (16 - high x, low y, low z) and `max` is (16 - low x, high y, high z).
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_collision_box)
     """
@@ -501,8 +503,8 @@ class BlockCollisionBox(_BlockBoxComponent):
     @staticmethod
     def _collision_boxes(
         boxes: list[BlockBox] | list[BlockMinMaxBox],
-    ) -> list[BlockBox] | list[BlockMinMaxBox]:
-        if CONFIG._PREVIEW and isinstance(boxes[0], BlockBox):
+    ) -> list[BlockMinMaxBox]:
+        if isinstance(boxes[0], BlockBox):
             BlockCollisionBox._warn_deprecated()
             return [BlockCollisionBox._to_min_max(box) for box in boxes]
         return boxes
@@ -536,13 +538,13 @@ class BlockCollisionBox(_BlockBoxComponent):
         min: tuple[float, float, float] | None = None,
         max: tuple[float, float, float] | None = None,
     ) -> Self:
-        """Adds a collision box, using either `origin` and `size` or beta `min` and `max`.
+        """Adds a collision box, using `min` and `max` (or deprecated `origin` and `size`).
 
         Args:
-            origin (tuple[float, float, float], optional): The minimal corner of the box, in pixels from the bottom centre of the block.
-            size (tuple[float, float, float], optional): The size of the box. Must stay within (-8, 0, -8) and (8, 24, 8).
-            min (tuple[float, float, float], optional): [BETA] The minimal corner of the box, in pixels from the bottom-left corner of the block.
-            max (tuple[float, float, float], optional): [BETA] The maximal corner of the box. Must stay within (0, 0, 0) and (16, 24, 16).
+            origin (tuple[float, float, float], optional): Deprecated. The minimal corner of the box, in pixels from the bottom centre of the block.
+            size (tuple[float, float, float], optional): Deprecated. The size of the box. Must stay within (-8, 0, -8) and (8, 24, 8).
+            min (tuple[float, float, float], optional): The minimal corner of the box, in pixels from the bottom-left corner of the block.
+            max (tuple[float, float, float], optional): The maximal corner of the box. Must stay within (0, 0, 0) and (16, 24, 16).
         """
         if not self.enabled:
             raise ValueError("BlockCollisionBox sets options while enabled is False.")
@@ -580,19 +582,20 @@ class BlockCollisionBox(_BlockBoxComponent):
 
     def set_voxel_shape(
         self,
-        voxel_shape: VoxelShape | None = None,
+        voxel_shape: VoxelShape | BlockDefaultVoxelShape | None = None,
         *,
         blockbench: str | None = None,
         collection: str | None = None,
     ) -> Self:
-        """[BETA] Uses a voxel shape as the collision shape instead of boxes.
+        """[PREVIEW] Uses a voxel shape as the collision shape instead of boxes.
 
         Example:
             >>> BlockCollisionBox().set_voxel_shape(blockbench="lantern")
+            >>> BlockCollisionBox().set_voxel_shape("minecraft:unit_cube")
 
         Args:
-            voxel_shape (VoxelShape, optional): A voxel shape built in code, queued for export.
-            blockbench (str, optional): The Blockbench model whose bounding boxes build the shape, the same shape `block_culling(culling_shape="custom")` uses.
+            voxel_shape (VoxelShape | BlockDefaultVoxelShape, optional): A custom `VoxelShape` built in code (queued for export), `"minecraft:unit_cube"`, or `"minecraft:empty"`.
+            blockbench (str, optional): The Blockbench model whose bounding boxes build the shape, the same shape `BlockGeometry.block_culling(blockbench=...)` uses.
             collection (str, optional): The collection of the Blockbench model to build the shape from.
 
         Give either `voxel_shape` or `blockbench`.
@@ -609,23 +612,30 @@ class BlockCollisionBox(_BlockBoxComponent):
             )
         if blockbench is not None:
             model = _Blockbench(blockbench, _BlockBenchSource.BLOCK)
-            voxel_shape = model.model.queue_voxel_shape(collection)
+            resolved = model.model.queue_voxel_shape(collection)
+            self._value = resolved.shape_identifier
         elif collection is not None:
             raise ValueError(
                 "BlockCollisionBox.set_voxel_shape: collection only applies to Blockbench models."
             )
-        else:
+        elif isinstance(voxel_shape, VoxelShape):
             voxel_shape.queue()
-        self._value = voxel_shape.shape_identifier
+            self._value = voxel_shape.shape_identifier
+        elif voxel_shape in get_args(BlockDefaultVoxelShape):
+            self._value = voxel_shape
+        else:
+            raise ValueError(
+                "BlockCollisionBox.set_voxel_shape: voxel_shape must be a VoxelShape, "
+                "'minecraft:unit_cube', or 'minecraft:empty', "
+                f"got {voxel_shape!r}."
+            )
         return self
 
     def __validate__(self) -> None:
         if isinstance(self._value, str):
             require_preview("BlockCollisionBox.set_voxel_shape")
         elif isinstance(self._value, list) and self._value:
-            if isinstance(self._value[0], BlockMinMaxBox):
-                require_preview("BlockCollisionBox min/max")
-            else:
+            if isinstance(self._value[0], BlockBox):
                 for box in self._value:
                     self._check_box(box.origin, box.size)
 
@@ -647,8 +657,9 @@ class BlockCollisionBox(_BlockBoxComponent):
         BlockCollisionBox._warned_deprecated = True
         click.echo(
             click.style(
-                "[WARN]: BlockCollisionBox origin and size are deprecated in the beta. Anvil "
-                "writes them as min and max; pass min and max instead.",
+                "[WARN]: BlockCollisionBox origin and size are deprecated and will be "
+                "removed in a future release. Anvil writes them as min and max; pass "
+                "min and max instead.",
                 fg="red",
             )
         )
@@ -1055,27 +1066,51 @@ class BlockGeometry(JsonComponent):
         return self
 
     def block_culling(
-        self, *, culling_shape: Literal["empty", "custom"] | VoxelShape = "empty"
+        self,
+        culling_shape: VoxelShape | BlockDefaultVoxelShape | None = None,
+        *,
+        blockbench: str | None = None,
+        collection: str | None = None,
     ):
         """Gives the geometry culling rules, and returns them to add rules to.
 
+        Example:
+            >>> BlockGeometry(blockbench="lantern").block_culling(blockbench="lantern")
+            >>> BlockGeometry(blockbench="framed_glass").block_culling("minecraft:unit_cube")
+
         Args:
-            culling_shape ("empty" | "custom" | VoxelShape, optional): "custom" uses the bounding boxes of the Blockbench model; a VoxelShape is used as is. Defaults to "empty".
+            culling_shape (VoxelShape | BlockDefaultVoxelShape, optional): A custom `VoxelShape` built in code (queued for export), `"minecraft:unit_cube"`, or `"minecraft:empty"`. When both `culling_shape` and `blockbench` are omitted, `culling_shape` is left unset.
+            blockbench (str, optional): A Blockbench model whose bounding boxes build the culling shape, allowing reuse across multiple geometries.
+            collection (str, optional): The collection of the Blockbench model to build the culling shape from.
+
+        Give at most one of `culling_shape` or `blockbench`.
         """
         if self._model is None:
             raise ValueError("Cannot set block culling on a vanilla geometry.")
+        if culling_shape is not None and blockbench is not None:
+            raise ValueError(
+                "BlockGeometry.block_culling takes either culling_shape or blockbench, not both."
+            )
 
-        if isinstance(culling_shape, VoxelShape):
+        if blockbench is not None:
+            model = _Blockbench(blockbench, _BlockBenchSource.BLOCK)
+            resolved = model.model.queue_voxel_shape(collection)
+            self.culling_shape = resolved.shape_identifier
+        elif collection is not None:
+            raise ValueError(
+                "BlockGeometry.block_culling: collection only applies to Blockbench models."
+            )
+        elif isinstance(culling_shape, VoxelShape):
             culling_shape.queue()
             self.culling_shape = culling_shape.shape_identifier
-        elif culling_shape == "custom":
-            if isinstance(self._model, Geometry):
-                raise ValueError(
-                    "'custom' uses the bounding boxes of a Blockbench model, and this geometry was built in code. "
-                    "Pass a VoxelShape instead."
-                )
-            self._model.model.queue_voxel_shape(self._collection)
-            self.culling_shape = f"{CONFIG.NAMESPACE}:{self._name}_culling_shape"
+        elif culling_shape in get_args(BlockDefaultVoxelShape):
+            self.culling_shape = culling_shape
+        elif culling_shape is not None:
+            raise ValueError(
+                "BlockGeometry.block_culling: culling_shape must be a VoxelShape, "
+                "'minecraft:unit_cube', or 'minecraft:empty', "
+                f"got {culling_shape!r}."
+            )
 
         self.culling = f"{CONFIG.NAMESPACE}:{self._name}"
         if isinstance(self._model, Geometry):

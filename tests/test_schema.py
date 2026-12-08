@@ -242,19 +242,18 @@ def test_switchable_and_collision_box_schemas():
         BlockCollisionBox()
         .add_box(origin=(-8, 0, -8), size=(8, 8, 8))
         .add_box(origin=(0, 0, 0), size=(8, 16, 8)),
+        BlockCollisionBox()
+        .add_box(min=(0, 0, 0), max=(16, 16, 16))
+        .add_box(min=(0, 16, 0), max=(8, 24, 8)),
     ):
         _check(component)
 
     with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
-        _check(BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 16, 16)))
-        _check(
-            BlockCollisionBox()
-            .add_box(min=(0, 0, 0), max=(16, 16, 16))
-            .add_box(min=(0, 16, 0), max=(8, 24, 8))
-        )
         shape = VoxelShape("slab")
         shape.group("base").box((0, 0, 0), (16, 8, 16))
         _check(BlockCollisionBox().set_voxel_shape(shape))
+        _check(BlockCollisionBox().set_voxel_shape("minecraft:unit_cube"))
+        _check(BlockCollisionBox().set_voxel_shape("minecraft:empty"))
 
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(
