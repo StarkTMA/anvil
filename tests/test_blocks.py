@@ -646,8 +646,6 @@ def test_block_descriptor_multi_block_part():
 def test_part_builders_for_blocks_and_biomes():
     from anvil.api.biomes.components import BiomeMapTints, GrassTint
     from anvil.api.blocks.components import (
-        BlockEntity,
-        BlockEntityContainer,
         BlockGeometry,
         BlockRandomOffset,
         NWayVisualRotation,
@@ -659,10 +657,6 @@ def test_part_builders_for_blocks_and_biomes():
         (
             BiomeMapTints().set_grass(tint="#00FF00"),
             BiomeMapTints(grass=GrassTint(tint="#00FF00")),
-        ),
-        (
-            BlockEntity().set_container(slot_count=9),
-            BlockEntity(container=BlockEntityContainer(slot_count=9)),
         ),
         (
             BlockGeometry().set_n_way_visual_rotation(y="minecraft:cardinal_direction"),
@@ -950,54 +944,59 @@ def test_vanilla_block_factories_and_descriptors():
 def test_block_entity_container_title_is_localized():
     from anvil.api.blocks.components import BlockEntity
     from anvil.api.blocks.server import BlockServer
-    from anvil.lib import config
     from anvil.lib.translator import AnvilTranslator
 
     server = BlockServer(name="crate")
     server.components.add(
         BlockEntity(dynamic_properties=True).set_container(slot_count=27, title="Crate")
     )
-    with config.override(_PREVIEW=True):
-        server._before_export()
-        server._before_export()
-        key = f"tile.{server.identifier}.container_title"
-        assert server.components.__json__()["components"]["minecraft:block_entity"] == {
-            "container": {"slot_count": 27, "title": key},
-            "dynamic_properties": True,
-        }
+    server._before_export()
+    server._before_export()
+    key = f"tile.{server.identifier}.container_title"
+    assert server.components.__json__()["components"]["minecraft:block_entity"] == {
+        "container": {"slot_count": 27, "title": key},
+        "dynamic_properties": True,
+    }
     assert AnvilTranslator().get_localization_value(key) == "Crate"
 
 
-def test_block_entity_dynamic_properties():
-    from anvil.api.blocks.components import BlockEntity
+def test_block_entity_release_fields():
+    from anvil.api.blocks.components import BlockEntity, BlockEntityContainer
 
     assert _export(BlockEntity(dynamic_properties=True)) == {
         "minecraft:block_entity": {"dynamic_properties": True}
     }
+    assert _export(BlockEntity().set_container(slot_count=9)) == {
+        "minecraft:block_entity": {"container": {"slot_count": 9}}
+    }
+    assert _export(
+        BlockEntity().set_container(
+            slot_count=9, title="Crate", show_ui_on_interaction=False
+        )
+    ) == {
+        "minecraft:block_entity": {
+            "container": {
+                "slot_count": 9,
+                "show_ui_on_interaction": False,
+                "title": "Crate",
+            }
+        }
+    }
+    with pytest.raises(TypeError):
+        BlockEntity(container=BlockEntityContainer(slot_count=9))
 
 
 def test_preview_block_entity_fields():
     from anvil.api.blocks.components import BlockEntity
     from anvil.lib import config
 
-    entities = [
-        BlockEntity(entity_storage=True),
-        BlockEntity().set_container(slot_count=9),
-        BlockEntity().set_container(slot_count=9, title="Crate"),
-    ]
-    for entity in entities:
-        with pytest.raises(ValueError, match="Preview"):
-            _export(entity)
+    entity = BlockEntity(entity_storage=True)
+    with pytest.raises(ValueError, match="Preview"):
+        _export(entity)
     with config.override(_PREVIEW=True):
-        assert [_export(entity) for entity in entities] == [
-            {"minecraft:block_entity": {"entity_storage": True}},
-            {"minecraft:block_entity": {"container": {"slot_count": 9}}},
-            {
-                "minecraft:block_entity": {
-                    "container": {"slot_count": 9, "title": "Crate"}
-                }
-            },
-        ]
+        assert _export(entity) == {
+            "minecraft:block_entity": {"entity_storage": True}
+        }
 
 
 def test_graduated_block_components():

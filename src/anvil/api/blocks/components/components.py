@@ -60,7 +60,6 @@ from anvil.lib.jsonmodel import (
     RedstoneSignal,
     ShortTag,
     json_field,
-    preview,
 )
 from anvil.lib.jsonmodel.enums import (
     BlockFaceValues,
@@ -862,9 +861,8 @@ class BlockEmbeddedVisual(_BlockVisual):
     identifier = "minecraft:embedded_visual"
 
 
-@preview
 class BlockEntityContainer(JsonObject):
-    """[PREVIEW] The inventory of a block entity.
+    """The inventory of a block entity.
 
     Args:
         slot_count (int): The number of slots, from 1 to 54.
@@ -880,9 +878,10 @@ class BlockEntityContainer(JsonObject):
 class BlockEntity(JsonComponent):
     """Gives each placed block its own data.
 
+    Set an inventory with `set_container`.
+
     Args:
         dynamic_properties (bool, optional): Whether scripts can store dynamic properties on the block. Game default false.
-        container (BlockEntityContainer, optional): [PREVIEW] An inventory. Set it with `set_container`.
         entity_storage (bool, optional): [PREVIEW] Whether scripts can store serialized entities in the block. Game default false.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_block_entity)
@@ -891,7 +890,7 @@ class BlockEntity(JsonComponent):
     identifier = "minecraft:block_entity"
 
     dynamic_properties: bool | None = json_field(default=None)
-    container: BlockEntityContainer | None = json_field(default=None, preview=True)
+    container: BlockEntityContainer | None = json_field(default=None, init=False)
     entity_storage: bool | None = json_field(default=None, preview=True)
 
     def set_container(
@@ -901,7 +900,7 @@ class BlockEntity(JsonComponent):
         title: str | None = None,
         show_ui_on_interaction: bool | None = None,
     ) -> "BlockEntity":
-        """[PREVIEW] Gives the block an inventory.
+        """Gives the block an inventory.
 
         Args:
             slot_count (int): The number of slots, from 1 to 54.
