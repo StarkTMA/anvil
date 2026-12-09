@@ -31,14 +31,14 @@ class EventTrigger(JsonObject):
     """An event to run, the entity it runs on, and the conditions for it to run.
 
     Args:
-        event (str): The event to run.
+        event (str, optional): The event to run.
         filters (Filter, optional): The conditions for the event to run.
         target (FilterSubject, optional): The entity the event runs on. Game default self.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/definitions/nestedtables/triggers)
     """
 
-    event: Annotated[str, EventName] = json_field()
+    event: Annotated[str, EventName] | None = json_field(default=None)
     filters: Filter | None = json_field(default=None)
     target: FilterSubject | None = json_field(default=None)
 

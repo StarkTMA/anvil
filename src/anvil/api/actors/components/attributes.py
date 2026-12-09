@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -10,6 +10,7 @@ from anvil.lib.jsonmodel import (
     BlockId,
     Chance,
     DespawnDistance,
+    EffectName,
     InRange,
     JsonComponent,
     JsonObject,
@@ -18,11 +19,11 @@ from anvil.lib.jsonmodel import (
     NonNegative,
     Ordered,
     RangeMinMax,
-    Trigger,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import (
     DamageCause,
+    FilterSubject,
     Slots,
 )
 
@@ -165,9 +166,9 @@ class EntityAttack(JsonComponent):
     """Defines an entity's melee attack damage and any additional status effects applied on hit. Typical damage values range from 3 (zombie, creeper) to 7-21 (iron golem).
 
     Args:
-        damage (float | tuple[float, float]): The damage the melee attack deals, or a `(min, max)` range of the random amount. A negative value heals the entity instead. A range is written as `{min, max}`.
+        damage (float | tuple[float, float], optional): The damage the melee attack deals, or a `(min, max)` range of the random amount. A negative value heals the entity instead. Written as a scalar or `{"min", "max"}` object (never an array). Game default `(0, 0)`.
         effect_amplifier (int, optional): Amplifier level (potion tier) of the status ailment applied to the damaged entity. Game default 0.
-        effect_duration (float, optional): Duration in seconds of the status ailment applied to the damaged entity. Game default 0.
+        effect_duration (float | Literal["infinite"], optional): Duration in seconds of the status ailment applied to the damaged entity, or `"infinite"`. Game default 0.
         effect_name (MinecraftEffects, optional): Status ailment to apply to an entity attacked by this entity's melee attack.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_attack)
@@ -175,10 +176,16 @@ class EntityAttack(JsonComponent):
 
     identifier = "minecraft:attack"
 
-    damage: Annotated[float | tuple[float, float], MinMax] = json_field()
+    damage: Annotated[float | tuple[float, float], MinMax] | None = json_field(
+        default=None
+    )
     effect_amplifier: Annotated[int, NonNegative] | None = json_field(default=None)
-    effect_duration: Annotated[float, NonNegative] | None = json_field(default=None)
-    effect_name: MinecraftEffects | None = json_field(default=None)
+    effect_duration: Annotated[float, NonNegative] | Literal["infinite"] | None = (
+        json_field(default=None)
+    )
+    effect_name: Annotated[MinecraftEffects, EffectName] | None = json_field(
+        default=None
+    )
 
 
 class EntityAttackCooldown(JsonComponent):
@@ -186,7 +193,6 @@ class EntityAttackCooldown(JsonComponent):
 
     Args:
         attack_cooldown_time (float | tuple[float, float], optional): Seconds of the cooldown, or a `(min, max)` range.
-        attack_cooldown_complete_event (EventTrigger | str, optional): Event to run when the cooldown is complete.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_attack_cooldown)
     """
@@ -194,9 +200,28 @@ class EntityAttackCooldown(JsonComponent):
     identifier = "minecraft:attack_cooldown"
 
     attack_cooldown_time: float | tuple[float, float] | None = json_field(default=None)
-    attack_cooldown_complete_event: Annotated[EventTrigger | str, Trigger] | None = (
-        json_field(default=None)
+    attack_cooldown_complete_event: EventTrigger | None = json_field(
+        default=None, init=False
     )
+
+    def set_attack_cooldown_complete_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `attack_cooldown_complete_event` trigger. Event to run when the cooldown is complete.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.attack_cooldown_complete_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
 
 
 class EntityBoss(JsonComponent):
@@ -508,9 +533,6 @@ class EntityDryingOutTimer(JsonComponent):
     Args:
         total_time (float, optional): Seconds to dry out fully. Game default 0.
         water_bottle_refill_time (float, optional): Extra seconds given by a splash water bottle. Game default 0.
-        dried_out_event (EventTrigger | str, optional): Event to run when the drying out time runs out.
-        recover_after_dried_out_event (EventTrigger | str, optional): Event to run when a dried out entity gets water again.
-        stopped_drying_out_event (EventTrigger | str, optional): Event to run when the entity stops drying out.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_drying_out_timer)
     """
@@ -521,15 +543,66 @@ class EntityDryingOutTimer(JsonComponent):
     water_bottle_refill_time: Annotated[float, NonNegative] | None = json_field(
         default=None
     )
-    dried_out_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
+    dried_out_event: EventTrigger | None = json_field(default=None, init=False)
+    recover_after_dried_out_event: EventTrigger | None = json_field(
+        default=None, init=False
     )
-    recover_after_dried_out_event: Annotated[EventTrigger | str, Trigger] | None = (
-        json_field(default=None)
-    )
-    stopped_drying_out_event: Annotated[EventTrigger | str, Trigger] | None = (
-        json_field(default=None)
-    )
+    stopped_drying_out_event: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_dried_out_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `dried_out_event` trigger. Event to run when the drying out time runs out.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.dried_out_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_recover_after_dried_out_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `recover_after_dried_out_event` trigger. Event to run when a dried out entity gets water again.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.recover_after_dried_out_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
+
+    def set_stopped_drying_out_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `stopped_drying_out_event` trigger. Event to run when the entity stops drying out.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.stopped_drying_out_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
 
 
 class EntityExhaustionValues(JsonComponent):
@@ -881,21 +954,65 @@ class EntityOutOfControl(JsonComponent):
 class EntityPeek(JsonComponent):
     """Defines the entity's 'peek' behavior, and the events it runs.
 
-    Args:
-        on_close (EventTrigger | str, optional): Event to run when the entity is done peeking.
-        on_open (EventTrigger | str, optional): Event to run when the entity starts peeking.
-        on_target_open (EventTrigger | str, optional): Event to run when the entity's target starts peeking.
-
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_peek)
     """
 
     identifier = "minecraft:peek"
 
-    on_close: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_open: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_target_open: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_close: EventTrigger | None = json_field(default=None, init=False)
+    on_open: EventTrigger | None = json_field(default=None, init=False)
+    on_target_open: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_on_close(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_close` trigger. Event to run when the entity is done peeking.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_close = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_open(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_open` trigger. Event to run when the entity starts peeking.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_open = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_target_open(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_target_open` trigger. Event to run when the entity's target starts peeking.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_target_open = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityPersistent(JsonComponent):
@@ -1111,19 +1228,47 @@ class EntityScaleByAge(JsonComponent):
 class EntitySittable(JsonComponent):
     """Defines the entity's 'sit' state.
 
-    Args:
-        sit_event (EventTrigger | str, optional): Event to run when the entity enters the 'sit' state.
-        stand_event (EventTrigger | str, optional): Event to run when the entity exits the 'sit' state.
-
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_sittable)
     """
 
     identifier = "minecraft:sittable"
 
-    sit_event: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    stand_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    sit_event: EventTrigger | None = json_field(default=None, init=False)
+    stand_event: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_sit_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `sit_event` trigger. Event to run when the entity enters the 'sit' state.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.sit_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_stand_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `stand_event` trigger. Event to run when the entity exits the 'sit' state.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.stand_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntitySkinID(JsonComponent):

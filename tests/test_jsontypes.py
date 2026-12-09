@@ -39,7 +39,6 @@ from anvil.lib.jsonmodel import (
     RangeMinMax,
     RGBAColor,
     ShortTag,
-    Trigger,
     Unique,
     Wrapped,
     XpRange,
@@ -235,14 +234,16 @@ def test_bounds():
     }
 
 
-def test_triggers_and_kept_parts():
+def test_kept_parts():
     class _Events(JsonObject):
-        on_hit: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+        on_hit: EventTrigger | None = json_field(default=None)
         part: Annotated[_Part, Kept] | None = json_field(default=None)
         switch: Annotated[bool, Kept] | None = json_field(default=None)
 
-    exported = _json(_Events, on_hit="explode", part=_Part(name="x"), switch=True)
-    assert exported["on_hit"] == {"event": "test:explode", "target": "self"}
+    exported = _json(
+        _Events, on_hit=EventTrigger(event="explode"), part=_Part(name="x"), switch=True
+    )
+    assert exported["on_hit"] == {"event": "test:explode"}
     assert isinstance(exported["part"], KeptObject) and exported["part"] == {"size": 1}
     assert isinstance(exported["switch"], KeptObject) and exported["switch"] == {}
     assert _json(_Events, switch=False) == {"switch": None}

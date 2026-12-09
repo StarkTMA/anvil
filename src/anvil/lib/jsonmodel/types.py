@@ -101,6 +101,11 @@ BlockDefaultGeometry = Literal[
     "minecraft:geometry.cross",
 ]
 
+BlockDefaultVoxelShape = Literal[
+    "minecraft:unit_cube",
+    "minecraft:empty",
+]
+
 BlockCullingLayer = Literal[
     "minecraft:culling_layer.undefined", "minecraft:culling_layer.leaves"
 ]

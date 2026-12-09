@@ -19,7 +19,7 @@ from anvil.api.actors.events import _Event
 from anvil.api.actors.spawn_rules import SpawnRule
 from anvil.api.core.components import ComponentGroup
 from anvil.api.logic.molang import Molang, Variable
-from anvil.lib.config import CONFIG, ConfigPackageTarget, Pack
+from anvil.lib.config import CONFIG, ConfigPackageTarget, Pack, require_experimental
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
     Encoded,
@@ -62,7 +62,7 @@ class _EntityServerDescription(JsonObject):
     is_summonable: bool = json_field(default=True)
     is_experimental: bool = json_field(default=False, omit_default=True)
     clear_behaviors_on_component_changes: bool = json_field(
-        default=False, omit_default=True
+        default=False, omit_default=True, experimental=True
     )
     spawn_category: SpawnCategory | None = None
     runtime_identifier: str | None = None
@@ -141,7 +141,7 @@ class _EntityServerDescription(JsonObject):
                 Defaults to False.
             runtime_identifier (str, optional): The vanilla entity
                 whose hard-coded behavior it takes.
-            clear_behaviors_on_component_changes (bool, optional): If the entity's AI components are cleared when its components change. Needs the experimental flag in anvilconfig.json. Defaults to False.
+            clear_behaviors_on_component_changes (bool, optional): [EXPERIMENTAL] If the entity's AI components are cleared when its components change. Requires `features.experimental` in anvilconfig.json. Defaults to False.
             spawn_category (str, optional): The mob cap it counts toward,
                 such as `creature` or `monster`. Left out when not given.
         """
@@ -156,14 +156,12 @@ class _EntityServerDescription(JsonObject):
         self.spawn_category = spawn_category
 
         if clear_behaviors_on_component_changes:
-            if not CONFIG._EXPERIMENTAL:
-                raise ValueError(
-                    "clear_behaviors_on_component_changes is experimental: turn on "
-                    f"features.experimental in anvilconfig.json. Entity [{self.identifier}]"
-                )
-            self.clear_behaviors_on_component_changes = (
-                clear_behaviors_on_component_changes
+            require_experimental(
+                f"clear_behaviors_on_component_changes (Entity [{self.identifier}])"
             )
+        self.clear_behaviors_on_component_changes = (
+            clear_behaviors_on_component_changes
+        )
 
         if runtime_identifier is not None:
             self.runtime_identifier = self._runtime_identifier(runtime_identifier)

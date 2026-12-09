@@ -60,7 +60,7 @@ block.server.components.add(
     ),
     BlockCollisionBox().add_box(origin=(-4, 0, -4), size=(8, 10, 8)),
     BlockSelectionBox().set_box(origin=(-4, 0, -4), size=(8, 10, 8)),
-    BlockDestructibleByMining(seconds_to_destroy=0.5),
+    BlockDestructibleByMining(base_time_to_destroy=0.5),
     BlockPlacementFilter().add_condition(
         allowed_faces=[BlockFaceValues.Up],
         block_filter=[MinecraftBlockTypes.Stone(), MinecraftBlockTypes.Cobblestone()],
@@ -226,7 +226,7 @@ def brass_lantern():
         ),
         BlockCollisionBox().add_box(origin=(-4, 0, -4), size=(8, 10, 8)),
         BlockSelectionBox().set_box(origin=(-4, 0, -4), size=(8, 10, 8)),
-        BlockDestructibleByMining(seconds_to_destroy=0.5),
+        BlockDestructibleByMining(base_time_to_destroy=0.5),
         BlockPlacementFilter().add_condition(
             allowed_faces=[BlockFaceValues.Up],
             block_filter=[

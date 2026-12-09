@@ -444,7 +444,9 @@ def test_read_infolist_reads_metadata_without_loading_payloads(tmp_path, monkeyp
     monkeypatch.setattr(
         BrArchive,
         "load",
-        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Should not load full payloads")),
+        lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("Should not load full payloads")
+        ),
     )
 
     infos = BrArchive.read_infolist(archive_path)

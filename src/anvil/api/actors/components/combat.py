@@ -1,4 +1,5 @@
-from typing import Annotated, Literal
+from dataclasses import InitVar
+from typing import Annotated, Literal, Self
 
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
@@ -29,7 +30,6 @@ from anvil.lib.jsonmodel import (
     NonEmpty,
     NonNegative,
     RangeMinMax,
-    Trigger,
     Unique,
     Wrapped,
     XpRange,
@@ -56,6 +56,8 @@ from anvil.lib.translator import AnvilTranslator
 
 class EntityEventTrigger(EventTrigger, JsonComponent, abstract=True):
     """Base of the trigger components (`minecraft:on_*`): an event, its filters and its target."""
+
+    event: Annotated[str, EventName] = json_field()
 
 
 class EquipmentChangeSlot(JsonObject):
@@ -129,7 +131,6 @@ class DamageSensorTrigger(JsonObject):
     Args:
         cause (DamageCause, optional): Type of damage that triggers the events. Game default none.
         deals_damage (DamageSensor | bool, optional): How received damage affects the entity. Game default yes.
-        on_damage (EventTrigger, optional): The entities the trigger applies to, and the event to run when damaged.
         on_damage_sound_event (str, optional): The sound to play when the `on_damage` filters are met.
         damage_modifier (float, optional): Added to the base damage received. Game default 0.
         damage_multiplier (float, optional): Multiplies the base damage received. Game default 1.
@@ -139,10 +140,31 @@ class DamageSensorTrigger(JsonObject):
     deals_damage: Annotated[bool, YesNo] | DamageSensor | None = json_field(
         default=None
     )
-    on_damage: EventTrigger | None = json_field(default=None)
+    on_damage: EventTrigger | None = json_field(default=None, init=False)
     on_damage_sound_event: str | None = json_field(default=None)
     damage_modifier: float | None = json_field(default=None)
     damage_multiplier: float | None = json_field(default=None)
+
+    def set_on_damage(
+        self,
+        *,
+        event: str | None = None,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_damage` trigger. The entities the trigger applies to, and the event to run when damaged.
+
+        Args:
+            event (str, optional): The event to run.
+            filters (Filter, optional): Conditions for the trigger to apply.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        if event is None and filters is None:
+            raise ValueError(
+                "DamageSensorTrigger `on_damage` needs at least `event` or `filters`."
+            )
+        self.on_damage = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class InsideBlockWatch(JsonObject):
@@ -150,17 +172,49 @@ class InsideBlockWatch(JsonObject):
 
     Args:
         block (str | Block | BlockDescriptor): The block to watch. A descriptor's states are matched too.
-        entered_block_event (EventTrigger | str, optional): Event to run when the entity enters the block.
-        exited_block_event (EventTrigger | str, optional): Event to run when the entity exits the block.
     """
 
     block: Annotated[str | Block | BlockDescriptor, BlockObject] = json_field()
-    entered_block_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    exited_block_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    entered_block_event: EventTrigger | None = json_field(default=None, init=False)
+    exited_block_event: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_entered_block_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `entered_block_event` trigger. Event to run when the entity enters the block.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.entered_block_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
+
+    def set_exited_block_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `exited_block_event` trigger. Event to run when the entity exits the block.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.exited_block_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
 
 
 class KnockbackPreset(JsonObject):
@@ -198,11 +252,27 @@ class RavagerReaction(JsonObject):
 
     Args:
         weight (int): The weight of this response.
-        value (EventTrigger | str, optional): The event to run. Without it, nothing happens.
     """
 
     weight: Annotated[int, NonNegative] = json_field()
-    value: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    value: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_value(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `value` trigger. The event to run.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.value = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class ShooterProjectile(JsonObject):
@@ -226,7 +296,7 @@ class SpellEffect(JsonObject):
 
     Args:
         effect (MinecraftEffects): The effect.
-        duration (int | Literal["infinite"], optional): The duration in seconds. Game default 0.
+        duration (float | Literal["infinite"], optional): The duration in seconds, or `"infinite"`. Game default 0.
         amplifier (int, optional): The amplifier. Game default 0.
         ambient (bool, optional): Whether the effect is ambient. Game default false.
         visible (bool, optional): Whether the effect is visible. Game default true.
@@ -234,8 +304,10 @@ class SpellEffect(JsonObject):
     """
 
     effect: Annotated[MinecraftEffects, EffectName] = json_field()
-    duration: int | Literal["infinite"] | None = json_field(default=None)
-    amplifier: int | None = json_field(default=None)
+    duration: Annotated[float, NonNegative] | Literal["infinite"] | None = json_field(
+        default=None
+    )
+    amplifier: Annotated[int, NonNegative] | None = json_field(default=None)
     ambient: bool | None = json_field(default=None)
     visible: bool | None = json_field(default=None)
     display_on_screen_animation: bool | None = json_field(default=None)
@@ -315,7 +387,9 @@ class ProjectileDefinitionEvent(JsonObject):
     """Runs an event when the projectile hits.
 
     Args:
-        event_trigger (EventTrigger): The event to run, its filters and target.
+        event (str): The event to run.
+        filters (Filter, optional): Conditions for the event to run.
+        target (FilterSubject, optional): The entity the event runs on. Game default self.
         affect_projectile (bool, optional): Runs the event on the projectile. Game default false.
         affect_shooter (bool, optional): Runs the event on the shooter. Game default false.
         affect_splash_area (bool, optional): Runs the event on every entity within `splash_area`. Game default false.
@@ -323,12 +397,23 @@ class ProjectileDefinitionEvent(JsonObject):
         splash_area (float, optional): Radius in blocks used by `affect_splash_area`. Game default 0.
     """
 
-    event_trigger: EventTrigger = json_field()
+    event: InitVar[str]
+    filters: InitVar[Filter | None] = None
+    target: InitVar[FilterSubject | None] = None
+    event_trigger: EventTrigger = json_field(init=False)
     affect_projectile: bool | None = json_field(default=None)
     affect_shooter: bool | None = json_field(default=None)
     affect_splash_area: bool | None = json_field(default=None)
     affect_target: bool | None = json_field(default=None)
     splash_area: Annotated[float, NonNegative] | None = json_field(default=None)
+
+    def __post_init__(
+        self,
+        event: str,
+        filters: Filter | None,
+        target: FilterSubject | None,
+    ) -> None:
+        self.event_trigger = EventTrigger(event=event, filters=filters, target=target)
 
 
 class ProjectileFreezeOnHit(JsonObject):
@@ -368,6 +453,7 @@ class ProjectileImpactDamage(JsonObject):
         ceil_pre_critical_damage (bool, optional): Rounds the damage up before the critical multiplier. Game default false.
         channeling (bool, optional): Calls down lightning on the entity hit during a thunderstorm. Game default false.
         damage (float | tuple[float, float], optional): Damage dealt, or a `(min, max)` range rolled per hit. Written as `{"min", "max"}`. Game default 0.
+        death_message_override (str, optional): Death message localized automatically when the impact damage kills an entity. `%1$s` is the killed entity's name and `%2$s` is the name of the projectile's owner (or of the projectile itself if it has no owner).
         destroy_on_hit (bool, optional): Removes the projectile when it deals damage. Game default false.
         destroy_on_hit_requires_damage (bool, optional): `destroy_on_hit` needs at least one point of damage dealt. Game default true.
         difficulty_randomization (Literal["none", "additive", "multiplicative"], optional): How the world difficulty changes the damage. Game default none.
@@ -376,6 +462,7 @@ class ProjectileImpactDamage(JsonObject):
         max_critical_damage (int, optional): Maximum damage of a critical hit. Game default 2147483647.
         min_critical_damage (int, optional): Minimum damage of a critical hit. Game default 0.
         power_multiplier (float, optional): Multiplied by the projectile's speed and added to the damage. Game default 0.
+        scale_damage_with_difficulty (bool, optional): Scales impact damage dealt to players by mob-fired projectiles with world difficulty. Game default true.
         set_last_hurt_requires_damage (bool, optional): The projectile counts as the last attacker only when it deals damage. Game default true.
     """
 
@@ -386,6 +473,7 @@ class ProjectileImpactDamage(JsonObject):
     damage: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
+    death_message_override: str | None = json_field(default=None)
     destroy_on_hit: bool | None = json_field(default=None)
     destroy_on_hit_requires_damage: bool | None = json_field(default=None)
     difficulty_randomization: Literal["none", "additive", "multiplicative"] | None = (
@@ -396,9 +484,8 @@ class ProjectileImpactDamage(JsonObject):
     max_critical_damage: int | None = json_field(default=None)
     min_critical_damage: int | None = json_field(default=None)
     power_multiplier: float | None = json_field(default=None)
+    scale_damage_with_difficulty: bool | None = json_field(default=None)
     set_last_hurt_requires_damage: bool | None = json_field(default=None)
-    death_message_override: str | None = json_field(default=None, preview=True)
-    scale_damage_with_difficulty: bool | None = json_field(default=None, preview=True)
 
     def __post_init__(self) -> None:
         if self.death_message_override is not None:
@@ -425,10 +512,9 @@ class ProjectileOnExpire(JsonObject):
     spawn_chance: ProjectileSpawnChance | None = json_field(default=None)
 
 
-@preview
 class TrailPlacementCondition(JsonObject):
-    """[PREVIEW] A block requirement of `minecraft:trail`, checked at a vertical offset from
-    each placement position. All conditions must pass; the block types of one condition are
+    """A block requirement of `minecraft:trail`, checked at a vertical offset from each
+    placement position. All conditions must pass; the block types of one condition are
     alternatives.
 
     Args:
@@ -505,7 +591,6 @@ class ProjectileSpawnChance(JsonObject):
         spawn_definition (str | Entity): The entity to spawn.
         first_spawn_chance (float, optional): Chance the first group spawns, from 0 to 1. Game default 0.
         first_spawn_count (int, optional): Entities in the first group. Game default 0.
-        on_spawn (list[EventTrigger], optional): Events run on each spawned entity.
         second_spawn_chance (float, optional): Chance the second group spawns, from 0 to 1. Game default 0.
         second_spawn_count (int, optional): Entities in the second group. Game default 0.
         spawn_baby (bool, optional): Spawned entities start as babies. Game default false.
@@ -514,10 +599,29 @@ class ProjectileSpawnChance(JsonObject):
     spawn_definition: Annotated[str | Entity, EntityId] = json_field()
     first_spawn_chance: Annotated[float, Chance] | None = json_field(default=None)
     first_spawn_count: int | None = json_field(default=None)
-    on_spawn: list[EventTrigger] | None = json_field(default=None)
+    on_spawn: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
     second_spawn_chance: Annotated[float, Chance] | None = json_field(default=None)
     second_spawn_count: int | None = json_field(default=None)
     spawn_baby: bool | None = json_field(default=None)
+
+    def add_on_spawn(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds an `on_spawn` trigger. Event run on each spawned entity.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_spawn.append(EventTrigger(event=event, filters=filters, target=target))
+        return self
 
 
 class ProjectileStickInGround(JsonObject):
@@ -611,8 +715,7 @@ class SpawnedEntity(JsonObject):
     Args:
         spawn_entity (str | Entity, optional): The entity to spawn.
         spawn_item (str | Item, optional): The item to spawn when no entity is set. Game default egg.
-        spawn_event (EventTrigger | str, optional): Event run on the spawned entity. Game default minecraft:entity_born.
-        spawn_item_event (EventTrigger | str, optional): Event run on this entity when the item spawns.
+        spawn_event (str, optional): Event run on the spawned entity. Game default minecraft:entity_born.
         spawn_method (str, optional): How the entity is spawned. Game default born.
         spawn_sound (str, optional): Sound played on spawning. Game default plop.
         filters (Filter, optional): Conditions for spawning.
@@ -625,12 +728,8 @@ class SpawnedEntity(JsonObject):
 
     spawn_entity: Annotated[str | Entity, EntityId] | None = json_field(default=None)
     spawn_item: Annotated[str | Item, ItemId] | None = json_field(default=None)
-    spawn_event: EventTrigger | Annotated[str, EventName] | None = json_field(
-        default=None
-    )
-    spawn_item_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    spawn_event: Annotated[str, EventName] | None = json_field(default=None)
+    spawn_item_event: EventTrigger | None = json_field(default=None, init=False)
     spawn_method: str | None = json_field(default=None)
     spawn_sound: str | None = json_field(default=None)
     filters: Filter | None = json_field(default=None)
@@ -639,6 +738,25 @@ class SpawnedEntity(JsonObject):
     num_to_spawn: int | None = json_field(default=None)
     should_leash: bool | None = json_field(default=None)
     single_use: bool | None = json_field(default=None)
+
+    def set_spawn_item_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `spawn_item_event` trigger. Event run on this entity when the item spawns.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.spawn_item_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
 
 
 class TransformationDelay(JsonObject):
@@ -720,7 +838,6 @@ class EntityAngerLevel(JsonComponent):
         broadcast_filters (Filter, optional): Conditions for other entities to receive the anger.
         broadcast_range (int, optional): Distance in blocks within which anger is broadcast. Game default 20.
         broadcast_targets (list[str], optional): Entity families to broadcast anger to.
-        calm_event (EventTrigger | str, optional): Event to run when this entity calms down.
         default_annoyingness (int, optional): How much each provocation raises the anger level. Game default 0.
         default_projectile_annoyingness (int, optional): How much each projectile provocation raises the anger level. Game default 0.
         duration (int, optional): Seconds the entity stays angry.
@@ -747,7 +864,7 @@ class EntityAngerLevel(JsonComponent):
     broadcast_filters: Filter | None = json_field(default=None)
     broadcast_range: int | None = json_field(default=None)
     broadcast_targets: list[str] | None = json_field(default=None)
-    calm_event: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    calm_event: EventTrigger | None = json_field(default=None, init=False)
     default_annoyingness: int | None = json_field(default=None)
     default_projectile_annoyingness: int | None = json_field(default=None)
     duration: int | None = json_field(default=None)
@@ -775,6 +892,23 @@ class EntityAngerLevel(JsonComponent):
         self.on_increase_sounds.append(AngerSound(sound=sound, condition=condition))
         return self
 
+    def set_calm_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `calm_event` trigger. Event to run when this entity calms down.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.calm_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
 
 class EntityAngry(JsonComponent):
     """Defines an entity's 'angry' state using a timer.
@@ -788,7 +922,6 @@ class EntityAngry(JsonComponent):
         broadcast_filters (Filter, optional): Conditions for other entities to receive the anger.
         broadcast_range (int, optional): Distance in blocks within which anger is broadcast. Game default 20.
         broadcast_targets (list[str], optional): Entity families to broadcast anger to.
-        calm_event (EventTrigger | str, optional): Event to run when this entity calms down.
         duration (int, optional): Seconds the entity stays angry. Game default 25.
         duration_delta (int, optional): Variance in seconds added to the duration. Game default 0.
         filters (Filter, optional): Mob types it should not attack while angry.
@@ -807,7 +940,7 @@ class EntityAngry(JsonComponent):
     broadcast_filters: Filter | None = json_field(default=None)
     broadcast_range: int | None = json_field(default=None)
     broadcast_targets: list[str] | None = json_field(default=None)
-    calm_event: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    calm_event: EventTrigger | None = json_field(default=None, init=False)
     duration: int | None = json_field(default=None)
     duration_delta: int | None = json_field(default=None)
     filters: Filter | None = json_field(default=None)
@@ -815,21 +948,41 @@ class EntityAngry(JsonComponent):
         json_field(default=None)
     )
 
+    def set_calm_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `calm_event` trigger. Event to run when this entity calms down.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.calm_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
 
 class EntityAnnotationBreakDoor(JsonComponent):
     """Allows an entity to break doors, assuming that that flags set up for the component to use in navigation. Requires the entity's `navigation` component to have the parameter `can_break_doors` set to `true`.
 
     Args:
-        break_time (int, optional): The time in seconds required to break through doors. Game default 12.
-        min_difficulty (Difficulty, optional): The minimum difficulty that the world must be on for this entity to break doors. Game default hard.
+        break_time (float, optional): The time in seconds required to break through doors. Game default 12.
+        min_difficulty (Literal[Difficulty.Peaceful, Difficulty.Easy, Difficulty.Normal, Difficulty.Hard], optional): The minimum difficulty that the world must be on for this entity to break doors (`peaceful`, `easy`, `normal`, or `hard`). Game default hard.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_annotation_break_door)
     """
 
     identifier = "minecraft:annotation.break_door"
 
-    break_time: Annotated[int, NonNegative] | None = json_field(default=None)
-    min_difficulty: Difficulty | None = json_field(default=None)
+    break_time: Annotated[float, NonNegative] | None = json_field(default=None)
+    min_difficulty: (
+        Literal[Difficulty.Peaceful, Difficulty.Easy, Difficulty.Normal, Difficulty.Hard]
+        | None
+    ) = json_field(default=None)
 
 
 class EntityAnnotationOpenDoor(JsonComponent):
@@ -1007,37 +1160,51 @@ class EntityDamageSensor(JsonComponent):
         *,
         cause: DamageCause | None = None,
         deals_damage: DamageSensor | bool | None = None,
-        on_damage: EventTrigger | None = None,
+        event: str | None = None,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
         on_damage_sound_event: str | None = None,
         damage_modifier: float | None = None,
         damage_multiplier: float | None = None,
-    ) -> "EntityDamageSensor":
-        """Adds a reaction to a kind of damage. See `DamageSensorTrigger` for the parameters."""
-        self.triggers.append(
-            DamageSensorTrigger(
-                cause=cause,
-                deals_damage=deals_damage,
-                on_damage=on_damage,
-                on_damage_sound_event=on_damage_sound_event,
-                damage_modifier=damage_modifier,
-                damage_multiplier=damage_multiplier,
-            )
+    ) -> Self:
+        """Adds a reaction to a kind of damage.
+
+        Args:
+            cause (DamageCause, optional): Type of damage that triggers the events. Game default none.
+            deals_damage (DamageSensor | bool, optional): How received damage affects the entity. Game default yes.
+            event (str, optional): Event to run when damaged.
+            filters (Filter, optional): Conditions for the trigger to apply.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+            on_damage_sound_event (str, optional): The sound to play when the `on_damage` filters are met.
+            damage_modifier (float, optional): Added to the base damage received. Game default 0.
+            damage_multiplier (float, optional): Multiplies the base damage received. Game default 1.
+        """
+        trigger = DamageSensorTrigger(
+            cause=cause,
+            deals_damage=deals_damage,
+            on_damage_sound_event=on_damage_sound_event,
+            damage_modifier=damage_modifier,
+            damage_multiplier=damage_multiplier,
         )
+        if event is not None or filters is not None or target is not None:
+            trigger.set_on_damage(event=event, filters=filters, target=target)
+        self.triggers.append(trigger)
         return self
 
 
 class EntityEnvironmentSensor(JsonComponent):
     """Creates a trigger based on environment conditions.
 
-    Args:
-        triggers (list[EventTrigger], optional): The triggers that fire when the environment conditions match their filters. Add more with `add_trigger`.
+    Add triggers with `add_trigger`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_environment_sensor)
     """
 
     identifier = "minecraft:environment_sensor"
 
-    triggers: list[EventTrigger] = json_field(default_factory=list, omit_default=True)
+    triggers: list[EventTrigger] = json_field(
+        default_factory=list, init=False, omit_default=True
+    )
 
     def add_trigger(
         self,
@@ -1045,7 +1212,7 @@ class EntityEnvironmentSensor(JsonComponent):
         event: str,
         filters: Filter | None = None,
         target: FilterSubject | None = None,
-    ) -> "EntityEnvironmentSensor":
+    ) -> Self:
         """Adds a trigger.
 
         Args:
@@ -1181,17 +1348,52 @@ class EntityInsideBlockNotifier(JsonComponent):
         self,
         *,
         block: str | Block | BlockDescriptor,
-        entered_block_event: EventTrigger | str | None = None,
-        exited_block_event: EventTrigger | str | None = None,
-    ) -> "EntityInsideBlockNotifier":
-        """Adds a block to watch. See `InsideBlockWatch` for the parameters."""
-        self.block_list.append(
-            InsideBlockWatch(
-                block=block,
-                entered_block_event=entered_block_event,
-                exited_block_event=exited_block_event,
+        entered_block_event: str | None = None,
+        entered_block_filters: Filter | None = None,
+        entered_block_target: FilterSubject | None = None,
+        exited_block_event: str | None = None,
+        exited_block_filters: Filter | None = None,
+        exited_block_target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds a block to watch.
+
+        Args:
+            block (str | Block | BlockDescriptor): The block to watch. A descriptor's states are matched too.
+            entered_block_event (str, optional): Event to run when the entity enters the block.
+            entered_block_filters (Filter, optional): Conditions for `entered_block_event` to run.
+            entered_block_target (FilterSubject, optional): The entity `entered_block_event` runs on. Game default self.
+            exited_block_event (str, optional): Event to run when the entity exits the block.
+            exited_block_filters (Filter, optional): Conditions for `exited_block_event` to run.
+            exited_block_target (FilterSubject, optional): The entity `exited_block_event` runs on. Game default self.
+        """
+        if entered_block_event is None and (
+            entered_block_filters is not None or entered_block_target is not None
+        ):
+            raise ValueError(
+                "EntityInsideBlockNotifier.add_block: `entered_block_filters` and "
+                "`entered_block_target` require `entered_block_event`."
             )
-        )
+        if exited_block_event is None and (
+            exited_block_filters is not None or exited_block_target is not None
+        ):
+            raise ValueError(
+                "EntityInsideBlockNotifier.add_block: `exited_block_filters` and "
+                "`exited_block_target` require `exited_block_event`."
+            )
+        watch = InsideBlockWatch(block=block)
+        if entered_block_event is not None:
+            watch.set_entered_block_event(
+                event=entered_block_event,
+                filters=entered_block_filters,
+                target=entered_block_target,
+            )
+        if exited_block_event is not None:
+            watch.set_exited_block_event(
+                event=exited_block_event,
+                filters=exited_block_filters,
+                target=exited_block_target,
+            )
+        self.block_list.append(watch)
         return self
 
 
@@ -1205,9 +1407,7 @@ class EntityLookedAt(JsonComponent):
         line_of_sight_obstruction_type (LineOfSightObstructionType, optional): Block shape used for line of sight checks. Game default collision.
         look_at_locations (list[LookAtLocation], optional): Locations on the owner towards which line of sight is checked.
         looked_at_cooldown (int | tuple[float, float], optional): Seconds before checking again after being looked at, or a `(min, max)` range.
-        looked_at_event (EventTrigger | str, optional): Event to run when an entity looking at the owner is detected.
         min_looked_at_duration (float, optional): Seconds the owner must be looked at continuously. Game default 0.
-        not_looked_at_event (EventTrigger | str, optional): Event to run when no entity is looking at the owner.
         scale_fov_by_distance (bool, optional): Narrows the field of view with distance. Game default true.
         search_radius (float, optional): Maximum distance searched. Game default 10.
         set_target (LootedAtSetTarget, optional): If and how the owner sets entities looking at it as its targets.
@@ -1227,18 +1427,50 @@ class EntityLookedAt(JsonComponent):
     looked_at_cooldown: Annotated[int | tuple[float, float], RangeMinMax] | None = (
         json_field(default=None)
     )
-    looked_at_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    looked_at_event: EventTrigger | None = json_field(default=None, init=False)
     min_looked_at_duration: Annotated[float, NonNegative] | None = json_field(
         default=None
     )
-    not_looked_at_event: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    not_looked_at_event: EventTrigger | None = json_field(default=None, init=False)
     scale_fov_by_distance: bool | None = json_field(default=None)
     search_radius: Annotated[float, NonNegative] | None = json_field(default=None)
     set_target: LootedAtSetTarget | None = json_field(default=None)
+
+    def set_looked_at_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `looked_at_event` trigger. Event to run when an entity looking at the owner is detected.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.looked_at_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_not_looked_at_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `not_looked_at_event` trigger. Event to run when no entity is looking at the owner.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.not_looked_at_event = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
 
 
 class EntityMobEffect(JsonComponent):
@@ -1620,15 +1852,29 @@ class EntityProjectile(JsonComponent):
 class EntityRaidTrigger(JsonComponent):
     """Attempts to trigger a raid at the entity's location.
 
-    Args:
-        triggered_event (EventTrigger, optional): Event to run when a raid is triggered on the village.
-
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_raid_trigger)
     """
 
     identifier = "minecraft:raid_trigger"
 
-    triggered_event: EventTrigger | None = json_field(default=None)
+    triggered_event: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_triggered_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `triggered_event` trigger. Event to run when a raid is triggered on the village.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.triggered_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityRailSensor(JsonComponent):
@@ -1638,8 +1884,6 @@ class EntityRailSensor(JsonComponent):
         check_block_types (bool, optional): On tick, the entity runs its `on_deactivate` behavior. Game default false.
         eject_on_activate (bool, optional): Ejects all riders on an activated rail. Game default true.
         eject_on_deactivate (bool, optional): Ejects all riders on a deactivated rail. Game default false.
-        on_activate (EventTrigger | str, optional): Event to run when the rail is activated.
-        on_deactivate (EventTrigger | str, optional): Event to run when the rail is deactivated.
         tick_command_block_on_activate (bool, optional): Command blocks tick on an activated rail. Game default true.
         tick_command_block_on_deactivate (bool, optional): If false, command blocks stop ticking on a deactivated rail. Game default false.
 
@@ -1651,14 +1895,44 @@ class EntityRailSensor(JsonComponent):
     check_block_types: bool | None = json_field(default=None)
     eject_on_activate: bool | None = json_field(default=None)
     eject_on_deactivate: bool | None = json_field(default=None)
-    on_activate: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_deactivate: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_activate: EventTrigger | None = json_field(default=None, init=False)
+    on_deactivate: EventTrigger | None = json_field(default=None, init=False)
     tick_command_block_on_activate: bool | None = json_field(default=None)
     tick_command_block_on_deactivate: bool | None = json_field(default=None)
+
+    def set_on_activate(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_activate` trigger. Event to run when the rail is activated.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_activate = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_deactivate(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_deactivate` trigger. Event to run when the rail is deactivated.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_deactivate = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityRavagerBlocked(JsonComponent):
@@ -1679,10 +1953,29 @@ class EntityRavagerBlocked(JsonComponent):
     )
 
     def add_reaction_choice(
-        self, *, weight: int, value: EventTrigger | str | None = None
-    ) -> "EntityRavagerBlocked":
-        """Adds a weighted response. See `RavagerReaction`."""
-        self.reaction_choices.append(RavagerReaction(weight=weight, value=value))
+        self,
+        *,
+        weight: int,
+        event: str | None = None,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Adds a weighted response.
+
+        Args:
+            weight (int): The weight of this response.
+            event (str, optional): The event to run. Without it, nothing happens.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        if event is None and (filters is not None or target is not None):
+            raise ValueError(
+                "EntityRavagerBlocked.add_reaction_choice: `filters` and `target` require `event`."
+            )
+        reaction = RavagerReaction(weight=weight)
+        if event is not None:
+            reaction.set_value(event=event, filters=filters, target=target)
+        self.reaction_choices.append(reaction)
         return self
 
 
@@ -1698,8 +1991,9 @@ class EntityRemoveInPeaceful(JsonComponent):
 class EntityScheduler(JsonComponent):
     """Runs scheduled events at time of day events.
 
+    Add scheduled events with `add_scheduled_event`.
+
     Args:
-        scheduled_events (list[EventTrigger], optional): The events and the conditions they run on. Add more with `add_scheduled_event`.
         max_delay_secs (float, optional): Maximum delay in seconds.
         min_delay_secs (float, optional): Minimum delay in seconds.
 
@@ -1709,7 +2003,7 @@ class EntityScheduler(JsonComponent):
     identifier = "minecraft:scheduler"
 
     scheduled_events: list[EventTrigger] = json_field(
-        default_factory=list, omit_default=True
+        default_factory=list, init=False, omit_default=True
     )
     max_delay_secs: Annotated[float, NonNegative] | None = json_field(default=None)
     min_delay_secs: Annotated[float, NonNegative] | None = json_field(default=None)
@@ -1720,8 +2014,14 @@ class EntityScheduler(JsonComponent):
         event: str,
         filters: Filter | None = None,
         target: FilterSubject | None = None,
-    ) -> "EntityScheduler":
-        """Adds a scheduled event. See `EventTrigger` for the parameters."""
+    ) -> Self:
+        """Adds a scheduled event.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
         self.scheduled_events.append(
             EventTrigger(event=event, filters=filters, target=target)
         )
@@ -1833,8 +2133,10 @@ class EntitySpawnEntity(JsonComponent):
         *,
         spawn_entity: str | Entity | None = None,
         spawn_item: str | Item | None = None,
-        spawn_event: EventTrigger | str | None = None,
-        spawn_item_event: EventTrigger | str | None = None,
+        spawn_event: str | None = None,
+        spawn_item_event: str | None = None,
+        spawn_item_event_filters: Filter | None = None,
+        spawn_item_event_target: FilterSubject | None = None,
         spawn_method: str | None = None,
         spawn_sound: str | None = None,
         filters: Filter | None = None,
@@ -1843,24 +2145,52 @@ class EntitySpawnEntity(JsonComponent):
         num_to_spawn: int | None = None,
         should_leash: bool | None = None,
         single_use: bool | None = None,
-    ) -> "EntitySpawnEntity":
-        """Adds an entity or item to spawn. See `SpawnedEntity` for the parameters."""
-        self.entities.append(
-            SpawnedEntity(
-                spawn_entity=spawn_entity,
-                spawn_item=spawn_item,
-                spawn_event=spawn_event,
-                spawn_item_event=spawn_item_event,
-                spawn_method=spawn_method,
-                spawn_sound=spawn_sound,
-                filters=filters,
-                max_wait_time=max_wait_time,
-                min_wait_time=min_wait_time,
-                num_to_spawn=num_to_spawn,
-                should_leash=should_leash,
-                single_use=single_use,
+    ) -> Self:
+        """Adds an entity or item to spawn.
+
+        Args:
+            spawn_entity (str | Entity, optional): The entity to spawn.
+            spawn_item (str | Item, optional): The item to spawn when no entity is set. Game default egg.
+            spawn_event (str, optional): Event run on the spawned entity. Game default minecraft:entity_born.
+            spawn_item_event (str, optional): Event run on this entity when the item spawns.
+            spawn_item_event_filters (Filter, optional): Conditions for `spawn_item_event` to run.
+            spawn_item_event_target (FilterSubject, optional): The entity `spawn_item_event` runs on. Game default self.
+            spawn_method (str, optional): How the entity is spawned. Game default born.
+            spawn_sound (str, optional): Sound played on spawning. Game default plop.
+            filters (Filter, optional): Conditions for spawning.
+            max_wait_time (int, optional): Maximum seconds between spawns. Game default 600.
+            min_wait_time (int, optional): Minimum seconds between spawns. Game default 300.
+            num_to_spawn (int, optional): Entities spawned each time. Game default 1.
+            should_leash (bool, optional): Leashes the spawned entity to this entity. Game default false.
+            single_use (bool, optional): Spawns only once. Game default false.
+        """
+        if spawn_item_event is None and (
+            spawn_item_event_filters is not None or spawn_item_event_target is not None
+        ):
+            raise ValueError(
+                "EntitySpawnEntity.add_entity: `spawn_item_event_filters` and "
+                "`spawn_item_event_target` require `spawn_item_event`."
             )
+        entry = SpawnedEntity(
+            spawn_entity=spawn_entity,
+            spawn_item=spawn_item,
+            spawn_event=spawn_event,
+            spawn_method=spawn_method,
+            spawn_sound=spawn_sound,
+            filters=filters,
+            max_wait_time=max_wait_time,
+            min_wait_time=min_wait_time,
+            num_to_spawn=num_to_spawn,
+            should_leash=should_leash,
+            single_use=single_use,
         )
+        if spawn_item_event is not None:
+            entry.set_spawn_item_event(
+                event=spawn_item_event,
+                filters=spawn_item_event_filters,
+                target=spawn_item_event_target,
+            )
+        self.entities.append(entry)
         return self
 
 
@@ -1913,7 +2243,7 @@ class EntitySpellEffects(JsonComponent):
         self,
         *,
         effect: MinecraftEffects,
-        duration: int | Literal["infinite"] | None = None,
+        duration: float | Literal["infinite"] | None = None,
         amplifier: int | None = None,
         ambient: bool | None = None,
         visible: bool | None = None,
@@ -1949,9 +2279,6 @@ class EntityTargetNearbySensor(JsonComponent):
         inside_range (float, optional): Maximum distance of the 'inside' range. Game default 1.
         outside_range (float, optional): Maximum distance of the 'outside' range. Game default 5.
         must_see (bool, optional): Whether the other entity must be visible for 'inside' events. Game default false.
-        on_inside_range (EventTrigger | str, optional): Event to run when an entity gets in the inside range.
-        on_outside_range (EventTrigger | str, optional): Event to run when an entity gets outside the outside range.
-        on_vision_lost_inside_range (EventTrigger | str, optional): Event to run when an entity exits visual range.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_target_nearby_sensor)
     """
@@ -1961,15 +2288,66 @@ class EntityTargetNearbySensor(JsonComponent):
     inside_range: Annotated[float, NonNegative] | None = json_field(default=None)
     outside_range: Annotated[float, NonNegative] | None = json_field(default=None)
     must_see: bool | None = json_field(default=None)
-    on_inside_range: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
+    on_inside_range: EventTrigger | None = json_field(default=None, init=False)
+    on_outside_range: EventTrigger | None = json_field(default=None, init=False)
+    on_vision_lost_inside_range: EventTrigger | None = json_field(
+        default=None, init=False
     )
-    on_outside_range: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
-    on_vision_lost_inside_range: Annotated[EventTrigger | str, Trigger] | None = (
-        json_field(default=None)
-    )
+
+    def set_on_inside_range(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_inside_range` trigger. Event to run when an entity gets in the inside range.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_inside_range = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_outside_range(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_outside_range` trigger. Event to run when an entity gets outside the outside range.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_outside_range = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
+
+    def set_on_vision_lost_inside_range(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_vision_lost_inside_range` trigger. Event to run when an entity exits visual range.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_vision_lost_inside_range = EventTrigger(
+            event=event, filters=filters, target=target
+        )
+        return self
 
 
 class EntityTeleport(JsonComponent):
@@ -1986,6 +2364,10 @@ class EntityTeleport(JsonComponent):
         target_distance (float, optional): Maximum teleport distance when chasing a target. Game default 16.
         target_teleport_chance (float, optional): Chance to teleport, from 0 to 1. Game default 1.
         teleports_on_projectile_hit (bool, optional): Whether the entity teleports away from projectiles about to hit it. Game default false.
+        can_teleport_into_liquid (bool, optional): If true, the entity can teleport into blocks that contain liquids, such as water. Game default false.
+        on_teleport_sound (str, optional): Level sound event played after a successful teleport. Falls back to the default teleport sound if none is bound; use `"undefined"` for a silent teleport. Game default `"teleport"`.
+        target_teleport_distance (float | tuple[float, float], optional): Minimum and maximum distance the entity can teleport toward its target, from -32 to 32 (negative teleports away). Written as `{"min", "max"}`. Game default (16.0, 16.0).
+        target_teleport_offset (tuple[float, float, float], optional): Maximum random offset on each axis (x, y, z) in either direction added to the teleport direction, from 0 to 32. Game default (4.0, 8.0, 4.0).
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_teleport)
     """
@@ -2006,14 +2388,14 @@ class EntityTeleport(JsonComponent):
     target_distance: Annotated[float, NonNegative] | None = json_field(default=None)
     target_teleport_chance: Annotated[float, Chance] | None = json_field(default=None)
     teleports_on_projectile_hit: bool | None = json_field(default=None)
-    can_teleport_into_liquid: bool | None = json_field(default=None, preview=True)
-    on_teleport_sound: str | None = json_field(default=None, preview=True)
+    can_teleport_into_liquid: bool | None = json_field(default=None)
+    on_teleport_sound: str | None = json_field(default=None)
     target_teleport_distance: (
         Annotated[float | tuple[float, float], InRange(-32, 32), ExactMinMax] | None
-    ) = json_field(default=None, preview=True)
+    ) = json_field(default=None)
     target_teleport_offset: (
         Annotated[tuple[float, float, float], InRange(0, 32)] | None
-    ) = json_field(default=None, preview=True)
+    ) = json_field(default=None)
 
 
 class EntityTickWorld(JsonComponent):
@@ -2039,8 +2421,9 @@ class EntityTickWorld(JsonComponent):
 class EntityTimer(JsonComponent):
     """Adds a timer after which an event runs.
 
+    Set the event to run with `set_time_down_event` (required on export).
+
     Args:
-        time_down_event (EventTrigger | str): Event to run when the time runs out.
         looping (bool, optional): Whether the timer restarts after it fires. Game default true.
         randomInterval (bool, optional): Whether the time is random between the `time` range. Game default true.
         time (float | tuple[float, float], optional): Seconds of the timer, or a `(min, max)` range. Incompatible with `random_time_choices`.
@@ -2050,8 +2433,9 @@ class EntityTimer(JsonComponent):
     """
 
     identifier = "minecraft:timer"
+    __required__ = ("time_down_event",)
 
-    time_down_event: Annotated[EventTrigger | str, Trigger] = json_field()
+    time_down_event: EventTrigger | None = json_field(default=None, init=False)
     looping: bool | None = json_field(default=None)
     randomInterval: bool | None = json_field(default=None)
     time: Annotated[float | tuple[float, float], ExactMinMax] | None = json_field(
@@ -2060,10 +2444,31 @@ class EntityTimer(JsonComponent):
     random_time_choices: list[TimeChoice] | None = json_field(default=None)
 
     def __validate__(self) -> None:
+        if self.time_down_event is None:
+            raise ValueError(
+                "EntityTimer needs `time_down_event`. Set it with `set_time_down_event`."
+            )
         if self.time is not None and self.random_time_choices is not None:
             raise ValueError(
                 "EntityTimer takes `time` or `random_time_choices`, not both."
             )
+
+    def set_time_down_event(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `time_down_event` trigger. Event to run when the time runs out.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.time_down_event = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
     def add_random_time_choice(
         self,
@@ -2087,12 +2492,14 @@ class EntityTrail(JsonComponent):
     """Makes the entity leave a trail of blocks as it moves. Obeys Mob Griefing rules.
 
     Args:
-        block_type (str | Block | BlockDescriptor, optional): The block spawned behind the entity. Game default air.
-        force_replace_matched_blocks (bool, optional): Replaces matching blocks even where placement rules prevent it. Game default false.
-        radius (int, optional): Spawns blocks over a (2 * radius + 1) square around the offset, from -1 to 16. -1 is the legacy four-corner placement. Game default -1.
-        replaceable_blocks (list[str | Block | BlockDescriptor], optional): Blocks the trail may replace. Game default air only.
-        spawn_filter (Filter, optional): Conditions for the block to spawn.
-        spawn_offset (tuple[float, float, float], optional): Offset from the entity where the block spawns, at most 16 blocks. Game default (0, 0, 0).
+        block_type (str | Block | BlockDescriptor, optional): The block placed behind the entity. Solid blocks cannot be placed at the entity's position when `offset` is `(0, 0, 0)`. Game default air.
+        extent (int, optional): Maximum horizontal distance from the center at which blocks can be placed, from 0 to 16. Game default 0.
+        offset (tuple[float, float, float], optional): Offset from the entity's position where trail blocks are placed and placement checks apply, capped at 16 blocks away. X and Z rotate to the entity's nearest cardinal facing; Y is vertical. Game default (0, 0, 0).
+        place_only_on_block_position_change (bool, optional): Only places blocks on ticks where the entity moves into a different block position or lands. Game default false.
+        placement_checks (Literal["none", "block", "standard"], optional): Controls validation at each placement position: `"none"` skips checks, `"block"` applies block placement conditions, and `"standard"` applies standard placement rules including entity clearance. Game default `"block"`.
+        placement_conditions (list[TrailPlacementCondition], optional): Block requirements checked at vertical `y_offset` values from each placement position. Entries combine with AND; `block_types` within an entry combine with OR. Add more with `add_placement_condition`. Game default `[{"y_offset": 0, "block_types": ["minecraft:air"]}]`.
+        placement_filter (Filter, optional): Entity conditions required before processing placement positions.
+        shape (Literal["corners", "square", "circle"], optional): Horizontal placement pattern: `"corners"`, `"square"`, or `"circle"`. Game default `"corners"`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_trail)
     """
@@ -2102,30 +2509,17 @@ class EntityTrail(JsonComponent):
     block_type: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
         default=None
     )
-    force_replace_matched_blocks: bool | None = json_field(default=None)
-    radius: Annotated[int, InRange(-1, 16)] | None = json_field(default=None)
-    replaceable_blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId]] | None
-    ) = json_field(default=None)
-    spawn_filter: Filter | None = json_field(default=None)
-    spawn_offset: tuple[float, float, float] | None = json_field(default=None)
-    extent: Annotated[int, InRange(0, 16)] | None = json_field(
-        default=None, preview=True
-    )
-    offset: tuple[float, float, float] | None = json_field(default=None, preview=True)
-    place_only_on_block_position_change: bool | None = json_field(
-        default=None, preview=True
-    )
+    extent: Annotated[int, InRange(0, 16)] | None = json_field(default=None)
+    offset: tuple[float, float, float] | None = json_field(default=None)
+    place_only_on_block_position_change: bool | None = json_field(default=None)
     placement_checks: Literal["none", "block", "standard"] | None = json_field(
-        default=None, preview=True
+        default=None
     )
     placement_conditions: Annotated[list[TrailPlacementCondition], NonEmpty] | None = (
-        json_field(default=None, preview=True)
+        json_field(default=None)
     )
-    placement_filter: Filter | None = json_field(default=None, preview=True)
-    shape: Literal["corners", "square", "circle"] | None = json_field(
-        default=None, preview=True
-    )
+    placement_filter: Filter | None = json_field(default=None)
+    shape: Literal["corners", "square", "circle"] | None = json_field(default=None)
 
     def add_placement_condition(
         self,
@@ -2133,41 +2527,13 @@ class EntityTrail(JsonComponent):
         block_types: list[str | Block | BlockDescriptor],
         y_offset: int | None = None,
     ) -> "EntityTrail":
-        """[PREVIEW] Adds a block requirement checked at a vertical offset from each placement position."""
+        """Adds a block requirement checked at a vertical offset from each placement position."""
         if self.placement_conditions is None:
             self.placement_conditions = []
         self.placement_conditions.append(
             TrailPlacementCondition(block_types=block_types, y_offset=y_offset)
         )
         return self
-
-    def __validate__(self) -> None:
-        has_release = any(
-            v is not None
-            for v in (
-                self.force_replace_matched_blocks,
-                self.radius,
-                self.replaceable_blocks,
-                self.spawn_filter,
-                self.spawn_offset,
-            )
-        )
-        has_preview = any(
-            v is not None
-            for v in (
-                self.extent,
-                self.offset,
-                self.place_only_on_block_position_change,
-                self.placement_checks,
-                self.placement_conditions,
-                self.placement_filter,
-                self.shape,
-            )
-        )
-        if has_release and has_preview:
-            raise ValueError(
-                "EntityTrail cannot mix release options with preview options."
-            )
 
 
 class EntityTransformation(JsonComponent):
@@ -2182,8 +2548,8 @@ class EntityTransformation(JsonComponent):
         drop_inventory (bool, optional): The entity drops its inventory. Game default false.
         keep_level (bool, optional): A trader keeps its level. Game default false.
         keep_owner (bool, optional): An owned entity stays owned. Game default false.
-        preserve_equipment (bool, optional): The entity keeps its equipment. Game default false.
-        transformation_sound (list[str], optional): Level sound events played when the transformation is done, such as `remedy`.
+        preserve_equipment (bool, optional): The entity keeps its equipment, including empty equipment slots. Game default false.
+        transformation_sound (list[str], optional): Level sound events played when the transformation is done, such as `remedy`. Respects entity-specific sound mappings in `sounds.json`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transformation)
     """

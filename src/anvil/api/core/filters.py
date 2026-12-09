@@ -18,7 +18,6 @@ from anvil.lib.jsonmodel.enums import (
     Slots,
     Weather,
 )
-from anvil.lib.jsonmodel.walker import check_preview_enum
 
 if TYPE_CHECKING:
     from anvil.api.biomes.biomes import Biome
@@ -495,7 +494,6 @@ class Filter:
                 raise ValueError(
                     f"Filter.has_mob_effect requires a MinecraftEffects member, got {value!r}."
                 ) from None
-        check_preview_enum("Filter.has_mob_effect", value, MinecraftEffects)
         return Filter(
             "has_mob_effect",
             subject,
@@ -1033,7 +1031,6 @@ class Filter:
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
-        check_preview_enum("Filter.is_biome", value, MinecraftBiomeTypes)
         return Filter("is_biome", subject, operator, None, str(value))
 
     @classmethod

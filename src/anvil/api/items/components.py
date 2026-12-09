@@ -786,7 +786,7 @@ class ItemProjectile(JsonComponent):
 
     Args:
         projectile_entity (str | Entity): The entity fired as a projectile. A spawn event can be added as `"entity<event>"`.
-        minimum_critical_power (float, optional): How long the projectile must be charged to critically hit. Game default 0.
+        minimum_critical_power (float, optional): How long the projectile must be charged to critically hit. Negative values disable critical hits. Game default -1.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/itemreference/examples/itemcomponents/minecraft_projectile)
     """

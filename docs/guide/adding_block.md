@@ -2,7 +2,7 @@
 
 This guide shows how to create an **Enchanting Plus Table** block with **Anvil**. It's written for **Anvil beginners** who already understand Minecraft concepts. Each step highlights what's **necessary** versus **optional**.
 
-Every snippet on this page is taken from a project that compiles. Component arguments are **keyword-only**: write `BlockDestructibleByMining(seconds_to_destroy=1.5)`, not `BlockDestructibleByMining(1.5)`.
+Every snippet on this page is taken from a project that compiles. Component arguments are **keyword-only**: write `BlockDestructibleByMining(base_time_to_destroy=1.5)`, not `BlockDestructibleByMining(1.5)`.
 
 ---
 
@@ -61,7 +61,7 @@ block.server.components.add(
         ),
     ),
     BlockGeometry(blockbench="enchanting_plus_table"),
-    BlockDestructibleByMining(seconds_to_destroy=1.5),
+    BlockDestructibleByMining(base_time_to_destroy=1.5),
 )
 ```
 
@@ -195,7 +195,7 @@ def enchanting_plus_table():
             ),
         ),
         BlockGeometry(blockbench="enchanting_plus_table"),
-        BlockDestructibleByMining(seconds_to_destroy=1.5),
+        BlockDestructibleByMining(base_time_to_destroy=1.5),
     )
     block.client.sound_group(BlockSoundGroup.Wood)
 

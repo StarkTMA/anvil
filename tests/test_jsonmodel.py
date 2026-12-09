@@ -466,3 +466,22 @@ def test_from_json_refuses_what_the_class_does_not_write():
         _Shape.__from_json__({"kind": "box", "corners": [1]})
     with pytest.raises(TypeError):
         _Shape.__from_json__([])
+
+
+def test_from_json_restores_builder_init_false_fields():
+    class _WithBuilder(JsonObject):
+        label: str = json_field()
+        fixed: str = json_field(default="const", init=False)
+        extra: _Point | None = json_field(default=None, init=False)
+        items: list[_Point] = json_field(
+            default_factory=list, init=False, omit_default=True
+        )
+
+    rebuilt = _WithBuilder.__from_json__(
+        {"label": "ok", "fixed": "const", "extra": {"x": 2}, "items": [{"y": 3}]}
+    )
+    assert rebuilt.label == "ok"
+    assert isinstance(rebuilt.extra, _Point) and rebuilt.extra.x == 2
+    assert len(rebuilt.items) == 1 and rebuilt.items[0].y == 3
+    with pytest.raises(ValueError, match="always 'const'"):
+        _WithBuilder.__from_json__({"label": "ok", "fixed": "wrong"})

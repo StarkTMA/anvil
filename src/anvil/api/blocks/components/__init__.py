@@ -10,6 +10,7 @@ from anvil.api.blocks.components.components import (
     BlockDestructionParticles,
     BlockDisplayName,
     BlockEmbeddedVisual,
+    BlockEnchantmentPowerTransmitter,
     BlockEntity,
     BlockEntityContainer,
     BlockEntityFallOn,
@@ -19,6 +20,7 @@ from anvil.api.blocks.components.components import (
     BlockGeometry,
     BlockInstrumentSound,
     BlockItemVisual,
+    BlockJukeBoxPlaylistSource,
     BlockLeashable,
     BlockLightDampening,
     BlockLightEmission,
@@ -28,6 +30,7 @@ from anvil.api.blocks.components.components import (
     BlockMaterialInstance,
     BlockMinMaxBox,
     BlockMovable,
+    BlockNeighborChange,
     BlockPlacementFilter,
     BlockPrecipitationInteractions,
     BlockRandomOffset,
@@ -40,6 +43,7 @@ from anvil.api.blocks.components.components import (
     BlockTagComponent,
     BlockTick,
     BlockTransformation,
+    BlockVibrationProperties,
     BoneVisibility,
     ItemDisplayGuiTransform,
     ItemDisplayTransform,
@@ -53,13 +57,7 @@ from anvil.api.blocks.components.components import (
     PlacementCondition,
     VisualGeometry,
 )
-from anvil.api.blocks.components.preview import (
-    BlockClimbable,
-    BlockEnchantmentPowerTransmitter,
-    BlockJukeBoxPlaylistSource,
-    BlockNeighborChange,
-    BlockVibrationProperties,
-)
+from anvil.api.blocks.components.preview import BlockClimbable
 
 __all__ = [
     "BlockBox",

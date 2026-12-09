@@ -47,8 +47,10 @@ def test_entity_npc_schema():
 
 
 def test_entity_timer_schema():
-    timer = EntityTimer(time_down_event="explode").add_random_time_choice(
-        weight=1, value=2
+    timer = (
+        EntityTimer()
+        .set_time_down_event(event="explode")
+        .add_random_time_choice(weight=1, value=2)
     )
     schema = _check(timer)
     payload = schema["properties"]["minecraft:timer"]
@@ -63,7 +65,7 @@ def test_entity_timer_schema():
 
 def test_breedable_schema_keys_partners_by_mate():
     breedable = EntityBreedable().add_breeds_with(
-        mate_type="minecraft:cow", breed_event="become_baby"
+        mate_type="minecraft:cow", event="become_baby"
     )
     _check(breedable)
 
@@ -230,7 +232,7 @@ def test_switchable_and_collision_box_schemas():
         BlockDestructibleByExplosion(explosion_resistance=6.0),
         BlockDestructibleByMining(),
         BlockDestructibleByMining(enabled=False),
-        BlockDestructibleByMining(seconds_to_destroy=1.5),
+        BlockDestructibleByMining(base_time_to_destroy=1.5),
         BlockFlammable(),
         BlockFlammable(enabled=False),
         BlockFlammable(catch_chance_modifier=5, destroy_chance_modifier=20),
@@ -240,19 +242,18 @@ def test_switchable_and_collision_box_schemas():
         BlockCollisionBox()
         .add_box(origin=(-8, 0, -8), size=(8, 8, 8))
         .add_box(origin=(0, 0, 0), size=(8, 16, 8)),
+        BlockCollisionBox()
+        .add_box(min=(0, 0, 0), max=(16, 16, 16))
+        .add_box(min=(0, 16, 0), max=(8, 24, 8)),
     ):
         _check(component)
 
     with config.override(_PREVIEW=True, _EXPERIMENTAL=True):
-        _check(BlockCollisionBox().add_box(origin=(-8, 0, -8), size=(16, 16, 16)))
-        _check(
-            BlockCollisionBox()
-            .add_box(min=(0, 0, 0), max=(16, 16, 16))
-            .add_box(min=(0, 16, 0), max=(8, 24, 8))
-        )
         shape = VoxelShape("slab")
         shape.group("base").box((0, 0, 0), (16, 8, 16))
         _check(BlockCollisionBox().set_voxel_shape(shape))
+        _check(BlockCollisionBox().set_voxel_shape("minecraft:unit_cube"))
+        _check(BlockCollisionBox().set_voxel_shape("minecraft:empty"))
 
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(
@@ -273,10 +274,114 @@ def test_breed_partner_without_event_and_render_controller_schemas():
     from anvil.lib.jsonmodel import Identifier
 
     _check(BreedPartner(mate_type="minecraft:cow"))
-    _check(BreedPartner(mate_type="minecraft:cow", breed_event="become_baby"))
+    _check(BreedPartner(mate_type="minecraft:cow").set_breed_event(event="become_baby"))
     _check(EntityBreedable().add_breeds_with(mate_type="minecraft:cow"))
 
     rc = _RenderController("default", owner=Identifier("testns", "mob"))
     schema = _check(rc)
     assert schema["required"] == ["materials"]
     jsonschema.validate(rc.__json__(), schema, cls=jsonschema.Draft202012Validator)
+
+
+def test_actor_trigger_component_schemas():
+    from anvil.api.actors.components import (
+        EntityAIAvoidBlock,
+        EntityAIGoHome,
+        EntityAIMeleeAttack,
+        EntityAIRamAttack,
+        EntityDamageSensor,
+        EntityEquippable,
+        EntityInsideBlockNotifier,
+        EntityInteract,
+        EntityProjectile,
+        EntitySpawnEntity,
+        ProjectileDefinitionEvent,
+        ProjectileSpawnChance,
+    )
+
+    for component in (
+        EntityAIMeleeAttack().set_on_attack(event="hit").set_on_kill(event="kill"),
+        EntityAIAvoidBlock().add_on_escape(event="escaped"),
+        EntityAIRamAttack().add_on_start(event="charging"),
+        EntityAIGoHome().add_on_home(event="home").add_on_failed(event="lost"),
+        EntityDamageSensor().add_trigger(event="hurt"),
+        EntityInteract().add_interaction(event="interacted"),
+        EntityEquippable().add_slot(slot=0, on_equip_event="equipped"),
+        EntityInsideBlockNotifier().add_block(
+            block="minecraft:water", entered_block_event="wet"
+        ),
+        EntitySpawnEntity().add_entity(
+            spawn_item="minecraft:egg",
+            spawn_event="minecraft:entity_born",
+            spawn_item_event="laid",
+        ),
+        EntityProjectile().set_on_hit(
+            definition_event=ProjectileDefinitionEvent(event="boom"),
+            spawn_chance=ProjectileSpawnChance(
+                spawn_definition="minecraft:chicken"
+            ).add_on_spawn(event="minecraft:entity_born"),
+        ),
+    ):
+        _check(component)
+
+
+def test_strict_1_26_60_actor_component_schemas():
+    from anvil.api.actors.components import (
+        EntityAnnotationBreakDoor,
+        EntityAttack,
+        EntityInventory,
+        EntitySpellEffects,
+    )
+    from anvil.api.vanilla import MinecraftEffects
+    from anvil.lib.jsonmodel.enums import ContainerType, Difficulty
+
+    for component in (
+        EntityAnnotationBreakDoor(break_time=12.5, min_difficulty=Difficulty.Hard),
+        EntityAttack(
+            damage=3,
+            effect_name=MinecraftEffects.Freezing,
+            effect_duration="infinite",
+        ),
+        EntityAttack(damage=(2, 5), effect_duration=3.5),
+        EntityInventory(
+            container_type=ContainerType.Horse,
+            inventory_size=16,
+            additional_slots_per_strength=3,
+        ),
+        EntitySpellEffects(remove_effects=[MinecraftEffects.Poison]).add_effect(
+            effect=MinecraftEffects.Regeneration, duration=2.5, amplifier=1
+        ),
+    ):
+        _check(component)
+
+    attack_schema = EntityAttack.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:attack": {"damage": [2, 5]}},
+            attack_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
+
+    break_door_schema = EntityAnnotationBreakDoor.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:annotation.break_door": {"min_difficulty": "hardcore"}},
+            break_door_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
+
+    inventory_schema = EntityInventory.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:inventory": {"unknown": True}},
+            inventory_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
+
+    spell_schema = EntitySpellEffects.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:spell_effects": {"remove_effects": "poison"}},
+            spell_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
