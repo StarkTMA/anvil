@@ -631,13 +631,106 @@ def test_entity_spell_effects_names():
     from anvil.api.actors.components import EntitySpellEffects
     from anvil.api.vanilla import MinecraftEffects
 
-    spell = EntitySpellEffects(remove_effects=[MinecraftEffects.Poison]).add_effect(
-        effect=MinecraftEffects.Regeneration, duration=5
+    spell = (
+        EntitySpellEffects(remove_effects=[MinecraftEffects.Poison])
+        .add_effect(effect=MinecraftEffects.Regeneration, duration=5.5, amplifier=1)
+        .add_effect(effect=MinecraftEffects.NightVision, duration="infinite")
     )
     assert payload(spell) == {
-        "add_effects": [{"effect": "regeneration", "duration": 5}],
+        "add_effects": [
+            {"effect": "regeneration", "duration": 5.5, "amplifier": 1},
+            {"effect": "night_vision", "duration": "infinite"},
+        ],
         "remove_effects": ["poison"],
     }
+    with pytest.raises(ValueError):
+        payload(
+            EntitySpellEffects().add_effect(
+                effect=MinecraftEffects.Poison, duration=-1
+            )
+        )
+    with pytest.raises(ValueError):
+        payload(
+            EntitySpellEffects().add_effect(
+                effect=MinecraftEffects.Poison, amplifier=-1
+            )
+        )
+    with pytest.raises(TypeError):
+        payload(EntitySpellEffects(remove_effects=MinecraftEffects.Poison))
+
+
+def test_strict_1_26_60_actor_components():
+    from anvil.api.actors.components import (
+        EntityAnnotationBreakDoor,
+        EntityAttack,
+        EntityInventory,
+        EntityTransformation,
+    )
+    from anvil.api.vanilla import MinecraftEffects
+    from anvil.lib.jsonmodel.enums import ContainerType, Difficulty
+
+    # minecraft:annotation.break_door
+    assert payload(
+        EntityAnnotationBreakDoor(break_time=12.5, min_difficulty=Difficulty.Normal)
+    ) == {"break_time": 12.5, "min_difficulty": "normal"}
+    with pytest.raises(ValueError):
+        payload(EntityAnnotationBreakDoor(min_difficulty=Difficulty.Hardcore))
+    with pytest.raises(ValueError):
+        payload(EntityAnnotationBreakDoor(break_time=-1))
+
+    # minecraft:attack
+    assert payload(
+        EntityAttack(
+            damage=(2.5, 4.5),
+            effect_name=MinecraftEffects.Freezing,
+            effect_duration="infinite",
+            effect_amplifier=1,
+        )
+    ) == {
+        "damage": {"min": 2.5, "max": 4.5},
+        "effect_name": "freezing",
+        "effect_duration": "infinite",
+        "effect_amplifier": 1,
+    }
+    assert payload(EntityAttack(damage=3, effect_duration=3.5)) == {
+        "damage": 3,
+        "effect_duration": 3.5,
+    }
+    assert payload(EntityAttack()) == {}
+    with pytest.raises(ValueError):
+        payload(EntityAttack(damage=3, effect_duration=-1))
+    with pytest.raises(ValueError):
+        payload(EntityAttack(damage=3, effect_duration="forever"))
+
+    # minecraft:inventory
+    assert payload(
+        EntityInventory(
+            container_type=ContainerType.Horse,
+            inventory_size=16,
+            additional_slots_per_strength=3,
+            can_be_siphoned_from=False,
+            private=True,
+            restrict_to_owner=True,
+        )
+    ) == {
+        "additional_slots_per_strength": 3,
+        "can_be_siphoned_from": False,
+        "container_type": "horse",
+        "inventory_size": 16,
+        "private": True,
+        "restrict_to_owner": True,
+    }
+    with pytest.raises(ValueError):
+        payload(EntityInventory(additional_slots_per_strength=-1))
+    with pytest.raises(ValueError):
+        payload(EntityInventory(inventory_size=0))
+    with pytest.raises(ValueError):
+        payload(EntityInventory(container_type="barrel"))
+
+    # minecraft:transformation
+    assert payload(
+        EntityTransformation(into="minecraft:zombie", preserve_equipment=True)
+    ) == {"into": "minecraft:zombie", "preserve_equipment": True}
 
 
 def test_entity_tameable_items():

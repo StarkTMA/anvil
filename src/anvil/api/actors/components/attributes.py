@@ -10,6 +10,7 @@ from anvil.lib.jsonmodel import (
     BlockId,
     Chance,
     DespawnDistance,
+    EffectName,
     InRange,
     JsonComponent,
     JsonObject,
@@ -165,9 +166,9 @@ class EntityAttack(JsonComponent):
     """Defines an entity's melee attack damage and any additional status effects applied on hit. Typical damage values range from 3 (zombie, creeper) to 7-21 (iron golem).
 
     Args:
-        damage (float | tuple[float, float]): The damage the melee attack deals, or a `(min, max)` range of the random amount. A negative value heals the entity instead. A range is written as `{min, max}`.
+        damage (float | tuple[float, float], optional): The damage the melee attack deals, or a `(min, max)` range of the random amount. A negative value heals the entity instead. Written as a scalar or `{"min", "max"}` object (never an array). Game default `(0, 0)`.
         effect_amplifier (int, optional): Amplifier level (potion tier) of the status ailment applied to the damaged entity. Game default 0.
-        effect_duration (float, optional): Duration in seconds of the status ailment applied to the damaged entity. Game default 0.
+        effect_duration (float | Literal["infinite"], optional): Duration in seconds of the status ailment applied to the damaged entity, or `"infinite"`. Game default 0.
         effect_name (MinecraftEffects, optional): Status ailment to apply to an entity attacked by this entity's melee attack.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_attack)
@@ -175,10 +176,16 @@ class EntityAttack(JsonComponent):
 
     identifier = "minecraft:attack"
 
-    damage: Annotated[float | tuple[float, float], MinMax] = json_field()
+    damage: Annotated[float | tuple[float, float], MinMax] | None = json_field(
+        default=None
+    )
     effect_amplifier: Annotated[int, NonNegative] | None = json_field(default=None)
-    effect_duration: Annotated[float, NonNegative] | None = json_field(default=None)
-    effect_name: MinecraftEffects | None = json_field(default=None)
+    effect_duration: Annotated[float, NonNegative] | Literal["infinite"] | None = (
+        json_field(default=None)
+    )
+    effect_name: Annotated[MinecraftEffects, EffectName] | None = json_field(
+        default=None
+    )
 
 
 class EntityAttackCooldown(JsonComponent):

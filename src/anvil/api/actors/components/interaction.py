@@ -1341,7 +1341,9 @@ class EntityInventory(JsonComponent):
 
     identifier = "minecraft:inventory"
 
-    additional_slots_per_strength: int | None = json_field(default=None)
+    additional_slots_per_strength: Annotated[int, NonNegative] | None = json_field(
+        default=None
+    )
     can_be_siphoned_from: bool | None = json_field(default=None)
     container_type: ContainerType | None = json_field(default=None)
     inventory_size: Annotated[int, AtLeastOne] | None = json_field(default=None)

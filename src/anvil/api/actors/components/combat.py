@@ -296,7 +296,7 @@ class SpellEffect(JsonObject):
 
     Args:
         effect (MinecraftEffects): The effect.
-        duration (int | Literal["infinite"], optional): The duration in seconds. Game default 0.
+        duration (float | Literal["infinite"], optional): The duration in seconds, or `"infinite"`. Game default 0.
         amplifier (int, optional): The amplifier. Game default 0.
         ambient (bool, optional): Whether the effect is ambient. Game default false.
         visible (bool, optional): Whether the effect is visible. Game default true.
@@ -304,8 +304,10 @@ class SpellEffect(JsonObject):
     """
 
     effect: Annotated[MinecraftEffects, EffectName] = json_field()
-    duration: int | Literal["infinite"] | None = json_field(default=None)
-    amplifier: int | None = json_field(default=None)
+    duration: Annotated[float, NonNegative] | Literal["infinite"] | None = json_field(
+        default=None
+    )
+    amplifier: Annotated[int, NonNegative] | None = json_field(default=None)
     ambient: bool | None = json_field(default=None)
     visible: bool | None = json_field(default=None)
     display_on_screen_animation: bool | None = json_field(default=None)
@@ -967,16 +969,19 @@ class EntityAnnotationBreakDoor(JsonComponent):
     """Allows an entity to break doors, assuming that that flags set up for the component to use in navigation. Requires the entity's `navigation` component to have the parameter `can_break_doors` set to `true`.
 
     Args:
-        break_time (int, optional): The time in seconds required to break through doors. Game default 12.
-        min_difficulty (Difficulty, optional): The minimum difficulty that the world must be on for this entity to break doors. Game default hard.
+        break_time (float, optional): The time in seconds required to break through doors. Game default 12.
+        min_difficulty (Literal[Difficulty.Peaceful, Difficulty.Easy, Difficulty.Normal, Difficulty.Hard], optional): The minimum difficulty that the world must be on for this entity to break doors (`peaceful`, `easy`, `normal`, or `hard`). Game default hard.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_annotation_break_door)
     """
 
     identifier = "minecraft:annotation.break_door"
 
-    break_time: Annotated[int, NonNegative] | None = json_field(default=None)
-    min_difficulty: Difficulty | None = json_field(default=None)
+    break_time: Annotated[float, NonNegative] | None = json_field(default=None)
+    min_difficulty: (
+        Literal[Difficulty.Peaceful, Difficulty.Easy, Difficulty.Normal, Difficulty.Hard]
+        | None
+    ) = json_field(default=None)
 
 
 class EntityAnnotationOpenDoor(JsonComponent):
@@ -2237,7 +2242,7 @@ class EntitySpellEffects(JsonComponent):
         self,
         *,
         effect: MinecraftEffects,
-        duration: int | Literal["infinite"] | None = None,
+        duration: float | Literal["infinite"] | None = None,
         amplifier: int | None = None,
         ambient: bool | None = None,
         visible: bool | None = None,
@@ -2577,7 +2582,7 @@ class EntityTransformation(JsonComponent):
         drop_inventory (bool, optional): The entity drops its inventory. Game default false.
         keep_level (bool, optional): A trader keeps its level. Game default false.
         keep_owner (bool, optional): An owned entity stays owned. Game default false.
-        preserve_equipment (bool, optional): The entity keeps its equipment. Game default false.
+        preserve_equipment (bool, optional): The entity keeps its equipment, including empty equipment slots. Game default false.
         transformation_sound (list[str], optional): Level sound events played when the transformation is done, such as `remedy`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transformation)

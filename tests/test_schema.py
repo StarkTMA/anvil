@@ -323,3 +323,65 @@ def test_actor_trigger_component_schemas():
         ),
     ):
         _check(component)
+
+
+def test_strict_1_26_60_actor_component_schemas():
+    from anvil.api.actors.components import (
+        EntityAnnotationBreakDoor,
+        EntityAttack,
+        EntityInventory,
+        EntitySpellEffects,
+    )
+    from anvil.api.vanilla import MinecraftEffects
+    from anvil.lib.jsonmodel.enums import ContainerType, Difficulty
+
+    for component in (
+        EntityAnnotationBreakDoor(break_time=12.5, min_difficulty=Difficulty.Hard),
+        EntityAttack(
+            damage=3,
+            effect_name=MinecraftEffects.Freezing,
+            effect_duration="infinite",
+        ),
+        EntityAttack(damage=(2, 5), effect_duration=3.5),
+        EntityInventory(
+            container_type=ContainerType.Horse,
+            inventory_size=16,
+            additional_slots_per_strength=3,
+        ),
+        EntitySpellEffects(remove_effects=[MinecraftEffects.Poison]).add_effect(
+            effect=MinecraftEffects.Regeneration, duration=2.5, amplifier=1
+        ),
+    ):
+        _check(component)
+
+    attack_schema = EntityAttack.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:attack": {"damage": [2, 5]}},
+            attack_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
+
+    break_door_schema = EntityAnnotationBreakDoor.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:annotation.break_door": {"min_difficulty": "hardcore"}},
+            break_door_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
+
+    inventory_schema = EntityInventory.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:inventory": {"unknown": True}},
+            inventory_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
+
+    spell_schema = EntitySpellEffects.__schema__()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"minecraft:spell_effects": {"remove_effects": "poison"}},
+            spell_schema,
+            cls=jsonschema.Draft202012Validator,
+        )
