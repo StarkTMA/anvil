@@ -74,15 +74,11 @@ def test_poi_block_validation():
         _export(PoiBlock("neg_tickets", blocks=["minecraft:bell"], tickets=-1))
 
     with pytest.raises(ValueError, match="from 0 to 255"):
-        _export(
-            PoiBlock("bad_dist", blocks=["minecraft:bell"], usable_distance=256)
-        )
+        _export(PoiBlock("bad_dist", blocks=["minecraft:bell"], usable_distance=256))
 
     with pytest.raises(ValueError, match="Invalid vanilla block"):
         _export(
-            PoiBlock(
-                "bad_block", blocks=[Identifier("minecraft", "not_a_real_block")]
-            )
+            PoiBlock("bad_block", blocks=[Identifier("minecraft", "not_a_real_block")])
         )
 
 

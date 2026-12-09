@@ -24,7 +24,7 @@ class Math(Molang):
         return cls.__query__(cls, cls.handle, "atan", value)
 
     @classmethod
-    def atan2(cls, y: str, x) -> Molang:
+    def atan2(cls, y, x) -> Molang:
         return cls.__query__(cls, cls.handle, "atan2", y, x)
 
     @classmethod

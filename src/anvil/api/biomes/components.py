@@ -102,18 +102,10 @@ class OverworldSurface(Surface):
     foundation_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
         json_field()
     )
-    mid_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    top_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    sea_floor_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
+    mid_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    top_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    sea_floor_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     sea_floor_depth: Annotated[int, InRange(maximum=127)] | None = json_field(
         default=None
     )
@@ -136,12 +128,8 @@ class MesaSurface(OverworldSurface):
     """
 
     type: str = json_field(default="minecraft:mesa", init=False)
-    clay_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    hard_clay_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
+    clay_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    hard_clay_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     bryce_pillars: bool | None = json_field(default=None)
     has_forest: bool | None = json_field(default=None)
 
@@ -174,12 +162,8 @@ class CappedSurface(Surface):
     foundation_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
         json_field()
     )
-    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    beach_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
+    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    beach_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     ceiling_materials: Annotated[
         list[Annotated[str | Block | BlockDescriptor, BlockId]],
         NonEmpty,
@@ -274,20 +258,20 @@ class SurfaceAdjustmentMaterials(JsonObject):
         top_material (str | Block | BlockDescriptor, optional): The block used for the surface.
     """
 
-    foundation_material: (
-        Annotated[str | Block | BlockDescriptor, BlockId] | None
-    ) = json_field(default=None)
-    mid_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = (
+    foundation_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = (
         json_field(default=None)
     )
-    sea_floor_material: (
-        Annotated[str | Block | BlockDescriptor, BlockId] | None
-    ) = json_field(default=None)
-    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = (
+    mid_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
+        default=None
+    )
+    sea_floor_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = (
         json_field(default=None)
     )
-    top_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = (
-        json_field(default=None)
+    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
+        default=None
+    )
+    top_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
+        default=None
     )
 
 
@@ -459,9 +443,7 @@ class _BaseBiomeSurfaceBuilder(JsonComponent, abstract=True):
         *,
         noise_descriptor: NoiseDescriptor,
         noise_block_specifiers: list[NoiseBlockSpecifier],
-        non_replaceable_blocks: (
-            list[str | Block | BlockDescriptor] | None
-        ) = None,
+        non_replaceable_blocks: list[str | Block | BlockDescriptor] | None = None,
     ):
         """Places continuous bands of blocks according to a noise distribution.
 

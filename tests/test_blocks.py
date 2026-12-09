@@ -994,9 +994,7 @@ def test_preview_block_entity_fields():
     with pytest.raises(ValueError, match="Preview"):
         _export(entity)
     with config.override(_PREVIEW=True):
-        assert _export(entity) == {
-            "minecraft:block_entity": {"entity_storage": True}
-        }
+        assert _export(entity) == {"minecraft:block_entity": {"entity_storage": True}}
 
 
 def test_graduated_block_components():

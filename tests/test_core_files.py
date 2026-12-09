@@ -439,8 +439,14 @@ def test_manifest_settings():
             "name": "testns:speed",
             "text": "pack.manifest.rp.setting.dropdown_0",
             "options": [
-                {"name": "slow", "text": "pack.manifest.rp.setting.dropdown_0.option_0"},
-                {"name": "fast", "text": "pack.manifest.rp.setting.dropdown_0.option_1"},
+                {
+                    "name": "slow",
+                    "text": "pack.manifest.rp.setting.dropdown_0.option_0",
+                },
+                {
+                    "name": "fast",
+                    "text": "pack.manifest.rp.setting.dropdown_0.option_1",
+                },
             ],
             "default": "fast",
         },
@@ -461,7 +467,10 @@ def test_manifest_multiselect_setting():
             "name": "testns:biomes",
             "text": "pack.manifest.rp.setting.multiselect_0",
             "options": [
-                {"name": "hot", "text": "pack.manifest.rp.setting.multiselect_0.option_0"},
+                {
+                    "name": "hot",
+                    "text": "pack.manifest.rp.setting.multiselect_0.option_0",
+                },
                 {
                     "name": "cold",
                     "text": "pack.manifest.rp.setting.multiselect_0.option_1",
@@ -475,8 +484,14 @@ def test_manifest_multiselect_setting():
             "name": "testns:mobs",
             "text": "pack.manifest.rp.setting.multiselect_1",
             "options": [
-                {"name": "a", "text": "pack.manifest.rp.setting.multiselect_1.option_0"},
-                {"name": "b", "text": "pack.manifest.rp.setting.multiselect_1.option_1"},
+                {
+                    "name": "a",
+                    "text": "pack.manifest.rp.setting.multiselect_1.option_0",
+                },
+                {
+                    "name": "b",
+                    "text": "pack.manifest.rp.setting.multiselect_1.option_1",
+                },
             ],
             "defaults": ["a", "b"],
         },

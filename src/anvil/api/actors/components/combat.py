@@ -980,7 +980,9 @@ class EntityAnnotationBreakDoor(JsonComponent):
 
     break_time: Annotated[float, NonNegative] | None = json_field(default=None)
     min_difficulty: (
-        Literal[Difficulty.Peaceful, Difficulty.Easy, Difficulty.Normal, Difficulty.Hard]
+        Literal[
+            Difficulty.Peaceful, Difficulty.Easy, Difficulty.Normal, Difficulty.Hard
+        ]
         | None
     ) = json_field(default=None)
 

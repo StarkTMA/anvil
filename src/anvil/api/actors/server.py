@@ -187,9 +187,7 @@ class _EntityServerDescription(JsonObject):
             require_experimental(
                 f"clear_behaviors_on_component_changes (Entity [{self.identifier}])"
             )
-        self.clear_behaviors_on_component_changes = (
-            clear_behaviors_on_component_changes
-        )
+        self.clear_behaviors_on_component_changes = clear_behaviors_on_component_changes
 
         if runtime_identifier is not None:
             self.runtime_identifier = self._runtime_identifier(runtime_identifier)

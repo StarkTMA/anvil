@@ -218,4 +218,6 @@ def test_camera_listener_validation_singleton_categories_and_posix_schema_folder
 
     # Schema folder always uses POSIX forward slashes
     assert CameraPreset.__schema__()["x-anvil-file"]["folder"] == "cameras/presets"
-    assert AimAssistCategories.__schema__()["x-anvil-file"]["folder"] == "cameras/presets"
+    assert (
+        AimAssistCategories.__schema__()["x-anvil-file"]["folder"] == "cameras/presets"
+    )

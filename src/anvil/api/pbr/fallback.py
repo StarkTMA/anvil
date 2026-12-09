@@ -50,9 +50,7 @@ class _PBRFallback(JsonObject):
         self, value: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255
     ) -> None:
         """Routes RGB inputs to MER and RGBA inputs to MERS, clearing the other field."""
-        has_alpha = (
-            isinstance(value, (tuple, list)) and len(value) == 4
-        ) or (
+        has_alpha = (isinstance(value, (tuple, list)) and len(value) == 4) or (
             isinstance(value, str)
             and value.startswith("#")
             and len(value[1:]) in (4, 8)

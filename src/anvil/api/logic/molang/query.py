@@ -62,6 +62,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(queries, str):
+            raise TypeError(
+                f"Query.All takes a list of queries, got the string {str(queries)!r}."
+            )
         if len(queries) < 2:
             raise ValueError("Query.All requires at least 3 arguments.")
 
@@ -119,6 +123,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(queries, str):
+            raise TypeError(
+                f"Query.Any takes a list of queries, got the string {str(queries)!r}."
+            )
         if len(queries) < 2:
             raise ValueError("Query.Any requires at least 3 arguments.")
 
@@ -1395,6 +1403,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(item_identifiers, str):
+            raise TypeError(
+                f"Query.IsItemNameAny takes a list of item identifiers, got the string {str(item_identifiers)!r}."
+            )
         return cls.__query__(
             cls,
             cls.handle,
@@ -2685,6 +2697,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if arg1 is None and arg2 is not None:
+            raise ValueError(
+                "Query.CooldownTimeRemaining takes a slot or a cooldown name before the slot id."
+            )
         return cls.__query__(cls, cls.handle, "cooldown_time_remaining", arg1, arg2)
 
     @classmethod
@@ -2956,13 +2972,17 @@ class Query(Molang):
         return cls.__query__(cls, cls.handle, "client_max_render_distance")
 
     @classmethod
-    def LastInputModeIsAny(cls, input: InputModes) -> Molang:
+    def LastInputModeIsAny(cls, inputs: list[InputModes]) -> Molang:
         """Returns 1.0 if the last input mode is any of the specified input modes, else it returns 0.0.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
-        return cls.__query__(cls, cls.handle, "last_input_mode_is_any", input)
+        if isinstance(inputs, str):
+            raise TypeError(
+                f"Query.LastInputModeIsAny takes a list of input modes, got the string {str(inputs)!r}."
+            )
+        return cls.__query__(cls, cls.handle, "last_input_mode_is_any", *inputs)
 
     @classmethod
     def TouchOnlyAffectsHotbar(cls) -> Molang:
@@ -3098,16 +3118,21 @@ class Query(Molang):
         )
 
     @classmethod
-    def EntityBiomeHasAnyIdentifier(
-        cls, identifiers: tuple["Biome | str", ...]
-    ) -> Molang:
+    def EntityBiomeHasAnyIdentifier(cls, identifiers: "list[Biome | str]") -> Molang:
         """Takes one or more biome identifiers or Biome instances, and returns either 0 or 1 based on if the biome the entity is currently in matches any of the identifiers provided.
 
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(identifiers, str):
+            raise TypeError(
+                f"Query.EntityBiomeHasAnyIdentifier takes a list of biome identifiers, got the string {str(identifiers)!r}."
+            )
         return cls.__query__(
-            cls, cls.handle, "entity_biome_has_any_identifier", *identifiers
+            cls,
+            cls.handle,
+            "entity_biome_has_any_identifier",
+            *(str(identifier) for identifier in identifiers),
         )
 
     @classmethod
@@ -3336,7 +3361,9 @@ class Query(Molang):
         )
 
 
-class Context(Query):
+class Context(Molang):
+    """`context.<name>` values. Unlike `Query`, it only has what Minecraft defines for `context.`."""
+
     handle = "context"
 
     @classmethod

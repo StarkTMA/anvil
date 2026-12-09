@@ -106,4 +106,7 @@ def test_report_column_alignment_escaping_and_vanilla_preservation():
     assert data[3] == "Property count (1):<br/>test:rage"
 
     # Empty (header-only) section produces no flowables
-    assert collector.add_table(500.0, 700.0, "Items:", collector.dict[ReportType.ITEM]) == []
+    assert (
+        collector.add_table(500.0, 700.0, "Items:", collector.dict[ReportType.ITEM])
+        == []
+    )

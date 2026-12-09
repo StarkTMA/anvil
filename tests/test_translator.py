@@ -53,9 +53,7 @@ def test_csv_sync_preserves_manual_entries_skips_blank_rows_and_avoids_spurious_
         writer.writerow(
             {"Key": "manual.custom", "en_US": "Manual Title", "fr_FR": "Titre Manuel"}
         )
-        writer.writerow(
-            {"Key": "item.ruby.name", "en_US": "Ruby", "fr_FR": "Rubis"}
-        )
+        writer.writerow({"Key": "item.ruby.name", "en_US": "Ruby", "fr_FR": "Rubis"})
 
     with config.override(_EXPORT_TARGET="local", _ADD_STAMP=False):
         tr = AnvilTranslator()
