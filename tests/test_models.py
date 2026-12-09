@@ -263,3 +263,56 @@ def test_geometry_item_display_transforms():
     assert exported["item_display_transforms"] == {"gui": {"rotation": [30, 45, 0]}}
     copy = geometry.clone("other").item_display_transforms
     assert copy.gui is not geometry.item_display_transforms.gui
+
+
+def test_geometry_merge_is_atomic_on_collision():
+    target = Geometry("target")
+    target.bone("shared")
+
+    source = Geometry("source")
+    source.bone("unique_first")
+    source.bone("shared")
+
+    with pytest.raises(ValueError, match="Duplicate bone"):
+        target.merge(source)
+
+    assert [b.name for b in target.bones] == ["shared"]
+    assert target.find("unique_first") is None
+
+
+@pytest.mark.parametrize("factor", [0, -1, -0.5])
+def test_geometry_scale_rejects_non_positive_factor(factor):
+    geometry = _mob()
+    with pytest.raises(ValueError, match="positive"):
+        geometry.scale(factor)
+
+
+def test_animation_script_whitespace_sound_locator_and_delays():
+    animations = Animations("mob")
+    anim = animations.animation(
+        "intro",
+        start_delay="0.5",
+        loop_delay=1.25,
+        blend_weight="q.modified_move_speed",
+    )
+    anim.add_timeline(0.0, "v.a = 1;   ")
+    anim.sound(0.2, "step", locator="foot")
+
+    exported = _check(animations)["animations"]["animation.test.mob.intro"]
+    assert exported["start_delay"] == "0.5"
+    assert exported["loop_delay"] == 1.25
+    assert exported["blend_weight"] == "q.modified_move_speed"
+    assert exported["timeline"] == {"0.0": "v.a = 1;"}
+    assert exported["sound_effects"] == {"0.2": [{"effect": "step", "locator": "foot"}]}
+
+    anim_bad = animations.animation("bad_sound")
+    anim_bad.sound(0.0, "step", locator="bad\nlocator")
+    with pytest.raises(ValueError, match="Newline in sound locator"):
+        _json(anim_bad)
+
+
+@pytest.mark.parametrize("bad_name", ["Bad Name", "minecraft:table", ""])
+def test_voxel_shape_validates_identifier(bad_name):
+    with pytest.raises(ValueError):
+        VoxelShape(bad_name)
+

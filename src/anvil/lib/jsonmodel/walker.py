@@ -133,7 +133,7 @@ _JSON_TYPES = {bool: "boolean", int: "integer", float: "number", str: "string"}
 def _plain(cls: type) -> Node:
     """A bool, int, float or str. A bool is never a number; an int is a float."""
     accepted = (int, float) if cls is float else cls
-    node = _instance(
+    return _instance(
         cls,
         lambda value: (
             isinstance(value, accepted) and (cls is bool or not isinstance(value, bool))
@@ -141,36 +141,6 @@ def _plain(cls: type) -> Node:
         encode=_as_is,
         describe=lambda definitions: {"type": _JSON_TYPES[cls]},
     )
-    if cls is str:
-        check = node.check
-
-        def check_str(name: str, value: Any) -> None:
-            check(name, value)
-            check_preview_enum(name, value)
-
-        node.check = check_str
-    return node
-
-
-def check_preview_enum(name: str, value: Any, enum: type[Enum] | None = None) -> None:
-    """Refuses a preview-only member of a `PreviewStrEnum` without `features.preview`, or a
-    `BetaStrEnum` member without `features.experimental`. When `enum` is given, raw string
-    values matching a gated member are checked too."""
-    from .enums import BetaStrEnum
-
-    member = value
-    if enum is not None and not isinstance(value, Enum):
-        member = enum._value2member_map_.get(value)
-        if member is None:
-            return
-    if isinstance(member, BetaStrEnum):
-        from anvil.lib.config import require_experimental
-
-        require_experimental(f"{name} {member}")
-    if isinstance(member, Enum) and getattr(member, "_preview", False):
-        from anvil.lib.config import require_preview
-
-        require_preview(f"{name} {member}")
 
 
 def _choice(values: tuple[Any, ...], label: str, enum: type | None = None) -> Node:
@@ -181,15 +151,12 @@ def _choice(values: tuple[Any, ...], label: str, enum: type | None = None) -> No
 
     def check(name: str, value: Any) -> None:
         if enum is not None and isinstance(value, enum):
-            check_preview_enum(name, value)
             return
         for allowed in plain:
             if (
                 isinstance(value, bool) == isinstance(allowed, bool)
                 and value == allowed
             ):
-                if enum is not None:
-                    check_preview_enum(name, value, enum)
                 return
         if not isinstance(value, kinds):
             raise _type_error(name, label, value)
@@ -303,7 +270,6 @@ def _union(arms: list[Node]) -> Node:
     label = " | ".join(arm.label for arm in arms)
 
     def matching(name: str, value: Any) -> Node:
-        check_preview_enum(name, value)
         refusal: ValueError | None = None
         for arm in arms:
             try:

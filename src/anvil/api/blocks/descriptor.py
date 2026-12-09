@@ -36,3 +36,10 @@ class BlockDescriptor(JsonObject):
                 f"A block descriptor with tags cannot have states. Block descriptor "
                 f"[name={self.name}, tags={self.tags}]"
             )
+
+    def __str__(self) -> str:
+        if self.name is None:
+            raise ValueError(
+                f"BlockDescriptor without a block name cannot be converted to an identifier string. [tags={self.tags}]"
+            )
+        return str(self.name)

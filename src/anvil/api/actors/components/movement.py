@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from anvil.api.actors.entity import Entity
 from anvil.api.blocks.blocks import Block
@@ -19,12 +19,15 @@ from anvil.lib.jsonmodel import (
     JsonComponent,
     JsonObject,
     MetersPerSecond,
+    MinMax,
     NonNegative,
+    Ordered,
+    Positive,
     RangeMinMax,
-    Trigger,
     json_field,
 )
 from anvil.lib.jsonmodel.enums import (
+    FilterSubject,
     LeashSpringType,
     RideableDismountMode,
 )
@@ -232,8 +235,6 @@ class EntityBalloonable(JsonComponent):
         mass (float, optional): Mass used when computing balloon pull forces. Game default 1.
         max_distance (float, optional): Distance in blocks at which the balloon breaks. Game default 10.
         soft_distance (float, optional): Distance in blocks at which the 'spring' effect lifts it. Game default 2.
-        on_balloon (EventTrigger | str, optional): Event to run when this entity is ballooned.
-        on_unballoon (EventTrigger | str, optional): Event to run when this entity is unballooned.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_balloonable)
     """
@@ -243,10 +244,42 @@ class EntityBalloonable(JsonComponent):
     mass: Annotated[float, NonNegative] | None = json_field(default=None)
     max_distance: Annotated[float, NonNegative] | None = json_field(default=None)
     soft_distance: Annotated[float, NonNegative] | None = json_field(default=None)
-    on_balloon: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_unballoon: Annotated[EventTrigger | str, Trigger] | None = json_field(
-        default=None
-    )
+    on_balloon: EventTrigger | None = json_field(default=None, init=False)
+    on_unballoon: EventTrigger | None = json_field(default=None, init=False)
+
+    def set_on_balloon(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_balloon` trigger. Event to run when this entity is ballooned.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_balloon = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_unballoon(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_unballoon` trigger. Event to run when this entity is unballooned.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_unballoon = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
 
 class EntityBlockClimber(JsonComponent):
@@ -362,6 +395,15 @@ class EntityCanPowerJump(JsonComponent):
     """
 
     identifier = "minecraft:can_power_jump"
+
+
+class EntityCanStandOnBrittleIce(JsonComponent):
+    """Allows the entity to stand on brittle ice without breaking it.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_can_stand_on_brittle_ice)
+    """
+
+    identifier = "minecraft:can_stand_on_brittle_ice"
 
 
 class EntityCanStandOnPowderSnow(JsonComponent):
@@ -714,8 +756,6 @@ class EntityLeashable(JsonComponent):
         can_be_stolen (bool, optional): Players can leash the entity while it is leashed to another. Game default false.
         hard_distance (int, optional): Distance in blocks at which the leash stiffens. Game default 6.
         max_distance (int, optional): Distance in blocks at which the leash breaks.
-        on_leash (EventTrigger | str, optional): Event to run when the entity is leashed.
-        on_unleash (EventTrigger | str, optional): Event to run when the entity is unleashed.
         on_unleash_interact_only (bool, optional): `on_unleash` runs only when a player unleashes the entity. Game default false.
         presets (list[LeashPreset], optional): How the entity behaves while leashed; the first matching preset applies. Add more with `add_preset`.
         soft_distance (int, optional): Distance in blocks at which the spring starts pulling the entity. Game default 4.
@@ -730,12 +770,46 @@ class EntityLeashable(JsonComponent):
     can_be_stolen: bool | None = json_field(default=None)
     hard_distance: Annotated[int, NonNegative] | None = json_field(default=None)
     max_distance: Annotated[int, NonNegative] | None = json_field(default=None)
-    on_leash: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
-    on_unleash: Annotated[EventTrigger | str, Trigger] | None = json_field(default=None)
+    on_leash: EventTrigger | None = json_field(default=None, init=False)
+    on_unleash: EventTrigger | None = json_field(default=None, init=False)
     on_unleash_interact_only: bool | None = json_field(default=None)
     presets: list[LeashPreset] = json_field(default_factory=list, omit_default=True)
     soft_distance: Annotated[int, NonNegative] | None = json_field(default=None)
     unleash_on_removal: bool | None = json_field(default=None)
+
+    def set_on_leash(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_leash` trigger. Event to run when the entity is leashed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_leash = EventTrigger(event=event, filters=filters, target=target)
+        return self
+
+    def set_on_unleash(
+        self,
+        *,
+        event: str,
+        filters: Filter | None = None,
+        target: FilterSubject | None = None,
+    ) -> Self:
+        """Sets the `on_unleash` trigger. Event to run when the entity is unleashed.
+
+        Args:
+            event (str): The event to run.
+            filters (Filter, optional): Conditions for the event to run.
+            target (FilterSubject, optional): The entity the event runs on. Game default self.
+        """
+        self.on_unleash = EventTrigger(event=event, filters=filters, target=target)
+        return self
 
     def add_preset(
         self,
@@ -1122,7 +1196,7 @@ class EntityRideable(JsonComponent):
     on_rider_exit_event: Annotated[str, EventName] | None = json_field(default=None)
     passenger_max_width: Annotated[float, NonNegative] | None = json_field(default=None)
     pull_in_entities: bool | None = json_field(default=None)
-    rider_can_interact: bool | None = json_field(default=False)
+    rider_can_interact: bool | None = json_field(default=None)
     seat_count: Annotated[int, AtLeastOne] | None = json_field(default=None)
     seats: list[Seat] = json_field(default_factory=list, omit_default=True)
 
@@ -1158,6 +1232,17 @@ class EntityRideable(JsonComponent):
         return self
 
 
+class EntityRotationAlwaysFollowsHead(JsonComponent):
+    """Keeps the entity's rotation aligned with its head after look behaviors run.
+    This overrides the yaw set by movement components, so it is intended for entities that turn
+    in place.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_entity_rotation_always_follows_head)
+    """
+
+    identifier = "minecraft:entity_rotation_always_follows_head"
+
+
 class EntityRotationAxisAligned(JsonComponent):
     """Causes the entity to automatically rotate to align with the nearest cardinal direction based on its current facing direction. Combining this with the "minecraft:body_rotation_blocked" component will cause the entity's body to align with the nearest cardinal direction and remain fixed in that orientation, regardless of changes in its facing direction.
 
@@ -1174,6 +1259,35 @@ class EntityRotationLockedToVehicle(JsonComponent):
     """
 
     identifier = "minecraft:rotation_locked_to_vehicle"
+
+
+class EntitySphericalLookControl(JsonComponent):
+    """Turns the entity's head toward targets set by look behaviors along the shortest arc in
+    3D, combining upward or downward rotation (pitch) with side-to-side rotation (yaw) in a
+    single turn.
+
+    Look requests turn at the average of the pitch and yaw speeds supplied by the look behavior,
+    optionally scaled by distance. With no look request, the head keeps its current direction
+    unless its pitch is outside `pitch_limits`, in which case it returns toward the nearest
+    limit at `pitch_recovery_speed`.
+
+    Args:
+        pitch_recovery_speed (float, optional): The speed in degrees per second used to return the head's pitch within `pitch_limits` when no look request is present, from 0 to 3600. 0 disables pitch recovery. It does not limit turning toward requested targets. Game default 60.
+        reference_distance (float, optional): The distance in blocks, above 0, at or below which the look behavior's average pitch and yaw speed applies unchanged. Beyond it, the turn speed is multiplied by `reference_distance` divided by the target distance, so doubling the distance halves the speed. The distance is measured from the entity's breathing point to the requested look position, and applies only to position targets. Without it, the turn speed is not scaled by distance.
+        pitch_limits (tuple[float, float], optional): The `(min, max)` pitch in degrees, each from -90 (straight up) to 90 (straight down), min not above max. Set both to the same value for a fixed pitch. Written as `{"min", "max"}`. Game default (-90, 90).
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_spherical_look_control)
+    """
+
+    identifier = "minecraft:spherical_look_control"
+
+    pitch_recovery_speed: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None
+    )
+    reference_distance: Annotated[float, Positive] | None = json_field(default=None)
+    pitch_limits: (
+        Annotated[tuple[float, float], InRange(-90, 90), Ordered, MinMax] | None
+    ) = json_field(default=None)
 
 
 class EntityUnderwaterMovement(JsonComponent):

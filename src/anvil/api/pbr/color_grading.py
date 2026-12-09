@@ -197,7 +197,7 @@ class ColorGradingSettings(JsonFile[_ColorGradingSettingsFile]):
         """
         if not CONFIG.PBR:
             raise ValueError(
-                "Atmospherics addon requires PBR to be enabled in the config."
+                "Color grading settings require PBR to be enabled in the config."
             )
         super().__init__(
             "color_grading" if name == "default_color_grading" else name,

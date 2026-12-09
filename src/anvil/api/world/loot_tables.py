@@ -477,7 +477,7 @@ class _SpecificEnchants(JsonObject):
     function: Literal["specific_enchants"] = json_field(
         default="specific_enchants", init=False
     )
-    enchants: list[str] | list[_EnchantLevel] = json_field()
+    enchants: list[str | _EnchantLevel] = json_field()
 
 
 class _LootingEnchant(JsonObject):
@@ -754,23 +754,26 @@ class _LootFunctionBuilder:
         self._add_function(_SetPotion(id=id))
         return self
 
-    def SpecificEnchants(self, enchants: tuple[str, ...] | tuple[tuple[str, int], ...]):
+    def SpecificEnchants(
+        self,
+        enchants: str | tuple[str | tuple[str, int], ...] | list[str | tuple[str, int]],
+    ):
         """Adds these enchantments, even to items that can't normally have them. Maximum
         levels can't be exceeded.
 
         Args:
-            enchants (tuple[str, ...] | tuple[tuple[str, int], ...]): Enchantment names, or
-                `(name, level)` pairs.
+            enchants (str | Sequence[str | tuple[str, int]]): Enchantment name(s), or
+                `(name, level)` pairs (may be mixed).
         """
-        if enchants and isinstance(enchants[0], str):
-            function = _SpecificEnchants(enchants=list(enchants))
-        else:
-            function = _SpecificEnchants(
-                enchants=[
-                    _EnchantLevel(id=name, level=level) for name, level in enchants
-                ]
-            )
-        self._add_function(function)
+        items = (enchants,) if isinstance(enchants, str) else enchants
+        resolved: list[str | _EnchantLevel] = []
+        for item in items:
+            if isinstance(item, str):
+                resolved.append(item)
+            else:
+                name, level = item
+                resolved.append(_EnchantLevel(id=name, level=level))
+        self._add_function(_SpecificEnchants(enchants=resolved))
         return self
 
     def LootingEnchant(self, count: tuple[int, int]):
@@ -1012,7 +1015,7 @@ class _LootPoolEntry(JsonObject):
 
     type: Literal["item", "loot_table", "empty"] = json_field()
     name: str | None = None
-    count: int = json_field(default=1)
+    count: Annotated[int, AtLeastOne] | None = None
     weight: Annotated[int, AtLeastOne] = json_field(default=1)
     quality: int | None = None
     functions: _LootFunctions = json_field(default_factory=_LootFunctions)
@@ -1035,12 +1038,14 @@ def _new_entry(
 ) -> _LootPoolEntry:
     """An item or block entry, a loot table entry, or an empty entry for None."""
     if entry is None:
-        entry_type, name = LootPoolType.Empty, None
-    elif isinstance(entry, LootTable):
-        entry_type, name = LootPoolType.LootTable, entry.table_path
-    else:
-        entry_type, name = LootPoolType.Item, str(entry)
-    return _LootPoolEntry(type=entry_type, name=name, count=count, weight=weight)
+        return _LootPoolEntry(type=LootPoolType.Empty, name=None, weight=weight)
+    if isinstance(entry, LootTable):
+        return _LootPoolEntry(
+            type=LootPoolType.LootTable, name=entry.table_path, weight=weight
+        )
+    return _LootPoolEntry(
+        type=LootPoolType.Item, name=str(entry), count=count, weight=weight
+    )
 
 
 class _LootAlternativesEntry(JsonObject):
@@ -1111,7 +1116,10 @@ class _LootPool(JsonObject):
     )
 
     def set_tiers(
-        self, bonus_chance: float = 0.0, bonus_rolls: int = 0, initial_range: int = 0
+        self,
+        bonus_chance: float | None = None,
+        bonus_rolls: int | None = None,
+        initial_range: int | None = None,
     ) -> _LootPool:
         """Picks entries by tier.
 
@@ -1124,9 +1132,9 @@ class _LootPool(JsonObject):
             _LootPool: Self for method chaining.
         """
         self.tiers = _LootPoolTiers(
-            bonus_chance=bonus_chance or None,
-            bonus_rolls=bonus_rolls or None,
-            initial_range=initial_range or None,
+            bonus_chance=bonus_chance,
+            bonus_rolls=bonus_rolls,
+            initial_range=initial_range,
         )
         return self
 

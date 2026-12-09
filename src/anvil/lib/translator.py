@@ -1,12 +1,10 @@
 import csv
+import hashlib
 import re
 import unicodedata
 from pathlib import Path
 
 import click
-import requests
-from deep_translator import GoogleTranslator
-from deep_translator.exceptions import BaseError, RequestError, TooManyRequests
 
 from anvil.lib.config import CONFIG
 from anvil.lib.lib import AnvilIO
@@ -20,6 +18,8 @@ LANGUAGES = (
     "fr_FR",
     "fr_CA",
     "it_IT",
+    "ja_JP",
+    "ko_KR",
     "pt_BR",
     "pt_PT",
     "ru_RU",
@@ -58,28 +58,29 @@ class AnvilTranslator:
             cls._instance = super(AnvilTranslator, cls).__new__(cls)
         return cls._instance
 
+    @classmethod
+    def reset(cls) -> None:
+        """Clears the singleton instance so a fresh translator can be created."""
+        cls._instance = None
+
     def __init__(self):
         """
         Collect localization entries during compilation, merge them with
-        localization.csv, optionally fill missing translations, and export
-        Minecraft .lang files.
+        localization.csv, and export Minecraft .lang files.
         """
         if hasattr(self, "_initialized") and self._initialized:
             return
 
         self._csv_file_path = Path("localization.csv")
         self._source_language = "en_US"
-        self._translated = False
-        self.translated_languages = [self._source_language]
         self.config = CONFIG
         self._languages = list(LANGUAGES)
 
         self._runtime_entries: dict[str, str] = {}
-        self._entries: dict[str, dict[str, str | None]] = {}
-        for language in self._languages:
-            self._entries[language] = {}
+        self._entries: dict[str, dict[str, str]] = {
+            language: {} for language in self._languages
+        }
 
-        self._pending_translation_languages: set[str] = set()
         self._initialized = True
 
         self.add_localization_entry("pack.name", self.config.DISPLAY_NAME)
@@ -93,22 +94,25 @@ class AnvilTranslator:
             "pack.behaviour_description", self.config.BEHAVIOUR_DESCRIPTION
         )
 
-    def _normalize_value(self, value) -> str | None:
+    @staticmethod
+    def _normalize_value(value) -> str:
         if value is None:
-            return None
-
+            return ""
         if isinstance(value, float) and value != value:
-            return None
-
+            return ""
         return str(value)
+
+    @staticmethod
+    def _escape_lang_value(value: str) -> str:
+        """Escapes embedded line breaks so values remain single-line `.lang` entries."""
+        return value.replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n")
 
     def _read_csv_entries(
         self,
-    ) -> tuple[dict[str, dict[str, str | None]], list[str]]:
-        entries: dict[str, dict[str, str | None]] = {}
-
-        for language in self._languages:
-            entries[language] = {}
+    ) -> tuple[dict[str, dict[str, str]], list[str]]:
+        entries: dict[str, dict[str, str]] = {
+            language: {} for language in self._languages
+        }
 
         if not self._csv_file_path.exists():
             return entries, []
@@ -122,95 +126,13 @@ class AnvilTranslator:
 
             for row in reader:
                 key = self._normalize_value(row.get("Key"))
-                if key is None:
+                if not key.strip():
                     continue
 
                 for language in self._languages:
                     entries[language][key] = self._normalize_value(row.get(language))
 
         return entries, fieldnames
-
-    def _parse_language(self, language: str) -> str:
-        language = language.replace("zh_CN", "zh-CN")
-        language = language.replace("zh_TW", "zh-TW")
-        language = language.replace("nb_NO", "no").split("_")[0]
-        language = language.replace("en_US", "en")
-        language = language.replace("en_GB", "en")
-        return language
-
-    def _translate_pending_languages(self, source_keys: list[str]) -> None:
-        if not self._pending_translation_languages:
-            return
-
-        source_entries = self._entries[self._source_language]
-
-        for language in sorted(self._pending_translation_languages):
-            if language == self._source_language:
-                continue
-
-            if language not in self._entries:
-                continue
-
-            language_entries = self._entries[language]
-            keys_to_translate: list[str] = []
-            values_to_translate: list[str] = []
-
-            for key in source_keys:
-                source_value = source_entries.get(key)
-                current_value = language_entries.get(key)
-
-                if source_value is None:
-                    continue
-
-                if current_value not in (None, ""):
-                    continue
-
-                keys_to_translate.append(key)
-                values_to_translate.append(source_value)
-
-            if not values_to_translate:
-                continue
-
-            translator = GoogleTranslator(
-                source="en", target=self._parse_language(language)
-            )
-            batch_size = 50
-
-            for index in range(0, len(values_to_translate), batch_size):
-                batch_keys = keys_to_translate[index : index + batch_size]
-                batch_values = values_to_translate[index : index + batch_size]
-
-                try:
-                    translated_values = translator.translate_batch(batch_values)
-                    if not isinstance(translated_values, list):
-                        translated_values = list(batch_values)
-                    elif len(translated_values) != len(batch_values):
-                        translated_values = list(batch_values)
-                except (
-                    BaseError,
-                    RequestError,
-                    TooManyRequests,
-                    requests.RequestException,
-                ) as error:
-                    click.echo(
-                        click.style(
-                            f"[INFO]: Translation error for {language}: {error}",
-                            fg="red",
-                        )
-                    )
-                    translated_values = list(batch_values)
-
-                for key, source_value, translated_value in zip(
-                    batch_keys, batch_values, translated_values
-                ):
-                    normalized_value = self._normalize_value(translated_value)
-                    if normalized_value is None:
-                        normalized_value = source_value
-
-                    language_entries[key] = normalized_value
-
-        self._translated = True
-        self._pending_translation_languages.clear()
 
     def _write_csv(self) -> None:
         fieldnames = ["Key", *self._languages]
@@ -221,43 +143,39 @@ class AnvilTranslator:
 
             for key in self._entries[self._source_language]:
                 row = {"Key": key}
-
                 for language in self._languages:
-                    value = self._entries[language].get(key)
-                    row[language] = "" if value in (None, "") else value
-
+                    row[language] = self._entries[language].get(key, "")
                 writer.writerow(row)
 
     def _sync_csv(self) -> None:
         """
-        Open the CSV once, read its current values, merge runtime entries,
-        apply any pending translations, and write the CSV back only when
-        the row data changed.
+        Open the CSV once, read its current values, merge runtime entries
+        while preserving manual CSV entries, and write the CSV back only when
+        the headers or row data actually changed.
         """
         saved_entries, saved_fieldnames = self._read_csv_entries()
         saved_source_entries = saved_entries[self._source_language]
 
-        source_keys: list[str] = []
-        for key in saved_source_entries:
-            if key in self._runtime_entries:
-                source_keys.append(key)
-
+        source_keys: list[str] = list(saved_source_entries.keys())
         for key in self._runtime_entries:
             if key not in saved_source_entries:
                 source_keys.append(key)
 
         changed_source_keys: set[str] = set()
         for key, value in self._runtime_entries.items():
-            if saved_source_entries.get(key) != value:
+            if key in saved_source_entries and saved_source_entries[key] != value:
                 changed_source_keys.add(key)
 
-        merged_entries: dict[str, dict[str, str | None]] = {}
-        for language in self._languages:
-            merged_entries[language] = {}
+        merged_entries: dict[str, dict[str, str]] = {
+            language: {} for language in self._languages
+        }
 
         source_entries = merged_entries[self._source_language]
         for key in source_keys:
-            source_entries[key] = self._runtime_entries[key]
+            if key in self._runtime_entries:
+                source_entries[key] = self._runtime_entries[key]
+            else:
+                source_entries[key] = saved_source_entries[key]
 
         for language in self._languages:
             if language == self._source_language:
@@ -267,14 +185,12 @@ class AnvilTranslator:
             merged_language_entries = merged_entries[language]
 
             for key in source_keys:
-                value = saved_language_entries.get(key)
                 if key in changed_source_keys:
-                    value = None
-
-                merged_language_entries[key] = value
+                    merged_language_entries[key] = ""
+                else:
+                    merged_language_entries[key] = saved_language_entries.get(key, "")
 
         self._entries = merged_entries
-        self._translate_pending_languages(source_keys)
 
         needs_save = not self._csv_file_path.exists()
         if saved_fieldnames != ["Key", *self._languages]:
@@ -293,7 +209,7 @@ class AnvilTranslator:
         """
         Add or update a localization entry in the source language.
         """
-        self._runtime_entries[key] = value
+        self._runtime_entries[key] = self._normalize_value(value)
 
     def add_entries(self, entries: dict[str, str]) -> None:
         """
@@ -312,25 +228,6 @@ class AnvilTranslator:
         source_entries = self._entries.get(self._source_language, {})
         return source_entries.get(key)
 
-    def auto_translate_all(self, languages: list[str] | None = None) -> None:
-        """
-        Queue languages for translation during the next export sync.
-        """
-        if languages is None:
-            languages = self._languages
-
-        for language in languages:
-            if language == self._source_language:
-                continue
-
-            if language not in self._languages:
-                continue
-
-            self._pending_translation_languages.add(language)
-
-            if language not in self.translated_languages:
-                self.translated_languages.append(language)
-
     def format_key(self, key: str) -> str:
         """
         Format a localization key using only alphanumeric characters and dots, no starting with a digit, suitable for use in Minecraft .lang files.
@@ -346,17 +243,28 @@ class AnvilTranslator:
     def safe_key(text: str) -> str:
         """Display text as a safe snake_case key segment.
 
-        Accents are dropped, `\\n` line breaks count as spaces, and every run of characters
-        other than lowercase letters and digits becomes one `_`. A segment that would start
-        with a digit gets a leading `_`.
+        Accents are dropped, `\\n` and newline breaks count as spaces, and every run of
+        characters other than lowercase letters and digits becomes one `_`. Non-ASCII
+        characters that cannot be transliterated to ASCII (or empty slugs) receive a
+        deterministic hash suffix so distinct strings do not collide. A segment that
+        would start with a digit gets a leading `_`.
 
         Example:
             >>> AnvilTranslator.safe_key("Captain's Log\\nDay 1")
             'captain_s_log_day_1'
         """
-        text = unicodedata.normalize("NFKD", text.replace("\\n", " "))
-        text = text.encode("ascii", "ignore").decode().lower()
-        key = re.sub(r"[^a-z0-9]+", "_", text).strip("_")
+        normalized = unicodedata.normalize(
+            "NFKD", text.replace("\\n", " ").replace("\n", " ")
+        )
+        stripped = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+        has_non_ascii = any(ord(ch) >= 128 for ch in stripped)
+        ascii_text = stripped.encode("ascii", "ignore").decode().lower()
+        key = re.sub(r"[^a-z0-9]+", "_", ascii_text).strip("_")
+
+        if not key or has_non_ascii:
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+            key = f"k_{digest}" if not key else f"{key}_{digest}"
+
         return f"_{key}" if key[:1].isdigit() else key
 
     def localize(self, text: str, prefix: str, suffix: str | None = None) -> str:
@@ -374,9 +282,7 @@ class AnvilTranslator:
         self.add_localization_entry(key, text)
         return key
 
-    def _build_pack_lines(
-        self, entries: dict[str, str | None], target: str
-    ) -> list[str]:
+    def _build_pack_lines(self, entries: dict[str, str], target: str) -> list[str]:
         """
         Build the `pack.*` lines for a single pack target.
 
@@ -388,7 +294,7 @@ class AnvilTranslator:
         description_keys = set(self.PACK_DESCRIPTION_KEYS.values())
         target_description_key = self.PACK_DESCRIPTION_KEYS[target]
 
-        pack_entries: dict[str, str | None] = {}
+        pack_entries: dict[str, str] = {}
         for key, value in entries.items():
             if not key.startswith(self.PACK_PREFIX):
                 continue
@@ -409,7 +315,10 @@ class AnvilTranslator:
             sorted(key for key in pack_entries if key not in leading_keys)
         )
 
-        return [f"{key}={pack_entries[key]}" for key in ordered_keys]
+        return [
+            f"{key}={self._escape_lang_value(pack_entries[key])}"
+            for key in ordered_keys
+        ]
 
     def __export__(self) -> None:
         """
@@ -417,36 +326,51 @@ class AnvilTranslator:
         """
         self._sync_csv()
 
+        source_entries = self._entries.get(self._source_language, {})
         languages: list[str] = []
-        skipped: list[str] = []
+        partial_fallbacks: list[str] = []
 
         for lang_code in self._languages:
             entries = self._entries.get(lang_code, {})
             if not entries:
                 continue
 
-            missing_values = False
-            for value in entries.values():
-                if not value:
-                    missing_values = True
-                    break
+            if lang_code != self._source_language:
+                if not any(bool(value) for value in entries.values()):
+                    continue
 
-            if missing_values:
-                skipped.append(lang_code)
-                continue
+                missing_count = sum(
+                    1
+                    for key, value in entries.items()
+                    if not value and source_entries.get(key)
+                )
+                if missing_count:
+                    partial_fallbacks.append(f"{lang_code} ({missing_count} missing)")
+
+                effective_entries = {
+                    key: (value if value else source_entries.get(key, ""))
+                    for key, value in entries.items()
+                }
+            else:
+                effective_entries = {
+                    key: (value or "") for key, value in entries.items()
+                }
 
             languages.append(lang_code)
 
             other_entries = sorted(
                 (key, value)
-                for key, value in entries.items()
+                for key, value in effective_entries.items()
                 if not key.startswith(self.PACK_PREFIX)
             )
 
-            rp_content = self._build_pack_lines(entries, "resource")
-            rp_content.extend(f"{key}={value}" for key, value in other_entries)
-            bp_content = self._build_pack_lines(entries, "behaviour")
-            world_content = self._build_pack_lines(entries, "project")
+            rp_content = self._build_pack_lines(effective_entries, "resource")
+            rp_content.extend(
+                f"{key}={self._escape_lang_value(value)}"
+                for key, value in other_entries
+            )
+            bp_content = self._build_pack_lines(effective_entries, "behaviour")
+            world_content = self._build_pack_lines(effective_entries, "project")
 
             AnvilIO.file(
                 f"{lang_code}.lang",
@@ -469,10 +393,10 @@ class AnvilTranslator:
                     "w",
                 )
 
-        if skipped:
+        if partial_fallbacks:
             click.echo(
                 click.style(
-                    f"\r[INFO]: Skipping [{', '.join(skipped)}] - contains empty values",
+                    f"\r[INFO]: Using {self._source_language} fallback for missing entries in: {', '.join(partial_fallbacks)}",
                     fg="yellow",
                 )
             )

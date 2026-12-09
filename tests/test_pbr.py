@@ -237,14 +237,20 @@ def test_local_lighting():
     settings = LocalLighting()
     settings.add_local_light("minecraft:glowstone", [255, 200, 150], "point_light")
     settings.add_point_light("minecraft:torch", "#ffffff")
+    settings.add_static_light("minecraft:sea_lantern", "#00ffcc")
     assert _exported(settings, "minecraft:local_light_settings") == {
         "minecraft:glowstone": {
             "light_color": [255, 200, 150],
             "light_type": "point_light",
         },
-        "minecraft:torch": {"light_color": "#ffffff", "light_type": "static_light"},
+        "minecraft:torch": {"light_color": "#ffffff", "light_type": "point_light"},
+        "minecraft:sea_lantern": {
+            "light_color": "#00ffcc",
+            "light_type": "static_light",
+        },
     }
-    assert settings.lights["minecraft:torch"].light_type == "static_light"
+    assert settings.lights["minecraft:torch"].light_type == "point_light"
+    assert settings.lights["minecraft:sea_lantern"].light_type == "static_light"
     with pytest.raises(ValueError):
         settings.add_local_light("minecraft:lamp", "#fff", "spot_light")
         settings._document.__json__()
@@ -283,13 +289,20 @@ def test_pbr_fallback_checked_on_export():
 
 def test_pbr_fallback_mer_has_no_alpha():
     fallback = PBRFallback()
-    blocks = fallback._document.settings.blocks
-    blocks.set_global_metalness_emissive_roughness("#ff8000")
+    fallback.block_fallback("#ff8000")
     exported = AnvilIO._normalize_json_like(fallback._document)
     assert exported["minecraft:pbr_fallback_settings"]["blocks"] == {
         "global_metalness_emissive_roughness": [255, 128, 0]
     }
 
+    # Switching to an RGBA value automatically routes to MERS and clears MER
+    fallback.block_fallback("#ff800080")
+    exported = AnvilIO._normalize_json_like(fallback._document)
+    assert exported["minecraft:pbr_fallback_settings"]["blocks"] == {
+        "global_metalness_emissive_roughness_subsurface": [255, 128, 0, 128]
+    }
+
+    blocks = fallback._document.settings.blocks
     blocks.set_global_metalness_emissive_roughness("#ff8000ff")
     with pytest.raises(ValueError, match="alpha"):
         AnvilIO._normalize_json_like(fallback._document)
@@ -489,6 +502,7 @@ def test_textureset_vanilla_override(test_model):
     tset.set_vanilla_texture(test_model, components, subfolder="deepslate")
 
     folder = config.CONFIG.RP_PATH / "textures" / "blocks" / "deepslate"
+    assert tset._path == folder
     assert tset._blockbench._source == "blocks"
     assert tset._blockbench.textures._queued_textures == {
         "test_color": folder,
@@ -541,3 +555,74 @@ def test_textureset_pbr_enabled_export(test_model):
     tset.set_blockbench_textures(test_model, components)
     tset.__export__()
     assert len(_texture_set_files(tset)) == 1
+
+
+def test_textureset_uniform_color_idempotent_folder_and_addon_guard(test_model):
+    from anvil.api.pbr.texture_set import TextureComponents, TextureSet
+    from anvil.lib.config import ConfigPackageTarget
+
+    # Uniform hex color on color layer is preserved (not treated as a PNG) and exported
+    tset = TextureSet("solid_red", "items")
+    tset.set_item_textures(TextureComponents(color="#ff0000"))
+    assert _exported(tset, "minecraft:texture_set") == {"color": "#ff0000"}
+    tset.__export__()
+    assert len(_texture_set_files(tset)) == 1
+
+    # Calling setter twice does not double the output folder path
+    expected_path = tset._path
+    tset.set_item_textures(TextureComponents(color=(255, 0, 0, 128), mer="#00ff80"))
+    assert tset._path == expected_path
+    assert _exported(tset, "minecraft:texture_set") == {
+        "color": "#ff000080",
+        "metalness_emissive_roughness": "#00ff80",
+    }
+
+    # Blockbench texture set called twice stays idempotent too
+    bb_set = TextureSet("bb_solid", "blocks")
+    bb_set.set_blockbench_textures(test_model, TextureComponents(color="#00ff00"))
+    first_path = bb_set._path
+    bb_set.set_blockbench_textures(test_model, TextureComponents(color="#00ff00"))
+    assert bb_set._path == first_path
+
+    # ADDON packages cannot override vanilla texture sets
+    with config.override(_TARGET=ConfigPackageTarget.ADDON, NAMESPACE="test_t"):
+        with pytest.raises(ValueError, match="Overriding vanilla"):
+            TextureSet("stone", "blocks", overriding_vanilla=True)
+
+
+def test_fog_media_coefficients_hg_defaults_cubemap_and_error_messages():
+    from anvil.api.pbr.cubemap import CubeMapSettings
+
+    fog = Fog("partial")
+    fog.media_coefficients(air_scattering=[0.05, 0.05, 0.05])
+    assert _exported(fog, "minecraft:fog_settings")["volumetric"][
+        "media_coefficients"
+    ] == {"air": {"scattering": [0.05, 0.05, 0.05]}}
+
+    fog.henyey_greenstein_g(air_g=0.4)
+    assert _exported(fog, "minecraft:fog_settings")["volumetric"][
+        "henyey_greenstein_g"
+    ] == {"air": {"henyey_greenstein_g": 0.4}}
+
+    fog_defaults = Fog("hg_defaults").henyey_greenstein_g()
+    assert _exported(fog_defaults, "minecraft:fog_settings")["volumetric"][
+        "henyey_greenstein_g"
+    ] == {
+        "air": {"henyey_greenstein_g": 0.75},
+        "water": {"henyey_greenstein_g": 0.6},
+    }
+
+    cm1 = CubeMapSettings("cm_one").set_lighting()
+    cm2 = CubeMapSettings("cm_two").set_lighting()
+    assert (
+        cm1._document.settings.lighting.ambient_light_illuminance
+        is not cm2._document.settings.lighting.ambient_light_illuminance
+    )
+
+    with config.override(PBR=False):
+        with pytest.raises(ValueError, match="Color grading settings require PBR"):
+            ColorGradingSettings()
+        with pytest.raises(ValueError, match="Shadow settings require PBR"):
+            ShadowSettings()
+        with pytest.raises(ValueError, match="Water settings require PBR"):
+            WaterSettings()

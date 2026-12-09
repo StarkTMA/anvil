@@ -182,6 +182,8 @@ def test_sound_defined_again_replaces_the_first():
 def test_sound_file_must_exist():
     with pytest.raises(FileNotFoundError):
         SoundDefinition().sound_reference("x", SoundCategory.Block).add_sound("nope")
+    with pytest.raises(ValueError, match="non-empty"):
+        SoundDefinition().sound_reference("x", SoundCategory.Block).add_sound("")
 
 
 def test_music_definitions():
@@ -213,6 +215,20 @@ def test_server_sound_definitions():
         }
     ]
     assert DurationInfoMode.GameTime == "game_time"
+
+    # Redefining the same sound deduplicates instead of appending a duplicate entry
+    SoundDefinition().sound_reference(
+        "battle",
+        SoundCategory.Music,
+        server_sound=MusicInfo(duration=12.0, artist="new_me"),
+    )
+    assert _check(ServerSoundDefinition())["minecraft:server_sound_definitions"] == [
+        {
+            "sound_event_name": "testns:battle",
+            "duration_info": {"mode": "game_time", "seconds": 12.0},
+            "music_info": {"artist": "new_me"},
+        }
+    ]
 
 
 def test_server_sound_tags_have_no_whitespace():
@@ -325,14 +341,32 @@ def test_sound_events():
 
 
 def test_sound_event_variant_needs_its_variant():
+    events = SoundEvent()
     with pytest.raises(ValueError):
-        SoundEvent().add_entity_event(
+        events.add_entity_event(
             "testns:crab",
             "crab_baby",
             EntitySoundEvent.Ambient,
             SoundCategory.Hostile,
             variant_query="q.is_baby",
         )
+    assert events._changed is False
+    assert events._document.entity_sounds.entities == []
+
+
+def test_sound_events_sharing_reference_preserve_sounds():
+    events = SoundEvent()
+    first = events.add_entity_event(
+        "testns:crab", "shared_roar", EntitySoundEvent.Hurt, SoundCategory.Hostile
+    )
+    first.add_sound("mob/roar")
+    second = events.add_entity_event(
+        "testns:lobster", "shared_roar", EntitySoundEvent.Hurt, SoundCategory.Hostile
+    )
+    assert second is first
+    assert _check(SoundDefinition())["sound_definitions"]["testns:shared_roar"][
+        "sounds"
+    ] == ["sounds/testns/mob/roar"]
 
 
 def test_blocks_json():
@@ -383,30 +417,36 @@ def test_manifest_settings():
     )
 
     assert _check(ManifestRP())["settings"] == [
-        {"type": "label", "text": "pack.manifest.setting.label_0"},
+        {"type": "label", "text": "pack.manifest.rp.setting.label_0"},
         {
             "type": "toggle",
             "name": "testns:wind",
-            "text": "pack.manifest.setting.toggle_0",
+            "text": "pack.manifest.rp.setting.toggle_0",
             "default": False,
         },
         {
             "type": "slider",
             "name": "testns:chance",
-            "text": "pack.manifest.setting.slider_0",
+            "text": "pack.manifest.rp.setting.slider_0",
             "min": 0,
             "max": 100,
             "step": 5,
             "default": 20,
         },
-        {"type": "label", "text": "pack.manifest.setting.label_1"},
+        {"type": "label", "text": "pack.manifest.rp.setting.label_1"},
         {
             "type": "dropdown",
             "name": "testns:speed",
-            "text": "pack.manifest.setting.dropdown_0",
+            "text": "pack.manifest.rp.setting.dropdown_0",
             "options": [
-                {"name": "slow", "text": "pack.manifest.setting.dropdown_0.option_0"},
-                {"name": "fast", "text": "pack.manifest.setting.dropdown_0.option_1"},
+                {
+                    "name": "slow",
+                    "text": "pack.manifest.rp.setting.dropdown_0.option_0",
+                },
+                {
+                    "name": "fast",
+                    "text": "pack.manifest.rp.setting.dropdown_0.option_1",
+                },
             ],
             "default": "fast",
         },
@@ -425,24 +465,33 @@ def test_manifest_multiselect_setting():
         {
             "type": "multiselect",
             "name": "testns:biomes",
-            "text": "pack.manifest.setting.multiselect_0",
+            "text": "pack.manifest.rp.setting.multiselect_0",
             "options": [
-                {"name": "hot", "text": "pack.manifest.setting.multiselect_0.option_0"},
+                {
+                    "name": "hot",
+                    "text": "pack.manifest.rp.setting.multiselect_0.option_0",
+                },
                 {
                     "name": "cold",
-                    "text": "pack.manifest.setting.multiselect_0.option_1",
+                    "text": "pack.manifest.rp.setting.multiselect_0.option_1",
                 },
             ],
             "defaults": ["cold"],
-            "selection_text": "pack.manifest.setting.multiselect_0.selection_text",
+            "selection_text": "pack.manifest.rp.setting.multiselect_0.selection_text",
         },
         {
             "type": "multiselect",
             "name": "testns:mobs",
-            "text": "pack.manifest.setting.multiselect_1",
+            "text": "pack.manifest.rp.setting.multiselect_1",
             "options": [
-                {"name": "a", "text": "pack.manifest.setting.multiselect_1.option_0"},
-                {"name": "b", "text": "pack.manifest.setting.multiselect_1.option_1"},
+                {
+                    "name": "a",
+                    "text": "pack.manifest.rp.setting.multiselect_1.option_0",
+                },
+                {
+                    "name": "b",
+                    "text": "pack.manifest.rp.setting.multiselect_1.option_1",
+                },
             ],
             "defaults": ["a", "b"],
         },
@@ -482,6 +531,30 @@ def test_manifest_setting_names_are_unique():
     settings = ManifestBP().settings.toggle("same", "A")
     with pytest.raises(ValueError):
         settings.slider("same", "B", 0, 1, 1, 0)
+
+
+def test_manifest_rp_and_bp_settings_do_not_collide_and_validate_ids():
+    from anvil.lib.translator import AnvilTranslator
+
+    tr = AnvilTranslator()
+    tr._runtime_entries.clear()
+
+    ManifestRP().settings.toggle("opt", "RP Option")
+    ManifestBP().settings.toggle("opt", "BP Option")
+    assert tr.get_localization_value("pack.manifest.rp.setting.toggle_0") == "RP Option"
+    assert tr.get_localization_value("pack.manifest.bp.setting.toggle_0") == "BP Option"
+
+    # Invalid setting IDs are rejected by Identifier.parse
+    with pytest.raises(ValueError):
+        ManifestRP().settings.toggle("Bad ID!", "Invalid")
+    with pytest.raises(ValueError):
+        ManifestRP().settings.toggle("other:opt", "Wrong NS")
+
+    # Duplicate setting ID fails without mutating translator entries
+    before = dict(tr._runtime_entries)
+    with pytest.raises(ValueError, match="already used"):
+        ManifestRP().settings.toggle("opt", "Should Not Overwrite")
+    assert tr._runtime_entries == before
 
 
 # endregion

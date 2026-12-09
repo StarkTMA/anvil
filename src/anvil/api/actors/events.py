@@ -218,6 +218,9 @@ class _EventNode(JsonObject, abstract=True):
             unleash_others (bool, optional): Unleashes the entities the entity holds.
                 Defaults to False.
         """
+        if not unleash_self and not unleash_others:
+            self.unleash = None
+            return self
         self.unleash = _Unleash(
             unleash_self=unleash_self or None,
             unleash_others=unleash_others or None,
@@ -311,8 +314,18 @@ class _RandomizeEntry(_EventNode):
     """An option of a random pick, picked by its weight."""
 
     weight: Annotated[int, NonNegative] = json_field(default=1)
+    filters: Filter | None = None
     sequence: list[_SequenceEntry] = json_field(default_factory=list, omit_default=True)
     parent: Any = json_field(default=None, exclude=True)
+
+    def set_filters(self, filter: Filter) -> "_RandomizeEntry":
+        """Runs the option only when the filter passes.
+
+        Args:
+            filter (Filter): The filter.
+        """
+        self.filters = filter
+        return self
 
     def set_weight(self, weight: int) -> "_RandomizeEntry":
         """Sets how likely the option is, against the other options' weights.

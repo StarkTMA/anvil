@@ -129,12 +129,13 @@ class ItemTexturesObject(JsonFile[_ItemTextureFile]):
                     "textures",
                     CONFIG.NAMESPACE,
                     CONFIG.PROJECT_NAME,
-                    "actors",
+                    model._source,
                     blockbench,
                     sprite,
                 ).as_posix()
                 for sprite in sprites
             ]
+            self._sprites.pop(item_name, None)
         else:
             source = Path("assets", "textures", "items")
             for sprite in sprites:

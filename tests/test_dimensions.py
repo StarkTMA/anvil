@@ -59,6 +59,8 @@ def test_nether_is_void():
         lambda: DimensionHeight(min_y=-64, height_range=100),
         lambda: DimensionHeight(min_y=-64, height_range=2048),
         lambda: DimensionHeight(min_y=-600, height_range=384),
+        lambda: DimensionHeight(min_y=-10, height_range=384),
+        lambda: DimensionHeight(min_y=256, height_range=384),
         lambda: DimensionClouds(height=600),
     ],
 )

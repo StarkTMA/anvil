@@ -171,11 +171,17 @@ class Config:
         """
         return section in self._config
 
+    def to_dict(self) -> dict[str, Any]:
+        """Returns a deep copy of the raw config dictionary."""
+        return copy.deepcopy(self._config)
+
     def add_option(
         self,
         section: str,
         option: str,
         value: str | bool | int | float | list[str | bool | int | float],
+        *,
+        save: bool = True,
     ) -> None:
         """Sets a value in the anvilconfig.json file.
 
@@ -183,12 +189,14 @@ class Config:
             section (str): The section to set the value in.
             option (str): The option to set the value in.
             value (Any): The value to set.
+            save (bool, optional): Whether to persist immediately to disk. Defaults to True.
         """
         if not self.has_section(section):
             self.add_section(section)
 
         self._config[section][option] = value
-        self.save()
+        if save:
+            self.save()
 
     def has_option(self, section: str, option: str) -> bool:
         """Checks if an option exists in the anvilconfig.json file.
@@ -200,19 +208,25 @@ class Config:
         Returns:
             bool: True if the option exists, False otherwise.
         """
-        return option in self._config[section]
+        section_data = self._config.get(section)
+        return isinstance(section_data, dict) and option in section_data
 
-    def get_option(self, section: ConfigSection, option: ConfigOption) -> Any:
+    def get_option(
+        self, section: ConfigSection, option: ConfigOption, default: Any = MISSING
+    ) -> Any:
         """Gets a value from the anvilconfig.json file.
 
         Args:
             section (ConfigSection): The section to get the value from.
             option (ConfigOption): The option to get the value from.
+            default (Any, optional): Value returned when the section or option is missing.
 
         Returns:
             Any: The value of the option.
         """
-        return self._config[section][option]
+        if default is MISSING:
+            return self._config[section][option]
+        return self._config.get(section, {}).get(option, default)
 
 
 def _initials(project_name: str) -> str:
@@ -225,6 +239,15 @@ not `minecraft`."""
 
 PROJECT_NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,15}")
 """A project name: 1 to 16 lowercase letters, digits or `_`, starting with a letter."""
+
+
+SEMVER_PATTERN = re.compile(
+    r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)"
+    r"(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?"
+)
+"""A Semantic Versioning 2.0.0 string (https://semver.org/)."""
 
 
 def validate_namespace_project_name(
@@ -398,15 +421,19 @@ class AnvilConfig:
     Report: ReportCollector = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if len(self._RELEASE.split(".")) > 3:
+        if not isinstance(self._RELEASE, str) or not SEMVER_PATTERN.fullmatch(
+            self._RELEASE
+        ):
             raise ValueError(
-                "Invalid release version, must be in format X.X.X. Read more at https://semver.org/"
+                f"Invalid release version '{self._RELEASE}', must be a valid SemVer 2.0.0 string. Read more at https://semver.org/"
             )
         if self._TARGET not in ConfigPackageTarget:
             raise ValueError(
                 f"Invalid package target '{self._TARGET}'. Must be one of {list(ConfigPackageTarget)}."
             )
-        self._EXPORT_TARGET = resolve_export_target(self._EXPORT_TARGET).value
+        self._EXPORT_TARGET = resolve_export_target(
+            self._EXPORT_TARGET, warn=False
+        ).value
         validate_namespace_project_name(
             self.NAMESPACE, self.PROJECT_NAME, self._TARGET == ConfigPackageTarget.ADDON
         )
@@ -471,7 +498,7 @@ class AnvilConfig:
     @property
     def _COM_MOJANG(self) -> Path:
         """The `com.mojang` folder the packs are exported to."""
-        return com_mojang_path(resolve_export_target(self._EXPORT_TARGET))
+        return com_mojang_path(resolve_export_target(self._EXPORT_TARGET, warn=False))
 
     @property
     def RP_PATH(self) -> Path:
@@ -496,11 +523,13 @@ class AnvilConfig:
 CONFIG: AnvilConfig = object.__new__(AnvilConfig)
 
 
-def resolve_export_target(target: str) -> ConfigExportTarget:
+def resolve_export_target(target: str, *, warn: bool = False) -> ConfigExportTarget:
     """Validates `target` as a `ConfigExportTarget` and falls back to `local` on non-Windows.
 
     Args:
         target (str): One of `release`, `preview`, or `local`.
+        warn (bool, optional): Emit a warning when falling back to `local` on non-Windows.
+            Defaults to False so pure config construction has no console side effects.
 
     Raises:
         ValueError: When `target` is not one of the three allowed export targets.
@@ -510,13 +539,14 @@ def resolve_export_target(target: str) -> ConfigExportTarget:
         raise ValueError(f"Invalid export target '{target}'. Must be one of {allowed}.")
     resolved = ConfigExportTarget(target)
     if sys.platform != "win32" and resolved != ConfigExportTarget.LOCAL:
-        click.echo(
-            click.style(
-                f"[WARNING]: export_target '{resolved.value}' is only supported on Windows; "
-                "falling back to 'local'.",
-                fg="yellow",
+        if warn:
+            click.echo(
+                click.style(
+                    f"[WARNING]: export_target '{resolved.value}' is only supported on Windows; "
+                    "falling back to 'local'.",
+                    fg="yellow",
+                )
             )
-        )
         return ConfigExportTarget.LOCAL
     return resolved
 
@@ -652,6 +682,12 @@ def load_project() -> AnvilConfig:
         if option.default is MISSING and option.default_factory is MISSING:
             if name not in file._config.get(section, {}):
                 file.add_option(section, name, input(f"Missing '{name}': "))
+
+    raw_export_target = file.get_option(
+        ConfigSection.BUILD, ConfigOption.EXPORT_TARGET, default=None
+    )
+    if raw_export_target is not None:
+        resolve_export_target(raw_export_target, warn=True)
 
     config = AnvilConfig.from_dict(file._config)
     for option in options:

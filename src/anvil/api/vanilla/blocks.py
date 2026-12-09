@@ -143,6 +143,7 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:brick_slab",
         "minecraft:brick_stairs",
         "minecraft:brick_wall",
+        "minecraft:brittle_ice",
         "minecraft:brown_candle",
         "minecraft:brown_candle_cake",
         "minecraft:brown_carpet",
@@ -173,6 +174,11 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:cactus_flower",
         "minecraft:cake",
         "minecraft:calcite",
+        "minecraft:calcite_double_slab",
+        "minecraft:calcite_pillar",
+        "minecraft:calcite_slab",
+        "minecraft:calcite_stairs",
+        "minecraft:calcite_wall",
         "minecraft:calibrated_sculk_sensor",
         "minecraft:camera",
         "minecraft:campfire",
@@ -212,11 +218,13 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:chiseled_copper",
         "minecraft:chiseled_deepslate",
         "minecraft:chiseled_nether_bricks",
+        "minecraft:chiseled_packed_ice",
         "minecraft:chiseled_polished_blackstone",
         "minecraft:chiseled_quartz_block",
         "minecraft:chiseled_red_sandstone",
         "minecraft:chiseled_resin_bricks",
         "minecraft:chiseled_sandstone",
+        "minecraft:chiseled_soulshale",
         "minecraft:chiseled_stone_bricks",
         "minecraft:chiseled_sulfur",
         "minecraft:chiseled_tuff",
@@ -677,6 +685,8 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:horn_coral_fan",
         "minecraft:horn_coral_wall_fan",
         "minecraft:ice",
+        "minecraft:ice_crystal",
+        "minecraft:icicle",
         "minecraft:infested_chiseled_stone_bricks",
         "minecraft:infested_cobblestone",
         "minecraft:infested_cracked_stone_bricks",
@@ -932,6 +942,11 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:oxidized_double_cut_copper_slab",
         "minecraft:oxidized_lightning_rod",
         "minecraft:packed_ice",
+        "minecraft:packed_ice_brick_double_slab",
+        "minecraft:packed_ice_brick_slab",
+        "minecraft:packed_ice_brick_stairs",
+        "minecraft:packed_ice_brick_wall",
+        "minecraft:packed_ice_bricks",
         "minecraft:packed_mud",
         "minecraft:pale_hanging_moss",
         "minecraft:pale_moss_block",
@@ -1002,6 +1017,16 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:polished_blackstone_slab",
         "minecraft:polished_blackstone_stairs",
         "minecraft:polished_blackstone_wall",
+        "minecraft:polished_calcite",
+        "minecraft:polished_calcite_brick_double_slab",
+        "minecraft:polished_calcite_brick_slab",
+        "minecraft:polished_calcite_brick_stairs",
+        "minecraft:polished_calcite_brick_wall",
+        "minecraft:polished_calcite_bricks",
+        "minecraft:polished_calcite_double_slab",
+        "minecraft:polished_calcite_slab",
+        "minecraft:polished_calcite_stairs",
+        "minecraft:polished_calcite_wall",
         "minecraft:polished_cinnabar",
         "minecraft:polished_cinnabar_double_slab",
         "minecraft:polished_cinnabar_slab",
@@ -1192,6 +1217,11 @@ def vanilla_block_ids() -> list[str]:
         "minecraft:smooth_stone_slab",
         "minecraft:sniffer_egg",
         "minecraft:snow",
+        "minecraft:snow_brick_double_slab",
+        "minecraft:snow_brick_slab",
+        "minecraft:snow_brick_stairs",
+        "minecraft:snow_brick_wall",
+        "minecraft:snow_bricks",
         "minecraft:snow_layer",
         "minecraft:soul_campfire",
         "minecraft:soul_fire",
@@ -1469,44 +1499,6 @@ def vanilla_block_ids() -> list[str]:
     ]
 
 
-def preview_vanilla_block_ids() -> list[str]:
-    """The vanilla block ids of Minecraft Preview releases. They require `features.preview`
-    in anvilconfig.json."""
-    return [
-        "minecraft:brittle_ice",
-        "minecraft:calcite_double_slab",
-        "minecraft:calcite_pillar",
-        "minecraft:calcite_slab",
-        "minecraft:calcite_stairs",
-        "minecraft:calcite_wall",
-        "minecraft:chiseled_packed_ice",
-        "minecraft:chiseled_soulshale",
-        "minecraft:disc_press",
-        "minecraft:ice_crystal",
-        "minecraft:icicle",
-        "minecraft:packed_ice_brick_double_slab",
-        "minecraft:packed_ice_brick_slab",
-        "minecraft:packed_ice_brick_stairs",
-        "minecraft:packed_ice_brick_wall",
-        "minecraft:packed_ice_bricks",
-        "minecraft:polished_calcite",
-        "minecraft:polished_calcite_brick_double_slab",
-        "minecraft:polished_calcite_brick_slab",
-        "minecraft:polished_calcite_brick_stairs",
-        "minecraft:polished_calcite_brick_wall",
-        "minecraft:polished_calcite_bricks",
-        "minecraft:polished_calcite_double_slab",
-        "minecraft:polished_calcite_slab",
-        "minecraft:polished_calcite_stairs",
-        "minecraft:polished_calcite_wall",
-        "minecraft:snow_brick_double_slab",
-        "minecraft:snow_brick_slab",
-        "minecraft:snow_brick_stairs",
-        "minecraft:snow_brick_wall",
-        "minecraft:snow_bricks",
-    ]
-
-
 class MinecraftBlockTags(StrEnum):
     """Vanilla block tags."""
 
@@ -1559,3 +1551,171 @@ class MinecraftBlockTags(StrEnum):
     IsSwordItemDestructible = "minecraft:is_sword_item_destructible"
     NetheriteTierDestructible = "minecraft:netherite_tier_destructible"
     StoneTierDestructible = "minecraft:stone_tier_destructible"
+
+
+class BlockStateKeys(StrEnum):
+    """Every vanilla block state name."""
+
+    Active = "active"
+    Age = "age"
+    AgeBit = "age_bit"
+    AllowUnderwaterBit = "allow_underwater_bit"
+    AttachedBit = "attached_bit"
+    Attachment = "attachment"
+    BambooLeafSize = "bamboo_leaf_size"
+    BambooStalkThickness = "bamboo_stalk_thickness"
+    BigDripleafHead = "big_dripleaf_head"
+    BigDripleafTilt = "big_dripleaf_tilt"
+    BiteCounter = "bite_counter"
+    BlockLightLevel = "block_light_level"
+    Bloom = "bloom"
+    BooksStored = "books_stored"
+    Bottom = "bottom"
+    BrewingStandSlotABit = "brewing_stand_slot_a_bit"
+    BrewingStandSlotBBit = "brewing_stand_slot_b_bit"
+    BrewingStandSlotCBit = "brewing_stand_slot_c_bit"
+    BrushedProgress = "brushed_progress"
+    ButtonPressedBit = "button_pressed_bit"
+    CanSummon = "can_summon"
+    Candles = "candles"
+    CauldronLiquid = "cauldron_liquid"
+    ChemistryTableType = "chemistry_table_type"
+    ChiselType = "chisel_type"
+    ClusterCount = "cluster_count"
+    Color = "color"
+    ColorBit = "color_bit"
+    ComposterFillLevel = "composter_fill_level"
+    ConditionalBit = "conditional_bit"
+    CoralColor = "coral_color"
+    CoralDirection = "coral_direction"
+    CoralFanDirection = "coral_fan_direction"
+    CoralHangTypeBit = "coral_hang_type_bit"
+    CoveredBit = "covered_bit"
+    CrackedState = "cracked_state"
+    Crafting = "crafting"
+    CreakingHeartState = "creaking_heart_state"
+    Damage = "damage"
+    DeadBit = "dead_bit"
+    Deprecated = "deprecated"
+    Direction = "direction"
+    DirtType = "dirt_type"
+    DisarmedBit = "disarmed_bit"
+    DoorHingeBit = "door_hinge_bit"
+    DoublePlantType = "double_plant_type"
+    DragDown = "drag_down"
+    DripstoneThickness = "dripstone_thickness"
+    EndPortalEyeBit = "end_portal_eye_bit"
+    ExplodeBit = "explode_bit"
+    Extinguished = "extinguished"
+    FacingDirection = "facing_direction"
+    FillLevel = "fill_level"
+    FlowerType = "flower_type"
+    GroundSignDirection = "ground_sign_direction"
+    GrowingPlantAge = "growing_plant_age"
+    Growth = "growth"
+    Hanging = "hanging"
+    HeadPieceBit = "head_piece_bit"
+    Height = "height"
+    HoneyLevel = "honey_level"
+    HugeMushroomBits = "huge_mushroom_bits"
+    InWallBit = "in_wall_bit"
+    InfiniburnBit = "infiniburn_bit"
+    ItemFrameMapBit = "item_frame_map_bit"
+    ItemFramePhotoBit = "item_frame_photo_bit"
+    KelpAge = "kelp_age"
+    LeverDirection = "lever_direction"
+    LiquidDepth = "liquid_depth"
+    Lit = "lit"
+    Locked = "locked"
+    MinecraftBlockFace = "minecraft:block_face"
+    MinecraftCardinalDirection = "minecraft:cardinal_direction"
+    MinecraftConnectionDown = "minecraft:connection_down"
+    MinecraftConnectionEast = "minecraft:connection_east"
+    MinecraftConnectionNorth = "minecraft:connection_north"
+    MinecraftConnectionSouth = "minecraft:connection_south"
+    MinecraftConnectionUp = "minecraft:connection_up"
+    MinecraftConnectionWest = "minecraft:connection_west"
+    MinecraftCorner = "minecraft:corner"
+    MinecraftFacingDirection = "minecraft:facing_direction"
+    MinecraftMultiBlockPart = "minecraft:multi_block_part"
+    MinecraftSixteenWayRotation = "minecraft:sixteen_way_rotation"
+    MinecraftVerticalHalf = "minecraft:vertical_half"
+    MoisturizedAmount = "moisturized_amount"
+    MonsterEggStoneType = "monster_egg_stone_type"
+    MultiFaceDirectionBits = "multi_face_direction_bits"
+    Natural = "natural"
+    NewLeafType = "new_leaf_type"
+    NewLogType = "new_log_type"
+    NoDropBit = "no_drop_bit"
+    OccupiedBit = "occupied_bit"
+    OldLeafType = "old_leaf_type"
+    OldLogType = "old_log_type"
+    Ominous = "ominous"
+    OpenBit = "open_bit"
+    Orientation = "orientation"
+    OutputLitBit = "output_lit_bit"
+    OutputSubtractBit = "output_subtract_bit"
+    PaleMossCarpetSideEast = "pale_moss_carpet_side_east"
+    PaleMossCarpetSideNorth = "pale_moss_carpet_side_north"
+    PaleMossCarpetSideSouth = "pale_moss_carpet_side_south"
+    PaleMossCarpetSideWest = "pale_moss_carpet_side_west"
+    PersistentBit = "persistent_bit"
+    PillarAxis = "pillar_axis"
+    PortalAxis = "portal_axis"
+    PotentSulfurState = "potent_sulfur_state"
+    PoweredBit = "powered_bit"
+    PoweredShelfType = "powered_shelf_type"
+    PrismarineBlockType = "prismarine_block_type"
+    PropaguleStage = "propagule_stage"
+    RailDataBit = "rail_data_bit"
+    RailDirection = "rail_direction"
+    RedstoneEast = "redstone_east"
+    RedstoneNorth = "redstone_north"
+    RedstoneSignal = "redstone_signal"
+    RedstoneSouth = "redstone_south"
+    RedstoneWest = "redstone_west"
+    RehydrationLevel = "rehydration_level"
+    RepeaterDelay = "repeater_delay"
+    RespawnAnchorCharge = "respawn_anchor_charge"
+    Rotation = "rotation"
+    SandStoneType = "sand_stone_type"
+    SandType = "sand_type"
+    SaplingType = "sapling_type"
+    SculkSensorPhase = "sculk_sensor_phase"
+    SeaGrassType = "sea_grass_type"
+    SpongeType = "sponge_type"
+    Stability = "stability"
+    StabilityCheck = "stability_check"
+    StoneBrickType = "stone_brick_type"
+    StoneSlabType = "stone_slab_type"
+    StoneSlabType2 = "stone_slab_type_2"
+    StoneSlabType3 = "stone_slab_type_3"
+    StoneSlabType4 = "stone_slab_type_4"
+    StoneType = "stone_type"
+    StrippedBit = "stripped_bit"
+    StructureBlockType = "structure_block_type"
+    StructureVoidType = "structure_void_type"
+    SuspendedBit = "suspended_bit"
+    TallGrassType = "tall_grass_type"
+    Tip = "tip"
+    ToggleBit = "toggle_bit"
+    TopSlotBit = "top_slot_bit"
+    TorchFacingDirection = "torch_facing_direction"
+    TrialSpawnerState = "trial_spawner_state"
+    TriggeredBit = "triggered_bit"
+    TurtleEggCount = "turtle_egg_count"
+    TwistingVinesAge = "twisting_vines_age"
+    UpdateBit = "update_bit"
+    UpperBlockBit = "upper_block_bit"
+    UpsideDownBit = "upside_down_bit"
+    VaultState = "vault_state"
+    VineDirectionBits = "vine_direction_bits"
+    WallBlockType = "wall_block_type"
+    WallConnectionTypeEast = "wall_connection_type_east"
+    WallConnectionTypeNorth = "wall_connection_type_north"
+    WallConnectionTypeSouth = "wall_connection_type_south"
+    WallConnectionTypeWest = "wall_connection_type_west"
+    WallPostBit = "wall_post_bit"
+    WeepingVinesAge = "weeping_vines_age"
+    WeirdoDirection = "weirdo_direction"
+    WoodType = "wood_type"

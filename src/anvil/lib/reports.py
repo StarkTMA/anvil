@@ -2,6 +2,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -37,6 +38,7 @@ _SECTIONS: tuple[tuple[str, ReportType, dict[str, str]], ...] = (
     ("Blocks:", ReportType.BLOCK, {}),
     ("Particles:", ReportType.PARTICLE, {}),
     ("Sounds:", ReportType.SOUND, {}),
+    ("Biomes:", ReportType.BIOME, {}),
 )
 
 _TABLE_STYLE_COMMANDS: tuple[tuple, ...] = (
@@ -140,7 +142,7 @@ class ReportCollector:
     ) -> None:
         rows = self.dict[report_type]
         row = rows.setdefault(col0, ReportRow(name=col0))
-        row.vanilla = bool(vanilla)
+        row.vanilla = row.vanilla or bool(vanilla)
         for col_name, col_value in columns.items():
             row.update_column(col_name, col_value)
 
@@ -191,14 +193,21 @@ class ReportCollector:
         doc_height: float,
         section_name: str,
         rows: dict[str, ReportRow],
-        count_labels: dict[str, str] = {},
+        count_labels: dict[str, str] | None = None,
     ):
-        if not rows:
+        if len(rows) <= 1:
             return []
 
+        count_labels = count_labels or {}
         header_row, *data_rows = rows.values()
         data_rows.sort(key=lambda row: row.name.casefold())
         ordered_rows = [header_row, *data_rows]
+
+        column_keys = list(header_row.columns.keys())
+        for row in data_rows:
+            for col_name in row.columns:
+                if col_name not in column_keys:
+                    column_keys.append(col_name)
 
         table_rows: list[list[str]] = []
         highlight_rows: set[int] = set()
@@ -208,22 +217,30 @@ class ReportCollector:
                 highlight_rows.add(idx)
 
             values = []
-            for col_name, col_values in row.columns.items():
-                value_string = "<br/>".join(sorted(col_values, key=str.casefold))
+            for col_name in column_keys:
+                col_values = row.columns.get(col_name, set())
+                value_string = "<br/>".join(
+                    escape(v) for v in sorted(col_values, key=str.casefold)
+                )
                 label = count_labels.get(col_name)
                 if label and idx > 0:
-                    value_string = f"{label} ({len(col_values)}):<br/>{value_string}"
+                    escaped_label = escape(label)
+                    value_string = (
+                        f"{escaped_label} ({len(col_values)}):<br/>{value_string}"
+                        if value_string
+                        else f"{escaped_label} (0)"
+                    )
                 values.append(value_string)
-            table_rows.append([row.name, *values])
+            table_rows.append([escape(row.name), *values])
 
-        title = Paragraph(section_name, self.title_style)
+        title = Paragraph(escape(section_name), self.title_style)
         table = self._make_table(
             table_rows, doc_width, doc_height, frozenset(highlight_rows)
         )
         return [title, Spacer(1, 0.3 * cm), table, Spacer(1, 1 * cm)]
 
     def _project_info_rows(self, CONFIG) -> list[list[str]]:
-        return [
+        raw_rows = [
             ["Anvil Version", __version__],
             ["Project Name", _joined(getattr(CONFIG, "PROJECT_NAME", None))],
             ["Namespace", _joined(getattr(CONFIG, "NAMESPACE", None))],
@@ -245,12 +262,16 @@ class ReportCollector:
             ["Behavior Pack UUID", _joined(getattr(CONFIG, "_BP_UUID", None))],
             ["Pack UUID", _joined(getattr(CONFIG, "_PACK_UUID", None))],
         ]
+        return [[escape(str(label)), escape(str(value))] for label, value in raw_rows]
 
     def generate_report(self) -> None:
         from anvil.lib.config import CONFIG
 
+        output_path = Path("output", "technical_notes.pdf")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
         self.doc = SimpleDocTemplate(
-            str(Path("output", "technical_notes.pdf")),
+            str(output_path),
             pagesize=A4,
             leftMargin=1 * cm,
             rightMargin=1 * cm,
@@ -269,10 +290,10 @@ class ReportCollector:
         )
 
         self.elements = [
-            Paragraph(f"{CONFIG.DISPLAY_NAME}:", self.title_style),
-            Paragraph(f"Developed by: {CONFIG.COMPANY}", self.body_style),
+            Paragraph(f"{escape(str(CONFIG.DISPLAY_NAME))}:", self.title_style),
+            Paragraph(f"Developed by: {escape(str(CONFIG.COMPANY))}", self.body_style),
             Paragraph(
-                f'Generated with <a href="https://github.com/StarkTMA/Anvil"><u><font color="blue">StarkTMA/Anvil {__version__}</font></u></a>',
+                f'Generated with <a href="https://github.com/StarkTMA/Anvil"><u><font color="blue">StarkTMA/Anvil {escape(str(__version__))}</font></u></a>',
                 self.body_style,
             ),
             Spacer(1, 1 * cm),

@@ -32,6 +32,10 @@ class _MayNotAttachTo(JsonObject):
     sides: list[Annotated[str | Block | BlockDescriptor, BlockId]] | None = None
     diagonal: list[Annotated[str | Block | BlockDescriptor, BlockId]] | None = None
 
+    _VALID_FACES: ClassVar[frozenset[str]] = frozenset(
+        {"top", "bottom", "north", "east", "south", "west", "all", "sides", "diagonal"}
+    )
+
     def add_face(
         self,
         face: BlockFaceValues | Literal["diagonal"],
@@ -44,6 +48,10 @@ class _MayNotAttachTo(JsonObject):
             BlockFaceValues.Down: "bottom",
             BlockFaceValues.Side: "sides",
         }.get(face, str(face))
+        if key not in self._VALID_FACES:
+            raise ValueError(
+                f"Invalid attachment face '{face}'. Expected a BlockFaceValues member or one of {sorted(self._VALID_FACES)}."
+            )
         setattr(self, key, [*(getattr(self, key) or []), *_blocks(blocks)])
 
 
@@ -103,7 +111,9 @@ class _SingleBlockFeature(_Feature):
     ) -> None:
         """Adds blocks the block may be placed next to on a face."""
         if self.may_attach_to is None:
-            self.may_attach_to = _MayAttachTo()
+            self.may_attach_to = _MayAttachTo(
+                min_sides_must_attach=1, auto_rotate=False
+            )
         self.may_attach_to.add_face(face, blocks)
         self.may_attach_to.set_attach_rules(min_sides_must_attach, auto_rotate)
 
@@ -193,8 +203,8 @@ class SingleBlockFeature(Feature[_SingleBlockFeatureFile]):
         self,
         face: BlockFaceValues | Literal["diagonal"],
         blocks: Sequence[str | Block | BlockDescriptor],
-        min_sides_must_attach: int | None = 1,
-        auto_rotate: bool | None = False,
+        min_sides_must_attach: int | None = None,
+        auto_rotate: bool | None = None,
     ) -> "SingleBlockFeature":
         """Adds blocks the block may be placed next to on a face. Call it once per face.
 

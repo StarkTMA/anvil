@@ -131,7 +131,7 @@ class _BlockTraits(JsonObject):
 
         ## [Documentation reference](https://learn.microsoft.com/en-gb/minecraft/creator/reference/content/blockreference/examples/blocktraits#placement_direction-example)
         """
-        if self.multi_block is not None and traits != [
+        if self.multi_block is not None and list(traits or []) != [
             PlacementDirectionTrait.CardinalDirection
         ]:
             raise ValueError(
@@ -203,8 +203,7 @@ class _BlockTraits(JsonObject):
 
         Args:
             direction (Literal["up", "down", "north", "south", "east", "west"]): Where the
-                parts go from the first one. Horizontal directions need the experimental
-                features.
+                parts go from the first one.
             part_count (int, optional): The number of parts, in [2, 4]. Defaults to 2.
 
         Raises:
@@ -218,7 +217,7 @@ class _BlockTraits(JsonObject):
                 "multi_block cannot be used with placement_position, or connection traits."
             )
         if self.placement_direction is not None and (
-            self.placement_direction.enabled_states
+            list(self.placement_direction.enabled_states or [])
             != [PlacementDirectionTrait.CardinalDirection]
         ):
             raise ValueError(

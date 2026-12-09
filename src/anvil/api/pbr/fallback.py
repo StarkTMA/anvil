@@ -46,6 +46,22 @@ class _PBRFallback(JsonObject):
         """
         self.global_metalness_emissive_roughness_subsurface = MERS
 
+    def set_fallback(
+        self, value: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255
+    ) -> None:
+        """Routes RGB inputs to MER and RGBA inputs to MERS, clearing the other field."""
+        has_alpha = (isinstance(value, (tuple, list)) and len(value) == 4) or (
+            isinstance(value, str)
+            and value.startswith("#")
+            and len(value[1:]) in (4, 8)
+        )
+        if has_alpha:
+            self.global_metalness_emissive_roughness = None
+            self.set_global_metalness_emissive_roughness_subsurface(value)
+        else:
+            self.global_metalness_emissive_roughness_subsurface = None
+            self.set_global_metalness_emissive_roughness(value)
+
 
 class _PBRFallbackSettings(JsonObject):
     """The `minecraft:pbr_fallback_settings` object, one fallback per kind of object."""
@@ -95,51 +111,51 @@ class PBRFallback(JsonFile[_PBRFallbackFile]):
     def block_fallback(
         self, MERS: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255
     ) -> "PBRFallback":
-        """Sets the fallback MERS (Metalness, Emissive, Roughness, Subsurface) values for blocks that do not have PBR textures.
+        """Sets the fallback MER (RGB) or MERS (RGBA) values for blocks without PBR textures.
 
         Args:
-            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): The MERS values as a color in any format, written as four whole numbers from 0 to 255.
+            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): A 3-channel color writes
+                `global_metalness_emissive_roughness`; a 4-channel color writes
+                `global_metalness_emissive_roughness_subsurface`.
         """
-        self._document.settings.blocks.set_global_metalness_emissive_roughness_subsurface(
-            MERS
-        )
+        self._document.settings.blocks.set_fallback(MERS)
         return self
 
     def actors_fallback(
         self, MERS: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255
     ) -> "PBRFallback":
-        """Sets the fallback MERS (Metalness, Emissive, Roughness, Subsurface) values for actors that do not have PBR textures.
+        """Sets the fallback MER (RGB) or MERS (RGBA) values for actors without PBR textures.
 
         Args:
-            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): The MERS values as a color in any format, written as four whole numbers from 0 to 255.
+            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): A 3-channel color writes
+                `global_metalness_emissive_roughness`; a 4-channel color writes
+                `global_metalness_emissive_roughness_subsurface`.
         """
-        self._document.settings.actors.set_global_metalness_emissive_roughness_subsurface(
-            MERS
-        )
+        self._document.settings.actors.set_fallback(MERS)
         return self
 
     def particles_fallback(
         self, MERS: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255
     ) -> "PBRFallback":
-        """Sets the fallback MERS (Metalness, Emissive, Roughness, Subsurface) values for particles that do not have PBR textures.
+        """Sets the fallback MER (RGB) or MERS (RGBA) values for particles without PBR textures.
 
         Args:
-            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): The MERS values as a color in any format, written as four whole numbers from 0 to 255.
+            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): A 3-channel color writes
+                `global_metalness_emissive_roughness`; a 4-channel color writes
+                `global_metalness_emissive_roughness_subsurface`.
         """
-        self._document.settings.particles.set_global_metalness_emissive_roughness_subsurface(
-            MERS
-        )
+        self._document.settings.particles.set_fallback(MERS)
         return self
 
     def items_fallback(
         self, MERS: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255
     ) -> "PBRFallback":
-        """Sets the fallback MERS (Metalness, Emissive, Roughness, Subsurface) values for items that do not have PBR textures.
+        """Sets the fallback MER (RGB) or MERS (RGBA) values for items without PBR textures.
 
         Args:
-            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): The MERS values as a color in any format, written as four whole numbers from 0 to 255.
+            MERS (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): A 3-channel color writes
+                `global_metalness_emissive_roughness`; a 4-channel color writes
+                `global_metalness_emissive_roughness_subsurface`.
         """
-        self._document.settings.items.set_global_metalness_emissive_roughness_subsurface(
-            MERS
-        )
+        self._document.settings.items.set_fallback(MERS)
         return self

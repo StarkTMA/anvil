@@ -36,7 +36,7 @@ Run the test suite before every push:
 python -m pytest tests/
 ```
 
-To try a change in a real project, run `anvil init` in an empty folder, then `anvil build`.
+To try a change in a real project, run `anvil init <namespace> <project_name>`, enter the generated folder, and run `anvil build`.
 
 ## Branches
 

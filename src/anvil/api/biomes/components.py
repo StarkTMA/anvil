@@ -73,7 +73,7 @@ class NoiseBlockSpecifier(JsonObject):
     range: Annotated[tuple[float, float], InRange(-1.0, 1.0), MinMax] | None = (
         json_field(default=None)
     )
-    block: Annotated[Identifier | Block | BlockDescriptor, BlockId] = json_field()
+    block: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
 
     def __validate__(self) -> None:
         if self.threshold is None and self.range is None:
@@ -99,21 +99,13 @@ class OverworldSurface(Surface):
     """
 
     type: str = json_field(default="minecraft:overworld", init=False)
-    foundation_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
+    foundation_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
         json_field()
     )
-    mid_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    top_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    sea_floor_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    sea_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
+    mid_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    top_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    sea_floor_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     sea_floor_depth: Annotated[int, InRange(maximum=127)] | None = json_field(
         default=None
     )
@@ -136,12 +128,8 @@ class MesaSurface(OverworldSurface):
     """
 
     type: str = json_field(default="minecraft:mesa", init=False)
-    clay_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    hard_clay_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
+    clay_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    hard_clay_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     bryce_pillars: bool | None = json_field(default=None)
     has_forest: bool | None = json_field(default=None)
 
@@ -171,21 +159,17 @@ class CappedSurface(Surface):
     """
 
     type: str = json_field(default="minecraft:capped", init=False)
-    foundation_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
+    foundation_material: Annotated[str | Block | BlockDescriptor, BlockId] = (
         json_field()
     )
-    sea_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
-    beach_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = (
-        json_field()
-    )
+    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
+    beach_material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     ceiling_materials: Annotated[
-        list[Annotated[Identifier | Block | BlockDescriptor, BlockId]],
+        list[Annotated[str | Block | BlockDescriptor, BlockId]],
         NonEmpty,
     ] = json_field()
     floor_materials: Annotated[
-        list[Annotated[Identifier | Block | BlockDescriptor, BlockId]],
+        list[Annotated[str | Block | BlockDescriptor, BlockId]],
         NonEmpty,
     ] = json_field()
 
@@ -211,7 +195,7 @@ class NoiseGradientSurface(Surface):
         json_field()
     )
     non_replaceable_blocks: (
-        list[Annotated[Identifier | Block | BlockDescriptor, BlockId]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockId]] | None
     ) = json_field(default=None)
 
 
@@ -226,7 +210,7 @@ class SteepMaterialAdjustment(JsonObject):
         west_slopes (bool, optional): Enable for west-facing slopes. Defaults to None.
     """
 
-    material: Annotated[Identifier | Block | BlockDescriptor, BlockId] = json_field()
+    material: Annotated[str | Block | BlockDescriptor, BlockId] = json_field()
     north_slopes: bool | None = json_field(default=None)
     south_slopes: bool | None = json_field(default=None)
     east_slopes: bool | None = json_field(default=None)
@@ -274,20 +258,20 @@ class SurfaceAdjustmentMaterials(JsonObject):
         top_material (str | Block | BlockDescriptor, optional): The block used for the surface.
     """
 
-    foundation_material: (
-        Annotated[Identifier | Block | BlockDescriptor, BlockId] | None
-    ) = json_field(default=None)
-    mid_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] | None = (
+    foundation_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = (
         json_field(default=None)
     )
-    sea_floor_material: (
-        Annotated[Identifier | Block | BlockDescriptor, BlockId] | None
-    ) = json_field(default=None)
-    sea_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] | None = (
+    mid_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
+        default=None
+    )
+    sea_floor_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = (
         json_field(default=None)
     )
-    top_material: Annotated[Identifier | Block | BlockDescriptor, BlockId] | None = (
-        json_field(default=None)
+    sea_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
+        default=None
+    )
+    top_material: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
+        default=None
     )
 
 
@@ -339,11 +323,11 @@ class _BaseBiomeSurfaceBuilder(JsonComponent, abstract=True):
     def set_overworld_builder(
         self,
         *,
-        foundation_material: Identifier | Block | BlockDescriptor,
-        mid_material: Identifier | Block | BlockDescriptor,
-        sea_floor_material: Identifier | Block | BlockDescriptor,
-        sea_material: Identifier | Block | BlockDescriptor,
-        top_material: Identifier | Block | BlockDescriptor,
+        foundation_material: str | Block | BlockDescriptor,
+        mid_material: str | Block | BlockDescriptor,
+        sea_floor_material: str | Block | BlockDescriptor,
+        sea_material: str | Block | BlockDescriptor,
+        top_material: str | Block | BlockDescriptor,
         sea_floor_depth: int | None = None,
     ):
         """Controls the blocks used for the default Minecraft Overworld terrain generation."""
@@ -360,11 +344,11 @@ class _BaseBiomeSurfaceBuilder(JsonComponent, abstract=True):
     def set_frozen_ocean_builder(
         self,
         *,
-        foundation_material: Identifier | Block | BlockDescriptor,
-        mid_material: Identifier | Block | BlockDescriptor,
-        sea_floor_material: Identifier | Block | BlockDescriptor,
-        sea_material: Identifier | Block | BlockDescriptor,
-        top_material: Identifier | Block | BlockDescriptor,
+        foundation_material: str | Block | BlockDescriptor,
+        mid_material: str | Block | BlockDescriptor,
+        sea_floor_material: str | Block | BlockDescriptor,
+        sea_material: str | Block | BlockDescriptor,
+        top_material: str | Block | BlockDescriptor,
         sea_floor_depth: int | None = None,
     ):
         """Similar to overworld_surface. Adds icebergs."""
@@ -381,13 +365,13 @@ class _BaseBiomeSurfaceBuilder(JsonComponent, abstract=True):
     def set_mesa_builder(
         self,
         *,
-        clay_material: Identifier | Block | BlockDescriptor,
-        foundation_material: Identifier | Block | BlockDescriptor,
-        hard_clay_material: Identifier | Block | BlockDescriptor,
-        mid_material: Identifier | Block | BlockDescriptor,
-        sea_floor_material: Identifier | Block | BlockDescriptor,
-        sea_material: Identifier | Block | BlockDescriptor,
-        top_material: Identifier | Block | BlockDescriptor,
+        clay_material: str | Block | BlockDescriptor,
+        foundation_material: str | Block | BlockDescriptor,
+        hard_clay_material: str | Block | BlockDescriptor,
+        mid_material: str | Block | BlockDescriptor,
+        sea_floor_material: str | Block | BlockDescriptor,
+        sea_material: str | Block | BlockDescriptor,
+        top_material: str | Block | BlockDescriptor,
         bryce_pillars: bool | None = None,
         has_forest: bool | None = None,
         sea_floor_depth: int | None = None,
@@ -410,11 +394,11 @@ class _BaseBiomeSurfaceBuilder(JsonComponent, abstract=True):
     def set_swamp_builder(
         self,
         *,
-        foundation_material: Identifier | Block | BlockDescriptor,
-        mid_material: Identifier | Block | BlockDescriptor,
-        sea_floor_material: Identifier | Block | BlockDescriptor,
-        sea_material: Identifier | Block | BlockDescriptor,
-        top_material: Identifier | Block | BlockDescriptor,
+        foundation_material: str | Block | BlockDescriptor,
+        mid_material: str | Block | BlockDescriptor,
+        sea_floor_material: str | Block | BlockDescriptor,
+        sea_material: str | Block | BlockDescriptor,
+        top_material: str | Block | BlockDescriptor,
         sea_floor_depth: int | None = None,
         max_puddle_depth_below_sea_level: int | None = None,
     ):
@@ -433,11 +417,11 @@ class _BaseBiomeSurfaceBuilder(JsonComponent, abstract=True):
     def set_capped_builder(
         self,
         *,
-        beach_material: Identifier | Block | BlockDescriptor,
-        ceiling_materials: list[Identifier | Block | BlockDescriptor],
-        floor_materials: list[Identifier | Block | BlockDescriptor],
-        foundation_material: Identifier | Block | BlockDescriptor,
-        sea_material: Identifier | Block | BlockDescriptor,
+        beach_material: str | Block | BlockDescriptor,
+        ceiling_materials: list[str | Block | BlockDescriptor],
+        floor_materials: list[str | Block | BlockDescriptor],
+        foundation_material: str | Block | BlockDescriptor,
+        sea_material: str | Block | BlockDescriptor,
     ):
         """Generates surface on blocks with non-solid blocks above or below."""
         self.builder = CappedSurface(
@@ -459,9 +443,7 @@ class _BaseBiomeSurfaceBuilder(JsonComponent, abstract=True):
         *,
         noise_descriptor: NoiseDescriptor,
         noise_block_specifiers: list[NoiseBlockSpecifier],
-        non_replaceable_blocks: (
-            list[Identifier | Block | BlockDescriptor] | None
-        ) = None,
+        non_replaceable_blocks: list[str | Block | BlockDescriptor] | None = None,
     ):
         """Places continuous bands of blocks according to a noise distribution.
 
@@ -500,6 +482,15 @@ class BiomeClimate(JsonComponent):
     snow_accumulation: Annotated[list[float], Length(2, 2), Chance] | None = json_field(
         default=None
     )
+
+    def __validate__(self) -> None:
+        if (
+            self.snow_accumulation is not None
+            and self.snow_accumulation[0] > self.snow_accumulation[1]
+        ):
+            raise ValueError(
+                f"snow_accumulation min ({self.snow_accumulation[0]}) must be <= max ({self.snow_accumulation[1]})."
+            )
 
 
 class BiomeCreatureSpawnProbability(JsonComponent):
@@ -577,7 +568,7 @@ class BiomeMountainParameters(JsonComponent):
     def set_steep_material_adjustment(
         self,
         *,
-        material: Identifier | Block | BlockDescriptor,
+        material: str | Block | BlockDescriptor,
         north_slopes: bool | None = None,
         south_slopes: bool | None = None,
         east_slopes: bool | None = None,
@@ -643,7 +634,7 @@ class BiomeNoiseGradient(JsonComponent):
         default_factory=list, omit_default=True
     )
     non_replaceable_blocks: (
-        list[Annotated[Identifier | Block | BlockDescriptor, BlockId]] | None
+        list[Annotated[str | Block | BlockDescriptor, BlockId]] | None
     ) = json_field(default=None)
 
     def set_type(
@@ -679,7 +670,7 @@ class BiomeNoiseGradient(JsonComponent):
         return self
 
     def set_non_replaceable_blocks(
-        self, *, blocks: list[Identifier | Block | BlockDescriptor]
+        self, *, blocks: list[str | Block | BlockDescriptor]
     ):
         """Sets the list of blocks that the surface builder is not allowed to replace."""
         self.non_replaceable_blocks = list(blocks)
@@ -821,11 +812,11 @@ class BiomeSurfaceMaterialAdjustments(JsonComponent):
         height_range: tuple[float | str, float | str] | None = None,
         noise_frequency_scale: float | None = None,
         noise_range: tuple[float, float] | None = None,
-        foundation_material: Identifier | Block | BlockDescriptor | None = None,
-        mid_material: Identifier | Block | BlockDescriptor | None = None,
-        sea_floor_material: Identifier | Block | BlockDescriptor | None = None,
-        sea_material: Identifier | Block | BlockDescriptor | None = None,
-        top_material: Identifier | Block | BlockDescriptor | None = None,
+        foundation_material: str | Block | BlockDescriptor | None = None,
+        mid_material: str | Block | BlockDescriptor | None = None,
+        sea_floor_material: str | Block | BlockDescriptor | None = None,
+        sea_material: str | Block | BlockDescriptor | None = None,
+        top_material: str | Block | BlockDescriptor | None = None,
     ):
         """Adds an adjustment. See `SurfaceMaterialAdjustment` and `SurfaceAdjustmentMaterials` for the parameters."""
         self.adjustments.append(

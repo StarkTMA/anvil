@@ -3,6 +3,7 @@ behavior pack and `animation_controllers/<actor>.rp_ac.json` in the resource pac
 controller is a state machine; each state runs animations and Molang, and moves to another
 state when a condition is true."""
 
+import re
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Self, overload
 
 from anvil.api.actors.animations import _bp_command
@@ -139,18 +140,30 @@ class _BPControllerState(_ControllerState):
         return self
 
 
+_MOLANG_ASSIGN_TARGET = re.compile(
+    r"(?:v|variable|t|temp|c|context)\.[A-Za-z_][A-Za-z0-9_.]*"
+)
+
+
 def _rp_molang(args: tuple, state: str) -> list[str]:
-    if len(args) == 2:
-        commands = [f"{args[0]}={args[1]}"]
+    if (
+        len(args) == 2
+        and isinstance(args[0], str)
+        and _MOLANG_ASSIGN_TARGET.fullmatch(args[0].strip())
+        and (
+            not isinstance(args[1], str) or ("=" not in args[1] and ";" not in args[1])
+        )
+    ):
+        commands = [f"{args[0].strip()}={args[1]}"]
     else:
-        commands = [str(command) for command in args]
+        commands = [str(command).strip() for command in args]
     for command in commands:
         if not any(command.startswith(prefix) for prefix in Molang.prefixes):
             raise ValueError(
                 f"Invalid command '{command}'. Only Molang is allowed. Resource Pack "
                 f"Controller State [{state}]"
             )
-    return [f"{command};" for command in commands]
+    return [f"{command.rstrip(';')};" for command in commands]
 
 
 class _RPControllerState(_ControllerState):
@@ -294,6 +307,11 @@ class _AnimationController(JsonObject, abstract=True):
 
     def __validate__(self) -> None:
         names = {state.name for state in self.states}
+        if names and self.initial_state not in names:
+            raise ValueError(
+                f"Initial state '{self.initial_state}' is not defined in states "
+                f"{sorted(names)}. {self._side} Animation Controller [{self.identifier}]."
+            )
         for state in self.states:
             for transition in state.transitions or []:
                 if transition.name not in names:

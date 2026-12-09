@@ -10,15 +10,14 @@ from anvil.api.vanilla import (
 )
 from anvil.lib.jsonmodel import Identifier, preview
 from anvil.lib.jsonmodel.enums import (
+    DamageCause,
     Difficulty,
     FilterEquipmentDomain,
     FilterOperation,
     FilterSubject,
     PlayerAbilities,
-    Slots,
     Weather,
 )
-from anvil.lib.jsonmodel.walker import check_preview_enum
 
 if TYPE_CHECKING:
     from anvil.api.biomes.biomes import Biome
@@ -173,7 +172,7 @@ class Filter:
             subject (FilterSubject, optional): Subject to test the value against. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use in testing. Defaults to FilterOperation.Equals.
         """
-        return Filter("all_slots_empty", subject, operator, None, value)
+        return Filter("any_slot_empty", subject, operator, None, value)
 
     @classmethod
     def bool_property(
@@ -337,7 +336,7 @@ class Filter:
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
         """Checks if the entity is in a biome with all of the specified tags."""
-        return Filter("has_all_biome_tag", subject, operator, None, values)
+        return Filter("has_all_biome_tags", subject, operator, None, values)
 
     @classmethod
     def has_any_biome_tags(
@@ -424,33 +423,33 @@ class Filter:
     def has_damaged_equipment(
         cls,
         value: str,
-        domain: FilterEquipmentDomain,
-        *,
-        subject: FilterSubject = FilterSubject.Self,
-        operator: FilterOperation = FilterOperation.Equals,
-    ) -> "Filter":
-        return Filter("has_damaged_equipment", subject, operator, domain, value)
-
-    @classmethod
-    def has_damage(
-        cls,
-        value: bool,
-        *,
-        subject: FilterSubject = FilterSubject.Self,
-        operator: FilterOperation = FilterOperation.Equals,
-    ) -> "Filter":
-        return Filter("has_damage", subject, operator, None, value)
-
-    @classmethod
-    def has_equipment(
-        cls,
-        value: int,
         domain: FilterEquipmentDomain = FilterEquipmentDomain.Any,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
-        return Filter("has_equipment", subject, operator, domain, value)
+        return Filter("has_damaged_equipment", subject, operator, domain, str(value))
+
+    @classmethod
+    def has_damage(
+        cls,
+        value: DamageCause | str,
+        *,
+        subject: FilterSubject = FilterSubject.Self,
+        operator: FilterOperation = FilterOperation.Equals,
+    ) -> "Filter":
+        return Filter("has_damage", subject, operator, None, str(value))
+
+    @classmethod
+    def has_equipment(
+        cls,
+        value: str,
+        domain: FilterEquipmentDomain = FilterEquipmentDomain.Any,
+        *,
+        subject: FilterSubject = FilterSubject.Self,
+        operator: FilterOperation = FilterOperation.Equals,
+    ) -> "Filter":
+        return Filter("has_equipment", subject, operator, domain, str(value))
 
     @classmethod
     def has_equipment_tag(
@@ -461,7 +460,7 @@ class Filter:
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
-        return Filter("has_equipment", subject, operator, domain, value)
+        return Filter("has_equipment_tag", subject, operator, domain, value)
 
     @classmethod
     def has_mob_effect(
@@ -495,7 +494,6 @@ class Filter:
                 raise ValueError(
                     f"Filter.has_mob_effect requires a MinecraftEffects member, got {value!r}."
                 ) from None
-        check_preview_enum("Filter.has_mob_effect", value, MinecraftEffects)
         return Filter(
             "has_mob_effect",
             subject,
@@ -714,7 +712,7 @@ class Filter:
     @classmethod
     def in_block(
         cls,
-        value: str,
+        value: str | Block | BlockDescriptor,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -722,7 +720,7 @@ class Filter:
         """Returns true when the subject entity is inside a specified Block type.
 
         Args:
-            value (str): Block identifier (e.g., "minecraft:water", "minecraft:lava")
+            value (str | Block | BlockDescriptor): Block identifier or descriptor (e.g., "minecraft:water", "minecraft:lava")
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
 
@@ -736,7 +734,7 @@ class Filter:
         References:
             https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/in_block
         """
-        return Filter("in_block", subject, operator, None, value)
+        return Filter("in_block", subject, operator, None, str(value))
 
     @classmethod
     def in_caravan(
@@ -1033,7 +1031,6 @@ class Filter:
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
     ) -> "Filter":
-        check_preview_enum("Filter.is_biome", value, MinecraftBiomeTypes)
         return Filter("is_biome", subject, operator, None, str(value))
 
     @classmethod
@@ -1212,7 +1209,8 @@ class Filter:
     @classmethod
     def is_game_rule(
         cls,
-        value: str,
+        domain: str,
+        value: bool = True,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -1220,7 +1218,8 @@ class Filter:
         """Tests whether a named game rule is active.
 
         Args:
-            value (str): Game rule name (e.g., "doMobSpawning", "keepInventory")
+            domain (str): Game rule name (e.g., "doMobSpawning", "keepInventory")
+            value (bool, optional): Expected boolean value of the game rule. Defaults to True.
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
 
@@ -1233,7 +1232,7 @@ class Filter:
         References:
             https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_game_rule
         """
-        return Filter("is_game_rule", subject, operator, None, value)
+        return Filter("is_game_rule", subject, operator, domain, value)
 
     @classmethod
     def is_humid(
@@ -1456,7 +1455,7 @@ class Filter:
     @classmethod
     def is_owner(
         cls,
-        value: str,
+        value: bool = True,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -2025,7 +2024,7 @@ class Filter:
     @classmethod
     def owner_distance(
         cls,
-        value: int,
+        value: float,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -2107,7 +2106,7 @@ class Filter:
     @classmethod
     def target_distance(
         cls,
-        value: int,
+        value: float,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -2153,7 +2152,7 @@ class Filter:
     @classmethod
     def weather(
         cls,
-        value: Weather,
+        value: Weather | str,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -2161,7 +2160,7 @@ class Filter:
         """Tests the current weather in the dimension against a provided weather value.
 
         Args:
-            value (str): Weather type ("clear", "rain", "thunder")
+            value (Weather | str): Weather type ("clear", "rain", "thunder")
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
 
@@ -2175,12 +2174,12 @@ class Filter:
         References:
             https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/weather
         """
-        return Filter("weather", subject, operator, None, value)
+        return Filter("weather", subject, operator, None, str(value))
 
     @classmethod
     def weather_at_position(
         cls,
-        value: str,
+        value: Weather | str,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -2188,7 +2187,7 @@ class Filter:
         """Tests the current weather, at the actor's position, against a provided weather value.
 
         Args:
-            value (str): Weather type ("clear", "rain", "thunder")
+            value (Weather | str): Weather type ("clear", "rain", "thunder")
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
 
@@ -2201,7 +2200,7 @@ class Filter:
         References:
             https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/weather_at_position
         """
-        return Filter("weather_at_position", subject, operator, None, value)
+        return Filter("weather_at_position", subject, operator, None, str(value))
 
     @classmethod
     def y_rotation(
@@ -2256,12 +2255,12 @@ class Filter:
 
         ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/is_controlling_passenger_family?view=minecraft-bedrock-stable)
         """
-        return Filter("is_family", subject, operator, None, value)
+        return Filter("is_controlling_passenger_family", subject, operator, None, value)
 
     @classmethod
     def has_item_with_component(
         cls,
-        component: str,
+        component: "JsonComponent | type[JsonComponent] | str",
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -2269,7 +2268,7 @@ class Filter:
         """Returns true if the subject entity has an item with the specified component.
 
         Args:
-            component (str): The component name to check for on the item
+            component (JsonComponent | type[JsonComponent] | str): The item component, its class, or its identifier
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
 
@@ -2282,6 +2281,13 @@ class Filter:
         References:
             https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_item_with_component
         """
+        from anvil.lib.jsonmodel import JsonComponent
+
+        if isinstance(component, JsonComponent) or (
+            isinstance(component, type) and issubclass(component, JsonComponent)
+        ):
+            component = component.identifier
+
         return Filter("has_item_with_component", subject, operator, None, component)
 
     @classmethod
@@ -2313,7 +2319,8 @@ class Filter:
     @classmethod
     def has_same_equipment_in_slot_as(
         cls,
-        slot: Slots,
+        slot: FilterEquipmentDomain,
+        value: bool = True,
         *,
         subject: FilterSubject = FilterSubject.Self,
         operator: FilterOperation = FilterOperation.Equals,
@@ -2321,25 +2328,30 @@ class Filter:
         """Returns true if the subject entity has the same equipment in the specified slot as the caller.
 
         Args:
-            slot (Slots): The equipment slot to compare (e.g., Slots.Head, Slots.Chest, Slots.Legs, Slots.Feet, Slots.Mainhand, Slots.Offhand)
+            slot (FilterEquipmentDomain): The equipment domain to compare (MainHand, Head, Torso, Leg, Feet, or Body)
+            value (bool, optional): Expected comparison result. Defaults to True.
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
 
         Returns:
             Filter: Filter testing for matching equipment
 
+        References:
+            https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/filters/has_same_equipment_in_slot_as
         """
-        if slot not in [
-            Slots.Head,
-            Slots.Chest,
-            Slots.Legs,
-            Slots.Feet,
-            Slots.Mainhand,
-            Slots.Offhand,
-        ]:
-            raise ValueError("Slot must be a valid equipment slot")
+        if slot not in {
+            FilterEquipmentDomain.MainHand,
+            FilterEquipmentDomain.Head,
+            FilterEquipmentDomain.Torso,
+            FilterEquipmentDomain.Leg,
+            FilterEquipmentDomain.Feet,
+            FilterEquipmentDomain.Body,
+        }:
+            raise ValueError(
+                "Slot must be one of: main_hand, head, torso, leg, feet, body"
+            )
 
-        return Filter("has_same_equipment_in_slot_as", subject, operator, slot)
+        return Filter("has_same_equipment_in_slot_as", subject, operator, slot, value)
 
     @classmethod
     def redstone_strength_at_position(
@@ -2356,7 +2368,13 @@ class Filter:
             subject (FilterSubject, optional): Subject to test. Defaults to FilterSubject.Self.
             operator (FilterOperation, optional): Operation to use. Defaults to FilterOperation.Equals.
         """
-        return Filter("redstone_strength_at_position", subject, operator, None, value)
+        return Filter(
+            "redstone_strength_at_position",
+            subject,
+            operator,
+            None,
+            max(0, min(15, value)),
+        )
 
     @classmethod
     @preview

@@ -8,7 +8,7 @@ from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.items.crafting.recipe import _BaseRecipe, _Recipe
 from anvil.api.items.items import Item
 from anvil.lib.format_versions import build_version
-from anvil.lib.jsonmodel import ItemObject, JsonObject, json_field
+from anvil.lib.jsonmodel import Identifier, ItemId, ItemObject, JsonObject, json_field
 from anvil.lib.jsonmodel.enums import SmeltingTags
 
 
@@ -16,7 +16,7 @@ class _FurnaceRecipe(_Recipe):
     """The `minecraft:recipe_furnace` body."""
 
     input: Annotated[str, ItemObject] | None = None
-    output: str | None = None
+    output: Annotated[str, ItemId] | None = None
 
     def set_input(self, item: str) -> None:
         """Sets the item smelted."""
@@ -58,6 +58,20 @@ class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile]):
         """
         super().__init__(name, tags)
 
+    @staticmethod
+    def _resolve_item(identifier: Item | str | Block | BlockDescriptor) -> str:
+        if isinstance(identifier, (Item, Block)):
+            return identifier.identifier
+        if isinstance(identifier, BlockDescriptor):
+            if identifier.name is None:
+                raise ValueError(
+                    f"BlockDescriptor without a block name cannot be used in a furnace recipe. [tags={identifier.tags}]"
+                )
+            return identifier.name
+        if isinstance(identifier, Identifier):
+            return identifier
+        return str(identifier)
+
     def input(
         self, identifier: Item | str | Block | BlockDescriptor
     ) -> "SmeltingRecipe":
@@ -66,7 +80,7 @@ class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile]):
         Args:
             identifier (Item | Block | BlockDescriptor | str): The item.
         """
-        self._recipe.set_input(str(identifier))
+        self._recipe.set_input(self._resolve_item(identifier))
         return self
 
     def output(
@@ -77,7 +91,7 @@ class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile]):
         Args:
             identifier (Item | Block | BlockDescriptor | str): The item.
         """
-        self._recipe.set_output(str(identifier))
+        self._recipe.set_output(self._resolve_item(identifier))
         return self
 
     def queue(self) -> "SmeltingRecipe":

@@ -100,6 +100,18 @@ def test_pbr_animation_and_weighted_rules():
         BlockTexture(blockbench=MODEL, color="body", normal="a", height="b")
     with pytest.raises(ValueError, match="power of two"):
         body.animated(4, replicate=3)
+    with pytest.raises(ValueError, match="frames"):
+        body.animated(0)
+    with pytest.raises(ValueError, match="frames"):
+        body.animated([])
+    with pytest.raises(ValueError, match="frames"):
+        body.animated([0, -1])
+    with pytest.raises(ValueError, match="ticks"):
+        body.animated(4, ticks=0)
+    # AnimatedTexture with a list of frames is immutable and hashable
+    anim = body.animated([0, 1, 2])
+    assert anim.frames == (0, 1, 2)
+    assert hash(anim) == hash(body.animated((0, 1, 2)))
     with pytest.raises(TypeError, match="can't hold"):
         BlockTexture.weighted((BlockTexture.weighted((body, 1)), 1))
     with pytest.raises(ValueError, match="same PBR maps"):
@@ -264,6 +276,19 @@ def test_item_icons():
 
     blade = ItemIcon(blockbench=MODEL, color="body")
     assert _json(blade) == {"minecraft:icon": {"textures": {"default": "testns:body"}}}
+    # Standalone Blockbench item model exports under items/, not actors/
+    assert _json(ItemTexturesObject())["texture_data"]["testns:body"] == {
+        "textures": [f"textures/testns/test/items/{MODEL}/body"]
+    }
+
+    # Replacing a loose sprite with a Blockbench item removes the stale loose copy entry
+    atlas = ItemTexturesObject()
+    assert "gem" in atlas._sprites
+    atlas.add_item("gem", blockbench=MODEL, sprites=["crystal"])
+    assert "gem" not in atlas._sprites
+    assert _json(atlas)["texture_data"]["testns:gem"] == {
+        "textures": [f"textures/testns/test/items/{MODEL}/crystal"]
+    }
 
 
 def test_vanilla_item_icons_are_only_referenced():

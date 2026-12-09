@@ -1,10 +1,14 @@
 """Tests for anvil/lib/config.py — Config CRUD operations."""
 
+import sys
+
 import orjson
 import pytest
 
 from anvil.lib.config import (
+    AnvilConfig,
     Config,
+    ConfigExportTarget,
     ConfigOption,
     ConfigPackageTarget,
     ConfigSection,
@@ -153,3 +157,102 @@ class TestValidateNamespace:
     def test_project_name_characters(self):
         with pytest.raises(ValueError, match="1 to 16"):
             validate_namespace_project_name("stark", "my project")
+
+
+def test_config_has_option_missing_section_returns_false(config_file, monkeypatch):
+    monkeypatch.chdir(config_file)
+    cfg = Config()
+    assert cfg.has_option("nonexistent_section", "any_option") is False
+
+
+@pytest.mark.parametrize(
+    "valid_release",
+    ["0.1.0", "1.2.3", "1.2.3-alpha.1", "1.2.3+build.42", "2.0.0-rc.1+2026"],
+)
+def test_anvil_config_accepts_valid_semver_release(valid_release):
+    data = {
+        "package": {
+            "namespace": "test",
+            "project_name": "test_proj",
+            "company": "TestCo",
+            "display_name": "Test Project",
+            "project_description": "desc",
+            "behavior_description": "bp",
+            "resource_description": "rp",
+        },
+        "manifest": {"release": valid_release},
+    }
+    cfg = AnvilConfig.from_dict(data)
+    assert cfg._RELEASE == valid_release
+
+
+def test_world_manifests_parse_semver_prerelease(tmp_path, monkeypatch):
+    import json
+
+    from anvil.api.core.core import manifests
+    from anvil.lib import config
+
+    monkeypatch.chdir(tmp_path)
+    with config.override(
+        _RELEASE="1.2.3-beta.1+42", _EXPORT_TARGET="local", _ADD_STAMP=False
+    ) as cfg:
+        manifests()
+        manifest = json.loads(
+            (cfg._WORLD_PATH / "manifest.json").read_text(encoding="utf-8")
+        )
+        assert manifest["header"]["version"] == [1, 2, 3]
+        assert manifest["modules"][0]["version"] == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "bad_release",
+    [
+        "1",
+        "1.2",
+        "a.b.c",
+        "-1.0.0",
+        "1.2.3.4",
+        "01.0.0",
+        "1.0.0-01",
+        "v1.0.0",
+        "1.0.0-",
+        "1.0.0+",
+        "",
+    ],
+)
+def test_anvil_config_rejects_invalid_release_version(bad_release):
+    data = {
+        "package": {
+            "namespace": "test",
+            "project_name": "test_proj",
+            "company": "TestCo",
+            "display_name": "Test Project",
+            "project_description": "desc",
+            "behavior_description": "bp",
+            "resource_description": "rp",
+        },
+        "manifest": {"release": bad_release},
+    }
+    with pytest.raises(ValueError, match="Invalid release version"):
+        AnvilConfig.from_dict(data)
+
+
+def test_anvil_config_from_dict_is_silent_on_non_windows(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "platform", "linux")
+    data = {
+        "package": {
+            "namespace": "test",
+            "project_name": "test_proj",
+            "company": "TestCo",
+            "display_name": "Test Project",
+            "project_description": "desc",
+            "behavior_description": "bp",
+            "resource_description": "rp",
+        },
+        "build": {"export_target": "preview"},
+    }
+    cfg = AnvilConfig.from_dict(data)
+    assert cfg._EXPORT_TARGET == ConfigExportTarget.LOCAL
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""

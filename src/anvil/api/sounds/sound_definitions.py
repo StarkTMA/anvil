@@ -89,7 +89,17 @@ class _SoundDescription(JsonObject):
         Raises:
             FileNotFoundError: When the `.ogg` file does not exist.
         """
-        *folders, file = PurePosixPath(sound_name).parts
+        parts = PurePosixPath(sound_name).parts
+        if (
+            not sound_name.strip()
+            or not parts
+            or parts[0] == "/"
+            or parts[-1] in ("", ".", "..", "/")
+        ):
+            raise ValueError(
+                f"Sound name must be a non-empty relative path, got {sound_name!r}."
+            )
+        *folders, file = parts
         source = Path("assets", "sounds", *folders)
         if not (source / f"{file}.ogg").exists():
             raise FileNotFoundError(
@@ -154,6 +164,18 @@ class SoundDefinition(JsonFile[_SoundDefinitionsFile]):
             return
         super().__init__("sound_definitions")
         self._initialized = True
+
+    def get_sound_reference(self, sound_reference: str) -> _SoundDescription | None:
+        """Returns an existing sound definition for `<namespace>:<sound_reference>`, or None."""
+        identifier = f"{CONFIG.NAMESPACE}:{sound_reference}"
+        return next(
+            (
+                item
+                for item in self._document.sound_definitions
+                if item.identifier == identifier
+            ),
+            None,
+        )
 
     def sound_reference(
         self,

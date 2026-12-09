@@ -25,19 +25,19 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "click",
-    "click_aliases",
-    "pillow",
-    "deep_translator",
-    "reportlab",
-    "packaging",
-    "orjson",
-    "requests",
+    "click>=8.1",
+    "click_aliases>=1.0",
+    "pillow>=10.0",
+    "reportlab>=4.0",
+    "packaging>=23.0",
+    "orjson>=3.9",
+    "requests>=2.31",
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "jsonschema", "pyyaml"]
+test = ["pytest>=8.0", "jsonschema>=4.20", "pyyaml>=6.0"]
 docs = ["zensical", "mkdocstrings[python]"]
+profile = ["py-spy"]
 
 [project.urls]
 Homepage = "https://anvil.starktma.com/"

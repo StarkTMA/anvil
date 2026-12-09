@@ -5,7 +5,7 @@ from typing import Annotated
 
 from anvil.api.blocks.blocks_json import BlocksJSONObject
 from anvil.api.logic.molang import Molang
-from anvil.api.sounds.server_sound_definitions import MusicInfo
+from anvil.api.sounds.server_sound_definitions import MusicInfo, ServerSoundDefinition
 from anvil.api.sounds.sound_definitions import SoundDefinition, _SoundDescription
 from anvil.lib.config import CONFIG, Pack
 from anvil.lib.jsonmodel import (
@@ -220,6 +220,38 @@ class SoundEvent(JsonFile[_SoundsFile]):
         self._changed = False
 
     @staticmethod
+    def _define_sound(
+        sound_reference: str,
+        category: SoundCategory,
+        max_distance: float | None = None,
+        min_distance: float | None = None,
+        subtitle: str | None = None,
+        server_sound: MusicInfo | None = None,
+    ) -> _SoundDescription:
+        definitions = SoundDefinition()
+        existing = definitions.get_sound_reference(sound_reference)
+        if existing is not None:
+            if max_distance is not None:
+                existing.max_distance = max_distance
+            if min_distance is not None:
+                existing.min_distance = min_distance
+            if subtitle is not None:
+                existing.subtitle = subtitle
+            if server_sound is not None:
+                ServerSoundDefinition().server_sound_reference(
+                    existing.identifier, server_sound
+                )
+            return existing
+        return definitions.sound_reference(
+            sound_reference,
+            category,
+            max_distance=max_distance,
+            min_distance=min_distance,
+            subtitle=subtitle,
+            server_sound=server_sound,
+        )
+
+    @staticmethod
     def _sound(
         event: str,
         sound_reference: str,
@@ -270,14 +302,14 @@ class SoundEvent(JsonFile[_SoundsFile]):
         Returns:
             _SoundDescription: The sound definition; add its files with `add_sound`.
         """
+        if variant_query is not None and variant_map is None:
+            raise ValueError(
+                f"A sound variant needs the variant it is for (variant_map). Entity [{entity}]"
+            )
         self._changed = True
         sounds = self._document.entity_sounds.entity(str(entity))
         event = self._sound(sound_event, sound_reference, pitch, volume)
         if variant_query is not None:
-            if variant_map is None:
-                raise ValueError(
-                    f"A sound variant needs the variant it is for (variant_map). Entity [{entity}]"
-                )
             sounds.set_variant_key(variant_query)
             sounds.variants.variant(variant_map).add_event(event)
         else:
@@ -287,7 +319,7 @@ class SoundEvent(JsonFile[_SoundsFile]):
         if subtitle is not None:
             AnvilTranslator().add_localization_entry(key, subtitle)
 
-        return SoundDefinition().sound_reference(
+        return self._define_sound(
             sound_reference,
             category,
             max_distance=max_distance,
@@ -401,7 +433,7 @@ class SoundEvent(JsonFile[_SoundsFile]):
         key = f"subtitle.block.{block}.{sound_event}"
         if subtitle is not None:
             AnvilTranslator().add_localization_entry(key, subtitle)
-        return SoundDefinition().sound_reference(
+        return self._define_sound(
             sound_reference,
             SoundCategory.Block,
             max_distance=max_distance,
@@ -453,7 +485,7 @@ class SoundEvent(JsonFile[_SoundsFile]):
         if subtitle is not None:
             AnvilTranslator().add_localization_entry(key, subtitle)
 
-        return SoundDefinition().sound_reference(
+        return self._define_sound(
             sound_reference,
             category,
             max_distance=max_distance,
@@ -497,7 +529,7 @@ class SoundEvent(JsonFile[_SoundsFile]):
                 volume,
             )
         )
-        return SoundDefinition().sound_reference(
+        return self._define_sound(
             sound_reference,
             category,
             max_distance=max_distance,

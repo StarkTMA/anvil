@@ -38,10 +38,10 @@ def test_experimental_is_independent_of_preview():
 @pytest.mark.parametrize(
     ("preview", "experimental", "expected"),
     [
-        (False, False, "1.26.60"),
-        (False, True, "1.26.60"),
-        (True, False, "1.26.70"),
-        (True, True, "1.26.70"),
+        (False, False, "1.26.70"),
+        (False, True, "1.26.70"),
+        (True, False, "1.27.0"),
+        (True, True, "1.27.0"),
     ],
 )
 def test_build_version(monkeypatch, preview, experimental, expected):
@@ -52,7 +52,7 @@ def test_build_version(monkeypatch, preview, experimental, expected):
         build_version,
     )
 
-    assert (MANIFEST_BUILD, MANIFEST_BUILD_PREVIEW) == ("1.26.60", "1.26.70")
+    assert (MANIFEST_BUILD, MANIFEST_BUILD_PREVIEW) == ("1.26.70", "1.27.0")
     monkeypatch.setattr(CONFIG, "_PREVIEW", preview, raising=False)
     monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", experimental, raising=False)
     assert build_version() == expected

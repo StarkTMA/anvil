@@ -11,7 +11,7 @@ Markers are grouped into five submodules and re-exported here:
 - `base`: `JsonType`, `Encoded`, `KeptObject`, `AsIdentifier`, `IndexInto`.
 - `constraints`: `Bounds`, `InRange`, `Length`, `Unique`, `Fraction`, `Ordered`, `FitToFrame`, `Kept`, `YesNo`.
 - `objects`: `Keyed`, `Wrapped`, `IdentifierObject`, `Merged`, `Pairs`, `Payload`.
-- `minecraft`: vanilla validation and block, item, and actor markers (`VanillaId`, `Namespaced`, `MetersPerSecond`, `BlockId`, `BlockObject`, `BlockStateName`, `ItemId`, `ItemObject`, `EntityId`, `EventName`, `ComponentGroupName`, `PropertyName`, `Trigger`, ...).
+- `minecraft`: vanilla validation and block, item, and actor markers (`VanillaId`, `Namespaced`, `MetersPerSecond`, `BlockId`, `BlockObject`, `BlockStateName`, `ItemId`, `ItemObject`, `EntityId`, `EventName`, `ComponentGroupName`, `PropertyName`, ...).
 - `colors`: `AnyColor`, `ColorMap`, `Hex`, `RGBColor`, `RGBAColor`, `RGB255Color`, `RGBA255Color`, `KeyFramed`, `KeyFramedColor`.
 """
 
@@ -76,7 +76,6 @@ from .minecraft import (
     Namespaced,
     PropertyName,
     RedstoneSignal,
-    Trigger,
     VanillaId,
     XpRange,
     check_vanilla_object,
@@ -140,7 +139,6 @@ __all__ = [
     "RangeMinMax",
     "RedstoneSignal",
     "ShortTag",
-    "Trigger",
     "Unique",
     "VanillaId",
     "Wrapped",

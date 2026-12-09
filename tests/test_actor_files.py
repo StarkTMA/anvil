@@ -81,7 +81,7 @@ def test_material_refuses_a_stencil_ref_out_of_range():
 def test_spawn_rule_conditions():
     rule = SpawnRule("testns:crab")
     rule.description.set_population_control(Population.Animal)
-    condition = rule.add_condition
+    condition = rule.add_condition()
     condition.spawns_on_surface().weight(40).herd(2, 4).herd(1, 1, "grow", 1)
     condition.biome_filter([Filter.has_biome_tag("beach")])
     condition.density_limit(surface=5).difficulty_filter(max_difficulty=Difficulty.Hard)
@@ -112,11 +112,11 @@ def test_spawn_rule_conditions():
 
 def test_spawn_rule_refuses_values_out_of_range():
     rule = SpawnRule("testns:imp")
-    rule.add_condition.brightness_filter(0, 20)
+    rule.add_condition().brightness_filter(0, 20)
     with pytest.raises(ValueError):
         rule._document.__json__()
     rule = SpawnRule("testns:imp")
-    rule.add_condition.delay_filter(1, 2, "testns:imp", 150)
+    rule.add_condition().delay_filter(1, 2, "testns:imp", 150)
     with pytest.raises(ValueError):
         rule._document.__json__()
 
@@ -127,7 +127,7 @@ def test_spawn_rule_without_conditions_is_not_queued():
 
 def test_spawn_rule_permute_type_resolves_spawn_event():
     rule = SpawnRule("testns:crab")
-    condition = rule.add_condition
+    condition = rule.add_condition()
     condition.permute_type("testns:crab", weight=50, spawn_event="grow")
     condition.permute_type(
         "minecraft:zombie", weight=50, spawn_event="minecraft:as_baby"
@@ -145,7 +145,7 @@ def test_spawn_rule_permute_type_resolves_spawn_event():
         }
     ]
     with pytest.raises(ValueError):
-        SpawnRule("testns:crab").add_condition.permute_type(
+        SpawnRule("testns:crab").add_condition().permute_type(
             "testns:crab", spawn_event="other:grow"
         )
 
@@ -154,7 +154,7 @@ def test_render_controller_arrays_and_default_material():
     description = Entity("testns:ship").client.description
     rc = description.render_controller("root", "q.is_alive")
     rc.texture_array("skins", ["a", "b"], "q.variant").set_geometry("ship")
-    rc.add_part_visibility("sail", False).set_overlay_color(1, 0, 0, 0)
+    rc.add_part_visibility("sail", False).set_overlay_color(0, 0, 0, 1)
     assert description.render_controller("root") is rc
     file = RenderControllers(description)
     file.queue()
@@ -524,3 +524,125 @@ def test_event_nested_sequence_and_randomize():
             ]
         },
     ]
+
+
+def test_entity_server_init_vars_and_vanilla_no_despawn():
+    from anvil.api.vanilla import MinecraftEntityTypes
+
+    custom = Entity("testns:mage")
+    custom.server.init_vars(charge=0, active=1)
+    custom.server.__export__()
+    ac_file = BPAnimationControllers(custom.server.description)
+    ac_file.queue()
+    controllers = _check(ac_file)["animation_controllers"]
+    assert controllers["controller.animation.testns.mage.variables"]["states"][
+        "default"
+    ]["on_entry"] == ["v.charge=0;", "v.active=1;"]
+
+    vanilla = Entity(MinecraftEntityTypes.Zombie(), is_vanilla=True)
+    assert [g.name for g in vanilla.server._body.component_groups] == []
+    assert [e.name for e in vanilla.server.events] == []
+
+
+def test_entity_property_default_and_range_validation():
+    server = Entity("testns:mob").server
+    server.description.add_enum_property("mode", ("a", "b"), "c")
+    with pytest.raises(ValueError, match="default"):
+        server.description.__json__()
+
+    server2 = Entity("testns:mob2").server
+    server2.description.add_int_property("hp", (10, 5), default=7)
+    with pytest.raises(ValueError, match="range min"):
+        server2.description.__json__()
+
+    server3 = Entity("testns:mob3").server
+    server3.description.add_float_property("heat", (0.0, 1.0), default=2.0)
+    with pytest.raises(ValueError, match="within range"):
+        server3.description.__json__()
+
+
+def test_rp_controller_two_commands_initial_state_and_bp_command_dedup():
+    from anvil.api.actors.animations import _bp_command
+
+    assert _bp_command("/say hi") == "/say hi"
+    assert _bp_command("say hi") == "/say hi"
+    assert _bp_command("v.x = 1;") == "v.x = 1;"
+    assert _bp_command("v.x = 1") == "v.x = 1;"
+
+    entity = Entity("testns:ghost")
+    state = entity.client.description.animation_controller("act").add_state("default")
+    state.add_on_entry("v.a = 1", "v.b = 2;")
+    state.add_on_exit("v.a = 0;", "v.b = 0")
+    assert state.on_entry == ["v.a = 1;", "v.b = 2;"]
+    assert state.on_exit == ["v.a = 0;", "v.b = 0;"]
+
+    bad_ctrl = entity.server.description.animation_controller(
+        "bad", initial_state="missing"
+    )
+    bad_ctrl.add_state("idle").add_on_entry("v.x = 1")
+    with pytest.raises(ValueError, match="Initial state 'missing'"):
+        bad_ctrl.__json__()
+
+
+def test_render_controller_array_material_dotted_names_and_rgba_colors():
+    description = Entity("testns:ship").client.description
+    rc = description.render_controller("root")
+    rc.material("*", "Array.mats[q.variant]")
+    rc.set_geometry("ship.v2").add_texture("hull.clean")
+    rc.set_color(0.2, 0.4, 0.6, 0.8)
+    rc._validate(["hull.clean"], ["ship.v2"], ["default"])
+    exported = AnvilIO._normalize_json_like(rc)
+    assert exported["materials"] == [{"*": "Array.mats[q.variant]"}]
+    assert exported["color"] == {"r": 0.2, "g": 0.4, "b": 0.6, "a": 0.8}
+
+
+def test_materials_deduplicate_by_identifier_across_bases():
+    Material("glow", "entity_alphatest").add_states(MaterialStates.Blending).queue()
+    Material("glow", "entity_emissive").set_depthFunc(MaterialFunc.Always).queue()
+    materials = _check(MaterialsObject())["materials"]
+    assert "testns.glow:entity_alphatest" not in materials
+    assert materials["testns.glow:entity_emissive"] == {"depthFunc": "Always"}
+
+
+def test_event_randomize_filters_and_unleash_false_false():
+    from anvil.api.actors.events import _Event
+
+    event = _Event("testns:pick")
+    event.add_randomize().set_filters(Filter.is_family("player")).set_unleash(
+        False, False
+    )
+    exported = AnvilIO._normalize_json_like(event)
+    assert "unleash" not in exported["randomize"][0]
+    assert exported["randomize"][0]["filters"]["test"] == "is_family"
+
+
+def test_spawn_rule_minmax_validation_and_method_add_condition():
+    rule = SpawnRule("testns:crab")
+    # Accessing attribute without calling must not append a condition
+    _ = rule.add_condition
+    assert rule._document.spawn_rules.conditions == []
+
+    for configure in (
+        lambda c: c.brightness_filter(10, 5),
+        lambda c: c.delay_filter(10, 5, "testns:crab", 50),
+        lambda c: c.distance_filter((100, 10)),
+        lambda c: c.height_filter(80, 20),
+        lambda c: c.herd(5, 2),
+        lambda c: c.difficulty_filter(Difficulty.Hard, Difficulty.Easy),
+    ):
+        bad = SpawnRule("testns:bad")
+        configure(bad.add_condition())
+        with pytest.raises(ValueError):
+            bad._document.__json__()
+
+
+def test_entity_queue_is_idempotent():
+    from anvil.api.core.core import ANVIL
+
+    entity = Entity("testns:once")
+    before = len(ANVIL._objects_list)
+    entity.queue()
+    entity.queue()
+    added = ANVIL._objects_list[before:]
+    assert added.count(entity) == 1
+    del ANVIL._objects_list[before:]

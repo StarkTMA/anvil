@@ -199,22 +199,20 @@ def test_method_decorators_keep_signature_and_docstring():
 
 
 def test_a_preview_field_on_public_part_refuses_owner_without_preview():
-    from anvil.api.actors.components import EntityProjectile, ProjectileImpactDamage
+    from anvil.api.actors.components import EntityAISummonEntity
 
-    projectile = EntityProjectile().set_on_hit(
-        impact_damage=ProjectileImpactDamage(
-            damage=4, scale_damage_with_difficulty=True
-        )
+    summon = EntityAISummonEntity().add_summon_choice(weight=1)
+    summon.summon_choices[0].add_step(
+        entity_type="minecraft:evocation_fang",
+        randomize_rotation=True,
     )
-    with pytest.raises(
-        PreviewError, match=r"ProjectileImpactDamage\.scale_damage_with_difficulty"
-    ):
-        projectile.__json__()
+    with pytest.raises(PreviewError, match=r"SummonStep\.randomize_rotation"):
+        summon.__json__()
     with config.override(_PREVIEW=True):
         assert (
-            projectile.__json__()["minecraft:projectile"]["on_hit"]["impact_damage"][
-                "scale_damage_with_difficulty"
-            ]
+            summon.__json__()["minecraft:behavior.summon_entity"]["summon_choices"][0][
+                "sequence"
+            ][0]["randomize_rotation"]
             is True
         )
 

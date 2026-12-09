@@ -66,6 +66,8 @@ class ItemClient(JsonFile[_AttachableFile]):
 
     def queue(self) -> "ItemClient":
         """Queues the item client for export."""
+        if self._queued:
+            return self
         CONFIG.Report.add_report(
             ReportType.ATTACHABLE,
             vanilla=self.identifier.is_vanilla,

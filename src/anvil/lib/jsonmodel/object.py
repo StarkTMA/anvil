@@ -162,17 +162,27 @@ class JsonObject(metaclass=_JsonObjectMeta, abstract=True):
                 f"{cls.__name__} has no key {', '.join(repr(key) for key in unknown)}."
             )
         values: dict[str, Any] = {}
+        deferred: dict[str, Any] = {}
         for key, item in data.items():
             spec = specs[key]
             value = spec.node.decode(item)
             if spec.init:
                 values[spec.name] = value
-            elif value != spec.default():
+            elif (
+                spec.required
+                or (default := spec.default()) is None
+                or isinstance(default, (list, dict))
+            ):
+                deferred[spec.name] = value
+            elif value != default:
                 raise ValueError(
-                    f"{cls.__name__}.{spec.name} is always {spec.default()!r}, got "
+                    f"{cls.__name__}.{spec.name} is always {default!r}, got "
                     f"{value!r}."
                 )
-        return cls(**values)
+        instance = cls(**values)
+        for name, value in deferred.items():
+            object.__setattr__(instance, name, value)
+        return instance
 
     @classmethod
     def __schema__(cls) -> dict[str, Any]:

@@ -463,10 +463,10 @@ class _Materials(JsonObject):
     )
 
     def add(self, material: Material) -> None:
-        """Adds a material, replacing one with the same key."""
-        self.definitions = [m for m in self.definitions if m.key != material.key] + [
-            material
-        ]
+        """Adds a material, replacing any existing definition with the same identifier."""
+        self.definitions = [
+            m for m in self.definitions if m.identifier != material.identifier
+        ] + [material]
 
     def __json__(self) -> Any:
         payload = JsonObject.__json__(self)

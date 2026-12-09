@@ -192,28 +192,37 @@ class UI:
         - Variable generation
         - File output coordination
         """
-        ignored_title_texts = self.hud_screen._ignored_title_texts
-        ignored_title_texts.extend(self.anvil_hud_screen._ignored_title_texts)
-
-        ignored_actionbar_texts = self.hud_screen._ignored_actionbar_texts
-        ignored_actionbar_texts.extend(self.anvil_hud_screen._ignored_actionbar_texts)
-
-        hides_hud = self.hud_screen._hides_hud
-
-        for screen in self._screens:
-            ignored_actionbar_texts.extend(screen._ignored_actionbar_texts)
-            ignored_title_texts.extend(screen._ignored_title_texts)
-            hides_hud.extend(screen._hides_hud)
+        ignored_title_texts = list(
+            dict.fromkeys(
+                var for screen in self._screens for var in screen._ignored_title_texts
+            )
+        )
+        ignored_actionbar_texts = list(
+            dict.fromkeys(
+                var
+                for screen in self._screens
+                for var in screen._ignored_actionbar_texts
+            )
+        )
+        hides_hud = list(
+            dict.fromkeys(
+                var for screen in self._screens for var in screen._hides_hud
+            )
+        )
 
         self.anvil_hud_screen._variables.add_variable(
             "$anvil.title_visible.bool",
-            f"({'(' * len(ignored_title_texts)}#text - "
+            True
+            if not ignored_title_texts
+            else f"({'(' * len(ignored_title_texts)}#text - "
             + " - ".join(f"{var})" for var in ignored_title_texts)
             + " = #text)",
         )
         self.anvil_hud_screen._variables.add_variable(
             "$anvil.actionbar_visible.bool",
-            f"({'(' * len(ignored_actionbar_texts)}$text - "
+            True
+            if not ignored_actionbar_texts
+            else f"({'(' * len(ignored_actionbar_texts)}$text - "
             + " - ".join(f"{var})" for var in ignored_actionbar_texts)
             + " = $text)",
         )
@@ -228,7 +237,9 @@ class UI:
         self.hud_screen.hud_actionbar_text.set_visible("$anvil.actionbar_visible.bool")
 
         source_prop = (
-            f"(#hud_visible and ({'(' * len(hides_hud)}#text - "
+            "#hud_visible"
+            if not hides_hud
+            else f"(#hud_visible and ({'(' * len(hides_hud)}#text - "
             + " - ".join(f"{var})" for var in hides_hud)
             + " = #text))"
         )

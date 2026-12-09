@@ -13,7 +13,7 @@ jobs:
             - uses: actions/checkout@v4
             - uses: actions/setup-python@v5
               with:
-                  python-version: 3.x
+                  python-version: "3.15"
             - name: Install package
               run: pip install -e ".[docs]"
             - run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
@@ -23,7 +23,7 @@ jobs:
                   path: .cache
                   restore-keys: |
                       zensical-
-            - run: pip install ghp-import
+            - run: pip install "ghp-import>=2.1"
             - run: zensical build --clean
             - run: echo "anvil.starktma.com" > site/CNAME
             # Zensical has no gh-deploy, so push site/ to the same branch MkDocs used.

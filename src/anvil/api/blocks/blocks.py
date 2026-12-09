@@ -41,6 +41,7 @@ class Block:
 
         self._item = None
         self._texture_only = False
+        self._queued = False
 
     @property
     def name(self) -> str:
@@ -139,6 +140,10 @@ class Block:
             mers (optional): The MER map with subsurface scattering. Not with `mer`.
             subfolder (str, optional): Subfolder under RP_PATH/textures/blocks. Defaults to "".
         """
+        if not self.identifier.is_vanilla:
+            raise ValueError(
+                f"override_vanilla_texture() can only be used on a vanilla block override. Block [{self.identifier}]"
+            )
         self._texture_only = True
         component = TextureComponents(
             color=color, normal=normal, height=height, mer=mer, mers=mers
@@ -149,8 +154,9 @@ class Block:
 
     def queue(self) -> "Block":
         """Queues the block to be exported."""
-        if self._texture_only:
+        if self._texture_only or self._queued:
             return self
+        self._queued = True
 
         self.server.queue()
         self.client.queue()
@@ -167,12 +173,18 @@ class Block:
         from anvil.api.blocks.components import BlockDisplayName
 
         display_name = next(
-            component.value
-            for component in self.server.components
-            if isinstance(component, BlockDisplayName)
+            (
+                component.value
+                for component in self.server.components
+                if isinstance(component, BlockDisplayName)
+            ),
+            self.identifier.display_name,
         )
         if display_name.startswith("tile."):
-            display_name = AnvilTranslator().get_localization_value(display_name)
+            display_name = (
+                AnvilTranslator().get_localization_value(display_name)
+                or self.identifier.display_name
+            )
 
         CONFIG.Report.add_report(
             ReportType.BLOCK,

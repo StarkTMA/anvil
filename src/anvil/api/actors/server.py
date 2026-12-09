@@ -19,7 +19,7 @@ from anvil.api.actors.events import _Event
 from anvil.api.actors.spawn_rules import SpawnRule
 from anvil.api.core.components import ComponentGroup
 from anvil.api.logic.molang import Molang, Variable
-from anvil.lib.config import CONFIG, ConfigPackageTarget, Pack
+from anvil.lib.config import CONFIG, ConfigPackageTarget, Pack, require_experimental
 from anvil.lib.format_versions import build_version
 from anvil.lib.jsonmodel import (
     Encoded,
@@ -51,6 +51,34 @@ class _EntityProperty(JsonObject):
     range: tuple[int, int] | tuple[float, float] | None = None
     client_sync: bool = False
 
+    def __validate__(self) -> None:
+        if self.type == "enum":
+            if not self.values:
+                raise ValueError(
+                    f"Enum property '{self.name}' must define at least one value."
+                )
+            if self.default not in self.values:
+                raise ValueError(
+                    f"Enum property '{self.name}' default '{self.default}' must be one of {self.values}."
+                )
+        elif self.type in ("int", "float"):
+            if self.range is None or len(self.range) != 2:
+                raise ValueError(
+                    f"Numeric property '{self.name}' must specify a (min, max) range."
+                )
+            low, high = self.range
+            if low > high:
+                raise ValueError(
+                    f"Numeric property '{self.name}' range min ({low}) must be <= max ({high})."
+                )
+            if isinstance(self.default, (int, float)) and not isinstance(
+                self.default, bool
+            ):
+                if not (low <= self.default <= high):
+                    raise ValueError(
+                        f"Numeric property '{self.name}' default ({self.default}) must be within range [{low}, {high}]."
+                    )
+
 
 class _EntityServerDescription(JsonObject):
     """The `description` of a server entity, and its builders. Unset keys are left out."""
@@ -62,7 +90,7 @@ class _EntityServerDescription(JsonObject):
     is_summonable: bool = json_field(default=True)
     is_experimental: bool = json_field(default=False, omit_default=True)
     clear_behaviors_on_component_changes: bool = json_field(
-        default=False, omit_default=True
+        default=False, omit_default=True, experimental=True
     )
     spawn_category: SpawnCategory | None = None
     runtime_identifier: str | None = None
@@ -141,7 +169,7 @@ class _EntityServerDescription(JsonObject):
                 Defaults to False.
             runtime_identifier (str, optional): The vanilla entity
                 whose hard-coded behavior it takes.
-            clear_behaviors_on_component_changes (bool, optional): If the entity's AI components are cleared when its components change. Needs the experimental flag in anvilconfig.json. Defaults to False.
+            clear_behaviors_on_component_changes (bool, optional): [EXPERIMENTAL] If the entity's AI components are cleared when its components change. Requires `features.experimental` in anvilconfig.json. Defaults to False.
             spawn_category (str, optional): The mob cap it counts toward,
                 such as `creature` or `monster`. Left out when not given.
         """
@@ -156,14 +184,10 @@ class _EntityServerDescription(JsonObject):
         self.spawn_category = spawn_category
 
         if clear_behaviors_on_component_changes:
-            if not CONFIG._EXPERIMENTAL:
-                raise ValueError(
-                    "clear_behaviors_on_component_changes is experimental: turn on "
-                    f"features.experimental in anvilconfig.json. Entity [{self.identifier}]"
-                )
-            self.clear_behaviors_on_component_changes = (
-                clear_behaviors_on_component_changes
+            require_experimental(
+                f"clear_behaviors_on_component_changes (Entity [{self.identifier}])"
             )
+        self.clear_behaviors_on_component_changes = clear_behaviors_on_component_changes
 
         if runtime_identifier is not None:
             self.runtime_identifier = self._runtime_identifier(runtime_identifier)
@@ -418,8 +442,9 @@ class EntityServer(JsonFile[_EntityServerFile]):
         self.description.set_identifier(self.identifier)
         self._spawn_rule = SpawnRule(self.identifier, self.identifier.is_vanilla)
         self._vars: list[str] = []
-        self.component_group("despawn").add(EntityInstantDespawn())
-        self.event("despawn").add_component_groups(["despawn"])
+        if not self.identifier.is_vanilla:
+            self.component_group("despawn").add(EntityInstantDespawn())
+            self.event("despawn").add_component_groups(["despawn"])
 
     @property
     def _body(self) -> _EntityServer:
@@ -552,7 +577,7 @@ class EntityServer(JsonFile[_EntityServerFile]):
 
     def __export__(self) -> None:
         if self._vars:
-            self.animation_controller("variables", True).add_state(
+            self.description.animation_controller("variables", True).add_state(
                 "default"
             ).add_on_entry(*self._vars)
         self.description.__prepare_export__(self)

@@ -206,3 +206,58 @@ def test_catalog_groups_merge_and_loose_items():
             ]
         },
     }
+
+
+def test_catalog_add_group_accepts_identifier_and_block_descriptor():
+    from anvil.api.blocks.descriptor import BlockDescriptor
+    from anvil.lib.jsonmodel import Identifier
+
+    catalog = CraftingItemCatalog()
+    catalog.add_group(
+        ItemCategory.Items,
+        "Stones",
+        Identifier.parse("minecraft:stone", vanilla=True),
+        [],
+    )
+    catalog.add_group(
+        ItemCategory.Items,
+        "Ores",
+        BlockDescriptor(name=Identifier.parse("minecraft:iron_ore", vanilla=True)),
+        [],
+    )
+    groups = _check(catalog)["minecraft:crafting_items_catalog"]["categories"][0][
+        "groups"
+    ]
+    assert [g["group_identifier"]["icon"] for g in groups] == [
+        "minecraft:stone",
+        "minecraft:iron_ore",
+    ]
+
+
+def test_block_descriptor_stringification_and_furnace_vanilla_validation():
+    from anvil.api.blocks.descriptor import BlockDescriptor
+    from anvil.lib.jsonmodel import Identifier
+
+    stone_desc = BlockDescriptor(
+        name=Identifier.parse("minecraft:stone", vanilla=True), states={"a": 1}
+    )
+    assert str(stone_desc) == "minecraft:stone"
+
+    tag_only = BlockDescriptor(tags="q.any_tag('stone')")
+    with pytest.raises(ValueError, match="without a block name"):
+        str(tag_only)
+
+    recipe = SmeltingRecipe("smelt_stone", [SmeltingTags.FURNACE])
+    recipe.input(stone_desc).output(
+        Identifier.parse("minecraft:smooth_stone", vanilla=True)
+    )
+    assert _body(recipe, "minecraft:recipe_furnace")["input"] == {
+        "item": "minecraft:stone"
+    }
+
+    bad_furnace = SmeltingRecipe("bad_smelt", [SmeltingTags.FURNACE])
+    bad_furnace.input(
+        Identifier.parse("minecraft:not_a_real_item", vanilla=True)
+    ).output("testns:out")
+    with pytest.raises(ValueError):
+        bad_furnace._document.__json__()

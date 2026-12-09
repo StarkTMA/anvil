@@ -193,3 +193,31 @@ def test_camera_preset_focus_target():
     assert body["vertical_rotation_limit"] == [30.0, 60.0]
     assert body["continue_targeting"] is True
     assert body["tracking_radius"] == 40.0
+
+
+def test_camera_listener_validation_singleton_categories_and_posix_schema_folder():
+    preset = CameraPreset("cam_listener", CameraPresets.Free)
+    preset.listener("player")
+    assert _check(preset)["minecraft:camera_preset"]["listener"] == "player"
+    preset.listener(False)
+    assert "listener" not in _check(preset)["minecraft:camera_preset"]
+    with pytest.raises(ValueError, match="Invalid camera listener"):
+        preset.listener("camera")
+
+    # AimAssistCategories is a singleton so multiple calls merge instead of overwriting
+    first = AimAssistCategories()
+    first.add_category("one")
+    second = AimAssistCategories()
+    assert second is first
+    second.add_category("two")
+    names = [
+        c["name"]
+        for c in _check(first)["minecraft:aim_assist_categories"]["categories"]
+    ]
+    assert names == ["one", "two"]
+
+    # Schema folder always uses POSIX forward slashes
+    assert CameraPreset.__schema__()["x-anvil-file"]["folder"] == "cameras/presets"
+    assert (
+        AimAssistCategories.__schema__()["x-anvil-file"]["folder"] == "cameras/presets"
+    )

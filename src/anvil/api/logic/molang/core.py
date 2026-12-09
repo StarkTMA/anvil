@@ -1,8 +1,9 @@
+import re
 from enum import StrEnum
 
-import orjson
-
 __all__ = ["Molang"]
+
+_NAME_CHAIN = re.compile(r"[\w.]*")
 
 
 def _math():
@@ -10,6 +11,47 @@ def _math():
     from anvil.api.logic.molang.math import Math
 
     return Math
+
+
+def _is_atomic(text: str) -> bool:
+    """If `text` is a single operand: a name or number, a call, or an expression in parentheses."""
+    text = str(text)  # a Molang overrides indexing and slicing
+    if _NAME_CHAIN.fullmatch(text):
+        return True
+    opening = text.find("(")
+    if opening == -1 or not _NAME_CHAIN.fullmatch(text[:opening]):
+        return False
+    depth = 0
+    in_string = False
+    for index in range(opening, len(text)):
+        char = text[index]
+        if char == "'":
+            in_string = not in_string
+        elif in_string:
+            continue
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return index == len(text) - 1
+    return False
+
+
+def _quoted(value: str) -> str:
+    """A string as a Molang string literal. Molang strings have no escape for `'`."""
+    if "'" in value:
+        raise ValueError(
+            f"Molang strings cannot contain a single quote, got {str(value)!r}."
+        )
+    return f"'{value}'"
+
+
+def _operand(value) -> str:
+    """A value as Molang text: `true`/`false` for a bool, the text itself otherwise."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return f"{value}"
 
 
 class Molang(str):
@@ -54,7 +96,11 @@ class Molang(str):
 
     @staticmethod
     def molang_block(statements: list["Molang"]) -> "Molang":
-        body = "; ".join(str(s) for s in statements)
+        body = "; ".join(
+            text for s in statements if (text := str(s).strip().rstrip(";").strip())
+        )
+        if not body:
+            raise ValueError("A Molang block needs at least one statement.")
         return Molang(f"{{ {body}; }}")
 
     @staticmethod
@@ -74,21 +120,21 @@ class Molang(str):
 
     def __parse_other__(self, other):
         if isinstance(other, (str, StrEnum)) and not isinstance(other, Molang):
-            o = f"'{other}'"
-        elif isinstance(other, bool):
-            o = orjson.dumps(other).decode("utf-8")
-        else:
-            o = f"{other}"
-        return o
+            return _quoted(other)
+        return _operand(other)
 
     def __invert__(self) -> "Molang":
         return Molang(f"!({self})")
 
     def __eq__(self, other) -> "Molang":
+        if other is None:
+            return False
         o = self.__parse_other__(other)
         return Molang(f"({self} == {o})")
 
     def __ne__(self, other) -> "Molang":
+        if other is None:
+            return True
         o = self.__parse_other__(other)
 
         return Molang(f"({self} != {o})")
@@ -110,25 +156,25 @@ class Molang(str):
         return Molang(f"({self} >= {o})")
 
     def __and__(self, other) -> "Molang":
-        return Molang(f"({self} && {other})")
+        return Molang(f"({self} && {_operand(other)})")
 
     def __or__(self, other) -> "Molang":
-        return Molang(f"({self} || {other})")
+        return Molang(f"({self} || {_operand(other)})")
 
     def __add__(self, other) -> "Molang":
-        return Molang(f"({self} + {other})")
+        return Molang(f"({self} + {_operand(other)})")
 
     def __sub__(self, other) -> "Molang":
-        return Molang(f"({self} - {other})")
+        return Molang(f"({self} - {_operand(other)})")
 
     def __mul__(self, other) -> "Molang":
-        return Molang(f"({self} * {other})")
+        return Molang(f"({self} * {_operand(other)})")
 
     def __neg__(self) -> "Molang":
-        return Molang(f"-{self}")
+        return Molang(f"-{self}" if _is_atomic(self) else f"-({self})")
 
     def __truediv__(self, other) -> "Molang":
-        return Molang(f"({self} / {other})")
+        return Molang(f"({self} / {_operand(other)})")
 
     def __floordiv__(self, other) -> "Molang":
         return _math().floor(self / other)
@@ -140,16 +186,16 @@ class Molang(str):
         return _math().pow(self, other)
 
     def __radd__(self, other) -> "Molang":
-        return Molang(f"({other} + {self})")
+        return Molang(f"({_operand(other)} + {self})")
 
     def __rsub__(self, other) -> "Molang":
-        return Molang(f"({other} - {self})")
+        return Molang(f"({_operand(other)} - {self})")
 
     def __rmul__(self, other) -> "Molang":
-        return Molang(f"({other} * {self})")
+        return Molang(f"({_operand(other)} * {self})")
 
     def __rtruediv__(self, other) -> "Molang":
-        return Molang(f"({other} / {self})")
+        return Molang(f"({_operand(other)} / {self})")
 
     def __rfloordiv__(self, other) -> "Molang":
         return _math().floor(other / self)
@@ -163,23 +209,26 @@ class Molang(str):
     def __abs__(self) -> "Molang":
         return _math().abs(self)
 
-    def __round__(self) -> "Molang":
-        return _math().round(self)
+    def __round__(self, ndigits: int | None = None) -> "Molang":
+        if ndigits is None or ndigits == 0:
+            return _math().round(self)
+        scale = 10**ndigits
+        return _math().round(self * scale) / scale
 
     def __xor__(self, other) -> "Molang":
-        return Molang(f"({self} ?? {other})")
+        return Molang(f"({self} ?? {_operand(other)})")
 
     def __pos__(self) -> "Molang":
         return self
 
     def __rand__(self, other) -> "Molang":
-        return Molang(f"({other} && {self})")
+        return Molang(f"({_operand(other)} && {self})")
 
     def __ror__(self, other) -> "Molang":
-        return Molang(f"({other} || {self})")
+        return Molang(f"({_operand(other)} || {self})")
 
     def __rxor__(self, other) -> "Molang":
-        return Molang(f"({other} ?? {self})")
+        return Molang(f"({_operand(other)} ?? {self})")
 
     @staticmethod
     def __power_of_two__(shift):
@@ -200,20 +249,29 @@ class Molang(str):
     def __struct__(self, *Parameters) -> "Molang":
         return Molang(f"{self}.{'.'.join(Parameters)}")
 
+    @staticmethod
+    def __is_reference__(text: str) -> bool:
+        """If a plain string starts with a Molang prefix and a name, as in `q.health`."""
+        for prefix in Molang.prefixes:
+            if text.startswith(prefix) and len(text) > len(prefix):
+                first = text[len(prefix)]
+                return first.isalpha() or first == "_"
+        return False
+
     def __query__(self, qtype, query, *arguments) -> "Molang":
         a = f"{qtype}.{query}"
-        if len(arguments):
-            Parameters = ", ".join(
-                (
-                    f"'{arg}'"
-                    if isinstance(arg, (str, StrEnum))
-                    and not isinstance(arg, Molang)
-                    and not any(arg.startswith(v) for v in Molang.prefixes)
-                    else f"{arg}"
-                )
-                for arg in arguments
-                if arg is not None
+        Parameters = ", ".join(
+            (
+                _quoted(arg)
+                if isinstance(arg, (str, StrEnum))
+                and not isinstance(arg, Molang)
+                and not Molang.__is_reference__(arg)
+                else _operand(arg)
             )
+            for arg in arguments
+            if arg is not None
+        )
+        if Parameters:
             a += f"({Parameters})"
         return Molang(a)
 

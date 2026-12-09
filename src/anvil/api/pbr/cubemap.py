@@ -127,10 +127,7 @@ class CubeMapSettings(JsonFile[_CubeMapSettingsFile]):
 
     def set_lighting(
         self,
-        ambient_light_illuminance: list[tuple[float, float]] = [
-            (0.0, 5.625),
-            (1.0, 5.625),
-        ],
+        ambient_light_illuminance: float | list[tuple[float, float]] | None = None,
         sky_light_contribution: float = 1.0,
         directional_light_contribution: float = 1.0,
         affected_by_atmospheric_scattering: bool = False,
@@ -139,12 +136,14 @@ class CubeMapSettings(JsonFile[_CubeMapSettingsFile]):
         """Set lighting parameters for the cubemap.
 
         Args:
-            ambient_light_illuminance (list[tuple[float, float]], optional): Keyframed ambient illuminance (lux) over the day cycle. Each keyframe's time must be from 0.0 to 1.0 and each value from 0.0 to 100000.0. Defaults to a constant 5.625 lux across the day.
+            ambient_light_illuminance (float | list[tuple[float, float]], optional): Keyframed ambient illuminance (lux) over the day cycle. Each keyframe's time must be from 0.0 to 1.0 and each value from 0.0 to 100000.0. Defaults to a constant 5.625 lux across the day.
             sky_light_contribution (float, optional): How much the sky light contributes to the cubemap, in [0.0, 1.0]. Default 1.0.
             directional_light_contribution (float, optional): How much directional light (sun/moon) contributes to the cubemap, in [0.0, 1.0]. Default 1.0.
             affected_by_atmospheric_scattering (bool, optional): Whether the cubemap is affected by atmospheric scattering (horizon/sky effects). Use True for near-surface sky content. Default False.
             affected_by_volumetric_scattering (bool, optional): Whether the cubemap is affected by volumetric scattering (fog/light shafts). Default False.
         """
+        if ambient_light_illuminance is None:
+            ambient_light_illuminance = [(0.0, 5.625), (1.0, 5.625)]
 
         lighting = self._document.settings.lighting
         lighting.set_ambient_light_illuminance(ambient_light_illuminance)

@@ -10,6 +10,7 @@ A vanilla texture is given by its short name, `MinecraftTerrainTextures.Stone`, 
 only referenced: nothing is added to the atlases.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from anvil.api.pbr.texture_set import TextureComponents
@@ -84,7 +85,7 @@ class BlockTexture:
 
     def animated(
         self,
-        frames: list[int] | int,
+        frames: Sequence[int] | int,
         *,
         ticks: int | None = None,
         replicate: int = 1,
@@ -94,7 +95,7 @@ class BlockTexture:
         frames.
 
         Args:
-            frames (list[int] | int): The frame shown on each step, or how many frames play
+            frames (Sequence[int] | int): The frame shown on each step, or how many frames play
                 one after another.
             ticks (int, optional): The ticks each frame shows. Game default 1.
             replicate (int, optional): Shows `1 / replicate²` of each frame's pixels, a
@@ -116,12 +117,50 @@ class AnimatedTexture:
     """A texture animated on a block face, made by `BlockTexture.animated`."""
 
     texture: BlockTexture
-    frames: list[int] | int
+    frames: tuple[int, ...] | int
     ticks: int | None = None
     replicate: int = 1
     blend: bool = True
 
     def __post_init__(self) -> None:
+        if isinstance(self.frames, bool):
+            raise TypeError(
+                f"animated() frames must be an int or sequence of ints. "
+                f"BlockTexture[{self.texture.color}]"
+            )
+        if isinstance(self.frames, int):
+            if self.frames < 1:
+                raise ValueError(
+                    f"animated() frames count must be at least 1. "
+                    f"BlockTexture[{self.texture.color}]"
+                )
+        elif isinstance(self.frames, Sequence) and not isinstance(
+            self.frames, (str, bytes)
+        ):
+            frames_tuple = tuple(self.frames)
+            if not frames_tuple or any(
+                isinstance(f, bool) or not isinstance(f, int) or f < 0
+                for f in frames_tuple
+            ):
+                raise ValueError(
+                    f"animated() frames must be a non-empty sequence of non-negative ints. "
+                    f"BlockTexture[{self.texture.color}]"
+                )
+            object.__setattr__(self, "frames", frames_tuple)
+        else:
+            raise TypeError(
+                f"animated() frames must be an int or sequence of ints. "
+                f"BlockTexture[{self.texture.color}]"
+            )
+        if self.ticks is not None and (
+            isinstance(self.ticks, bool)
+            or not isinstance(self.ticks, int)
+            or self.ticks < 1
+        ):
+            raise ValueError(
+                f"animated() ticks must be at least 1. "
+                f"BlockTexture[{self.texture.color}]"
+            )
         if self.replicate < 1 or self.replicate & (self.replicate - 1):
             raise ValueError(
                 f"animated() replicate must be a power of two. "

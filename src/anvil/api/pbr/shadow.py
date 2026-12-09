@@ -61,9 +61,7 @@ class ShadowSettings(JsonFile[_ShadowSettingsFile]):
             ValueError: If PBR is not enabled in the config.
         """
         if not CONFIG.PBR:
-            raise ValueError(
-                "Atmospherics addon requires PBR to be enabled in the config."
-            )
+            raise ValueError("Shadow settings require PBR to be enabled in the config.")
         super().__init__(self._file_name)
 
     def shadow_style(

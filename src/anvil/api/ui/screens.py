@@ -89,6 +89,16 @@ class _UICreditsConstructor:
         Returns:
             _UICreditsConstructor: The credits constructor.
         """
+        if len(nineslice_size) == 0:
+            resolved_nineslice: int | tuple[int, int, int, int] | None = None
+        elif len(nineslice_size) == 1:
+            resolved_nineslice = nineslice_size[0]
+        elif len(nineslice_size) == 4:
+            resolved_nineslice = nineslice_size
+        else:
+            raise ValueError(
+                "nineslice_size expects 0, 1, or 4 integers (uniform or left, top, right, bottom)."
+            )
         image = (
             self._credits_panel.add_control(
                 f"panel_{self._element_count}@anvil_common.panel"
@@ -96,7 +106,7 @@ class _UICreditsConstructor:
             .set_size(("100%", "100%c"))
             .add_control(f"image_{self._element_count}@anvil_common.image")
         )
-        image.set_texture(texture_name, scale_factor, *nineslice_size)
+        image.set_texture(texture_name, scale_factor, nineslice_size=resolved_nineslice)
         image.set_size((50, 50))
         if anchor != UIAnchor.Center:
             image.set_anchor(anchor, anchor)
@@ -222,6 +232,7 @@ class _UICreditsConstructor:
                 name.set_color(names_color)
 
         self._element_count += 1
+        return self
 
 
 class _UIScreenFile(JsonObject):
@@ -368,7 +379,7 @@ class _UIScreen(JsonFile[_UIScreenFile]):
                 factory.set_factory(
                     "hud_actionbar_text_factory",
                     "hud_actionbar_text",
-                    f"{element_name}_element@anvil_hud.{element_name}",
+                    f"{element_name}_element@{self._namespace}.{element_name}",
                 )
 
         self._document.elements.append(new_element)
@@ -680,8 +691,8 @@ class _AnvilHUDScreen(_UIScreen):
 
         self._ignored_actionbar_texts.extend(
             [
-                "($text = $anvil.black_bars_in.text)",
-                "($text = $anvil.black_bars_out.text)",
+                "$anvil.black_bars_in.text",
+                "$anvil.black_bars_out.text",
             ]
         )
         return self
@@ -714,7 +725,7 @@ class _AnvilNPCScreen(_UIScreen):
 
         self._npc_screen_chooser = (
             super()
-            .add_element("npc_screen_chooser", True)
+            .add_element("npc_screen_chooser", UIElementTrigger.NONE)
             .set_type(UIElementType.Panel)
         )
         vanilla = self._npc_screen_chooser.add_control(
@@ -768,7 +779,9 @@ class _AnvilNPCScreen(_UIScreen):
     def queue(self, directory: str = "") -> "_AnvilNPCScreen":
         self._variables.add_variable(
             "$anvil.npc_screen.vanilla",
-            f"({'(' * len(self._ignored_panel_texts)}#dialogtext - "
+            True
+            if not self._ignored_panel_texts
+            else f"({'(' * len(self._ignored_panel_texts)}#dialogtext - "
             + " - ".join(f"{var})" for var in self._ignored_panel_texts)
             + " = #dialogtext)",
         )
