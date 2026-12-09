@@ -132,3 +132,22 @@ def test_1_26_70_deep_freeze_vanilla_objects_available_on_release():
         Entity("frostbite", is_vanilla=True)
         Block("icicle", is_vanilla=True)
         Item("ice_ball", is_vanilla=True)
+
+
+def test_vanilla_factories_block_state_keys_validation_and_casing():
+    from anvil.api.vanilla.factories.minecraft_blocks import BlockStateKeys
+
+    assert BlockStateKeys.MinecraftCardinalDirection == "minecraft:cardinal_direction"
+    assert BlockStateKeys.Age == "age"
+    assert MinecraftBlockTypes.BlockStateKeys is BlockStateKeys
+
+    with pytest.raises(ValueError, match="Unknown vanilla block state"):
+        MinecraftBlockTypes.AcaciaDoor(not_a_real_state=True)
+
+    with pytest.raises(AttributeError):
+        _ = MinecraftBlockTypes.stone
+    with pytest.raises(AttributeError):
+        _ = MinecraftEntityTypes.zombie
+    with pytest.raises(AttributeError):
+        _ = MinecraftItemTypes.apple
+

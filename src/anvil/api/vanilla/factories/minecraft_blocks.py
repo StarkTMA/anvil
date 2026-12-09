@@ -2,23 +2,14 @@ import re
 from typing import Any
 
 from anvil.api.blocks.descriptor import BlockDescriptor
+from anvil.api.vanilla.blocks import BlockStateKeys as BlockStateKeys
 from anvil.lib.jsonmodel import Identifier
 
 _STATE_KEYS: dict[str, str] = {
-    "minecraft_block_face": "minecraft:block_face",
-    "minecraft_cardinal_direction": "minecraft:cardinal_direction",
-    "minecraft_connection_down": "minecraft:connection_down",
-    "minecraft_connection_east": "minecraft:connection_east",
-    "minecraft_connection_north": "minecraft:connection_north",
-    "minecraft_connection_south": "minecraft:connection_south",
-    "minecraft_connection_up": "minecraft:connection_up",
-    "minecraft_connection_west": "minecraft:connection_west",
-    "minecraft_corner": "minecraft:corner",
-    "minecraft_facing_direction": "minecraft:facing_direction",
-    "minecraft_multi_block_part": "minecraft:multi_block_part",
-    "minecraft_sixteen_way_rotation": "minecraft:sixteen_way_rotation",
-    "minecraft_vertical_half": "minecraft:vertical_half",
+    key.value.replace(":", "_"): key.value for key in BlockStateKeys if ":" in key.value
 }
+_VALID_STATE_KEYS: frozenset[str] = frozenset(key.value for key in BlockStateKeys)
+_BLOCK_IDS: frozenset[str] | None = None
 
 
 def _to_snake(s: str) -> str:
@@ -32,10 +23,19 @@ def _make_factory(name: str):
     identifier = f"minecraft:{_to_snake(name)}"
 
     def factory(**states: Any) -> Identifier | BlockDescriptor:
-        states = {_STATE_KEYS.get(k, k): v for k, v in states.items() if v is not None}
+        resolved = {}
+        for k, v in states.items():
+            if v is None:
+                continue
+            mapped = _STATE_KEYS.get(k, k)
+            if mapped not in _VALID_STATE_KEYS:
+                raise ValueError(
+                    f"Unknown vanilla block state '{k}' for '{identifier}'."
+                )
+            resolved[mapped] = v
         block_id = Identifier.parse(identifier, vanilla=True)
-        if states:
-            return BlockDescriptor(name=block_id, states=states)
+        if resolved:
+            return BlockDescriptor(name=block_id, states=resolved)
         return block_id
 
     factory.__name__ = name
@@ -45,12 +45,15 @@ def _make_factory(name: str):
 
 
 def __getattr__(name: str):
-    from anvil.api.vanilla.blocks import vanilla_block_ids
-
-    if name.startswith("_"):
+    global _BLOCK_IDS
+    if not name or name.startswith("_") or not name[0].isupper():
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    if _BLOCK_IDS is None:
+        from anvil.api.vanilla.blocks import vanilla_block_ids
+
+        _BLOCK_IDS = frozenset(vanilla_block_ids())
     identifier = f"minecraft:{_to_snake(name)}"
-    if identifier not in vanilla_block_ids():
+    if identifier not in _BLOCK_IDS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     func = _make_factory(name)
     globals()[name] = func

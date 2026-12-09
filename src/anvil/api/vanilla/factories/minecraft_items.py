@@ -83,13 +83,19 @@ def _make_factory(name: str):
     return factory
 
 
-def __getattr__(name: str):
-    from anvil.api.vanilla.items import vanilla_items_ids
+_ITEM_IDS: frozenset[str] | None = None
 
-    if name.startswith("_"):
+
+def __getattr__(name: str):
+    global _ITEM_IDS
+    if not name or name.startswith("_") or not name[0].isupper():
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    if _ITEM_IDS is None:
+        from anvil.api.vanilla.items import vanilla_items_ids
+
+        _ITEM_IDS = frozenset(vanilla_items_ids())
     identifier = _NAMES.get(name, f"minecraft:{_to_snake(name)}")
-    if identifier not in vanilla_items_ids():
+    if identifier not in _ITEM_IDS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     func = _make_factory(name)
     globals()[name] = func
