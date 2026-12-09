@@ -203,8 +203,7 @@ class _BlockTraits(JsonObject):
 
         Args:
             direction (Literal["up", "down", "north", "south", "east", "west"]): Where the
-                parts go from the first one. Horizontal directions need the experimental
-                features.
+                parts go from the first one.
             part_count (int, optional): The number of parts, in [2, 4]. Defaults to 2.
 
         Raises:
