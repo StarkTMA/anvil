@@ -31,6 +31,7 @@ class Biome:
         )
         self._server: BiomeServer | None = None
         self._client: BiomeClient | None = None
+        self._queued = False
 
     @property
     def name(self) -> str:
@@ -56,6 +57,9 @@ class Biome:
 
     def queue(self) -> "Biome":
         """Queues the biome files that were used to be exported."""
+        if self._queued:
+            return self
+        self._queued = True
         if self._server is not None:
             self._server.queue()
         if self._client is not None:

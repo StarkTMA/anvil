@@ -29,11 +29,12 @@ def _bp_command(command: str) -> str:
     a slash command starting with `/`."""
     if not isinstance(command, str):
         raise TypeError(f"Expected a command, event or Molang string. [{command}]")
-    if command.startswith(Target.S.value):
-        return command
-    if any(command.startswith(prefix) for prefix in Molang.prefixes):
-        return f"{command};"
-    return f"/{command}"
+    cmd = command.strip()
+    if cmd.startswith(Target.S.value):
+        return cmd
+    if any(cmd.startswith(prefix) for prefix in Molang.prefixes):
+        return cmd if cmd.endswith(";") else f"{cmd};"
+    return cmd if cmd.startswith("/") else f"/{cmd}"
 
 
 class _BPTimelineEntry(JsonValue):

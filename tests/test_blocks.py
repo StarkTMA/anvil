@@ -1334,3 +1334,46 @@ def test_block_culling_rule_cull_against_full_and_opaque_is_preview():
                 "cull_against_full_and_opaque": False,
             }
         ]
+
+
+def test_block_tag_namespaces_custom_tags_and_traits_accept_tuples():
+    from anvil.api.blocks.blocks import Block
+    from anvil.api.items.items import Item
+    from anvil.lib.jsonmodel.enums import PlacementDirectionTrait
+
+    assert _export(BlockTagComponent(value=[MinecraftBlockTags.Wood, "planks"])) == {
+        "minecraft:tags": ["wood", "test:planks"]
+    }
+
+    block = Block("tall_door")
+    block.server.description.traits.set_multi_block("up", 2)
+    block.server.description.traits.set_placement_direction(
+        traits=(PlacementDirectionTrait.CardinalDirection,)
+    )
+    assert block.server.description.traits.placement_direction.enabled_states == [
+        PlacementDirectionTrait.CardinalDirection
+    ]
+
+    with pytest.raises(ValueError, match="vanilla block override"):
+        block.override_vanilla_texture(blockbench="m", color="c")
+
+    # __export__() without BlockDisplayName / ItemDisplayName falls back instead of StopIteration
+    block.__export__()
+    item = Item("plain_gem")
+    item.__export__()
+
+    # queue() idempotency for Block, Item, and ItemClient
+    from anvil.api.core.core import ANVIL
+
+    before = len(ANVIL._objects_list)
+    block.queue()
+    block.queue()
+    item.client.queue()
+    item.client.queue()
+    item.queue()
+    item.queue()
+    added = ANVIL._objects_list[before:]
+    assert added.count(block) == 1
+    assert added.count(item) == 1
+    assert added.count(item.client) == 1
+    del ANVIL._objects_list[before:]

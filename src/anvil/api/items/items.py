@@ -35,6 +35,7 @@ class Item:
         check_vanilla_object("item", self.identifier)
         self.server = ItemServer(self.identifier, self.identifier.is_vanilla)
         self._client: ItemClient | None = None
+        self._queued = False
 
     @property
     def name(self) -> str:
@@ -55,6 +56,9 @@ class Item:
 
     def queue(self) -> "Item":
         """Queues the item's files to be exported."""
+        if self._queued:
+            return self
+        self._queued = True
         self.server.queue()
         if self._client is not None:
             self._client.queue()
@@ -65,12 +69,18 @@ class Item:
         from anvil.api.items.components import ItemDisplayName
 
         display_name = next(
-            component.value
-            for component in self.server.components
-            if isinstance(component, ItemDisplayName)
+            (
+                component.value
+                for component in self.server.components
+                if isinstance(component, ItemDisplayName)
+            ),
+            self.identifier.display_name,
         )
         if display_name.startswith("item."):
-            display_name = AnvilTranslator().get_localization_value(display_name)
+            display_name = (
+                AnvilTranslator().get_localization_value(display_name)
+                or self.identifier.display_name
+            )
 
         CONFIG.Report.add_report(
             ReportType.ITEM,

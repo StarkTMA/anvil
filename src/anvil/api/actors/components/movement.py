@@ -1196,7 +1196,7 @@ class EntityRideable(JsonComponent):
     on_rider_exit_event: Annotated[str, EventName] | None = json_field(default=None)
     passenger_max_width: Annotated[float, NonNegative] | None = json_field(default=None)
     pull_in_entities: bool | None = json_field(default=None)
-    rider_can_interact: bool | None = json_field(default=False)
+    rider_can_interact: bool | None = json_field(default=None)
     seat_count: Annotated[int, AtLeastOne] | None = json_field(default=None)
     seats: list[Seat] = json_field(default_factory=list, omit_default=True)
 

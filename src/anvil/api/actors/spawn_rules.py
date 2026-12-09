@@ -56,6 +56,12 @@ class _SpawnBrightnessFilter(JsonComponent):
     max: Annotated[int, LightLevel] | None = None
     adjust_for_weather: bool | None = None
 
+    def __validate__(self) -> None:
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(
+                f"Brightness filter min ({self.min}) must be <= max ({self.max})."
+            )
+
 
 class _SpawnDelayFilter(JsonComponent):
     """A delay before the entity spawns.
@@ -69,6 +75,12 @@ class _SpawnDelayFilter(JsonComponent):
     max: Annotated[int, NonNegative] | None = None
     identifier_: str = json_field(key="identifier")
     spawn_chance: Annotated[int, InRange(0, 100)] | None = None
+
+    def __validate__(self) -> None:
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(
+                f"Delay filter min ({self.min}) must be <= max ({self.max})."
+            )
 
 
 class _SpawnDensityLimit(JsonComponent):
@@ -94,6 +106,19 @@ class _SpawnDifficultyFilter(JsonComponent):
     min: Difficulty | None = None
     max: Difficulty | None = None
 
+    def __validate__(self) -> None:
+        order = (
+            Difficulty.Peaceful,
+            Difficulty.Easy,
+            Difficulty.Normal,
+            Difficulty.Hard,
+        )
+        if self.min is not None and self.max is not None:
+            if order.index(Difficulty(self.min)) > order.index(Difficulty(self.max)):
+                raise ValueError(
+                    f"Difficulty filter min ('{self.min}') must be <= max ('{self.max}')."
+                )
+
 
 class _SpawnDisallowInBubble(JsonComponent):
     """Keeps the entity from spawning in bubble columns.
@@ -115,6 +140,12 @@ class _SpawnDistanceFilter(JsonComponent):
     min: Annotated[float, NonNegative] | None = None
     max: Annotated[float, NonNegative] | None = None
 
+    def __validate__(self) -> None:
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(
+                f"Distance filter min ({self.min}) must be <= max ({self.max})."
+            )
+
 
 class _SpawnHeightFilter(JsonComponent):
     """The heights the entity spawns at.
@@ -127,6 +158,12 @@ class _SpawnHeightFilter(JsonComponent):
     min: int | None = None
     max: int | None = None
 
+    def __validate__(self) -> None:
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(
+                f"Height filter min ({self.min}) must be <= max ({self.max})."
+            )
+
 
 class _Herd(JsonObject):
     """One herd size the entity spawns in."""
@@ -135,6 +172,16 @@ class _Herd(JsonObject):
     max_size: Annotated[int, NonNegative] | None = None
     event: Annotated[str, EventName] | None = None
     event_skip_count: Annotated[int, NonNegative] | None = None
+
+    def __validate__(self) -> None:
+        if (
+            self.min_size is not None
+            and self.max_size is not None
+            and self.min_size > self.max_size
+        ):
+            raise ValueError(
+                f"Herd min_size ({self.min_size}) must be <= max_size ({self.max_size})."
+            )
 
 
 class _SpawnHerd(JsonValueComponent):
@@ -706,7 +753,6 @@ class SpawnRule(JsonFile[_SpawnRulesFile]):
         """The description builders, such as `set_population_control`."""
         return self._document.spawn_rules.description
 
-    @property
     def add_condition(self) -> _SpawnRuleCondition:
         """Adds a set of conditions the entity spawns under, and returns it. Each set is
         another way to spawn, such as on the surface or underground."""

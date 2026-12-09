@@ -54,6 +54,20 @@ class _GeodeFeature(_Feature):
         """Sets the blocks that may be placed on the inside of the geode."""
         self.inner_placements = _blocks(blocks)
 
+    def __validate__(self) -> None:
+        if self.min_outer_wall_distance > self.max_outer_wall_distance:
+            raise ValueError(
+                f"min_outer_wall_distance ({self.min_outer_wall_distance}) must be <= max_outer_wall_distance ({self.max_outer_wall_distance})."
+            )
+        if self.min_distribution_points > self.max_distribution_points:
+            raise ValueError(
+                f"min_distribution_points ({self.min_distribution_points}) must be <= max_distribution_points ({self.max_distribution_points})."
+            )
+        if self.min_point_offset > self.max_point_offset:
+            raise ValueError(
+                f"min_point_offset ({self.min_point_offset}) must be <= max_point_offset ({self.max_point_offset})."
+            )
+
 
 class _GeodeFeatureFile(JsonObject):
     """The content of a geode feature file."""

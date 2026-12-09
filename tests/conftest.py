@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import pytest
 
+from anvil.api.camera.aim_assist import AimAssistCategories
 from anvil.lib import config
 from anvil.lib.brarchive import BrArchivePacker
 from anvil.lib.translator import AnvilTranslator
@@ -32,9 +33,11 @@ def project_config():
     """Gives each test fresh settings of a minimal project."""
     BrArchivePacker.clear()
     AnvilTranslator.reset()
+    AimAssistCategories.reset()
     try:
         with config.override(project_settings()):
             yield
     finally:
         BrArchivePacker.clear()
         AnvilTranslator.reset()
+        AimAssistCategories.reset()

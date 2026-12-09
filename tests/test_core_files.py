@@ -383,30 +383,30 @@ def test_manifest_settings():
     )
 
     assert _check(ManifestRP())["settings"] == [
-        {"type": "label", "text": "pack.manifest.setting.label_0"},
+        {"type": "label", "text": "pack.manifest.rp.setting.label_0"},
         {
             "type": "toggle",
             "name": "testns:wind",
-            "text": "pack.manifest.setting.toggle_0",
+            "text": "pack.manifest.rp.setting.toggle_0",
             "default": False,
         },
         {
             "type": "slider",
             "name": "testns:chance",
-            "text": "pack.manifest.setting.slider_0",
+            "text": "pack.manifest.rp.setting.slider_0",
             "min": 0,
             "max": 100,
             "step": 5,
             "default": 20,
         },
-        {"type": "label", "text": "pack.manifest.setting.label_1"},
+        {"type": "label", "text": "pack.manifest.rp.setting.label_1"},
         {
             "type": "dropdown",
             "name": "testns:speed",
-            "text": "pack.manifest.setting.dropdown_0",
+            "text": "pack.manifest.rp.setting.dropdown_0",
             "options": [
-                {"name": "slow", "text": "pack.manifest.setting.dropdown_0.option_0"},
-                {"name": "fast", "text": "pack.manifest.setting.dropdown_0.option_1"},
+                {"name": "slow", "text": "pack.manifest.rp.setting.dropdown_0.option_0"},
+                {"name": "fast", "text": "pack.manifest.rp.setting.dropdown_0.option_1"},
             ],
             "default": "fast",
         },
@@ -425,24 +425,24 @@ def test_manifest_multiselect_setting():
         {
             "type": "multiselect",
             "name": "testns:biomes",
-            "text": "pack.manifest.setting.multiselect_0",
+            "text": "pack.manifest.rp.setting.multiselect_0",
             "options": [
-                {"name": "hot", "text": "pack.manifest.setting.multiselect_0.option_0"},
+                {"name": "hot", "text": "pack.manifest.rp.setting.multiselect_0.option_0"},
                 {
                     "name": "cold",
-                    "text": "pack.manifest.setting.multiselect_0.option_1",
+                    "text": "pack.manifest.rp.setting.multiselect_0.option_1",
                 },
             ],
             "defaults": ["cold"],
-            "selection_text": "pack.manifest.setting.multiselect_0.selection_text",
+            "selection_text": "pack.manifest.rp.setting.multiselect_0.selection_text",
         },
         {
             "type": "multiselect",
             "name": "testns:mobs",
-            "text": "pack.manifest.setting.multiselect_1",
+            "text": "pack.manifest.rp.setting.multiselect_1",
             "options": [
-                {"name": "a", "text": "pack.manifest.setting.multiselect_1.option_0"},
-                {"name": "b", "text": "pack.manifest.setting.multiselect_1.option_1"},
+                {"name": "a", "text": "pack.manifest.rp.setting.multiselect_1.option_0"},
+                {"name": "b", "text": "pack.manifest.rp.setting.multiselect_1.option_1"},
             ],
             "defaults": ["a", "b"],
         },
@@ -482,6 +482,30 @@ def test_manifest_setting_names_are_unique():
     settings = ManifestBP().settings.toggle("same", "A")
     with pytest.raises(ValueError):
         settings.slider("same", "B", 0, 1, 1, 0)
+
+
+def test_manifest_rp_and_bp_settings_do_not_collide_and_validate_ids():
+    from anvil.lib.translator import AnvilTranslator
+
+    tr = AnvilTranslator()
+    tr._runtime_entries.clear()
+
+    ManifestRP().settings.toggle("opt", "RP Option")
+    ManifestBP().settings.toggle("opt", "BP Option")
+    assert tr.get_localization_value("pack.manifest.rp.setting.toggle_0") == "RP Option"
+    assert tr.get_localization_value("pack.manifest.bp.setting.toggle_0") == "BP Option"
+
+    # Invalid setting IDs are rejected by Identifier.parse
+    with pytest.raises(ValueError):
+        ManifestRP().settings.toggle("Bad ID!", "Invalid")
+    with pytest.raises(ValueError):
+        ManifestRP().settings.toggle("other:opt", "Wrong NS")
+
+    # Duplicate setting ID fails without mutating translator entries
+    before = dict(tr._runtime_entries)
+    with pytest.raises(ValueError, match="already used"):
+        ManifestRP().settings.toggle("opt", "Should Not Overwrite")
+    assert tr._runtime_entries == before
 
 
 # endregion

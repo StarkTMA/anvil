@@ -166,6 +166,7 @@ class _RenderController(JsonObject):
         value = (
             material_shortname
             if isinstance(material_shortname, Molang)
+            or material_shortname.lower().startswith(("material.", "array."))
             else Molang().__query__("material", material_shortname)
         )
         entry = _BoneValue(bone, value)
@@ -251,7 +252,9 @@ class _RenderController(JsonObject):
                 (`Array.<name>[...]`).
         """
         self.geometry = (
-            short_name if "Array" in short_name else f"Geometry.{short_name}"
+            short_name
+            if short_name.lower().startswith(("geometry.", "array."))
+            else f"Geometry.{short_name}"
         )
         return self
 
@@ -262,7 +265,7 @@ class _RenderController(JsonObject):
             short_name (str): The texture's short name, or a reference starting with
                 `Texture.` or `Array.`.
         """
-        if not any(prefix in short_name for prefix in ("Texture.", "Array.")):
+        if not short_name.lower().startswith(("texture.", "array.")):
             short_name = f"Texture.{short_name}"
         self.textures = (self.textures or []) + [short_name]
         return self
@@ -281,23 +284,47 @@ class _RenderController(JsonObject):
         ]
         return self
 
-    def set_color(self, a, r, g, b) -> "_RenderController":
-        """Sets the tint color, each channel 0 to 1 or Molang."""
+    def set_color(
+        self,
+        r: float | Molang | str,
+        g: float | Molang | str,
+        b: float | Molang | str,
+        a: float | Molang | str = 1.0,
+    ) -> "_RenderController":
+        """Sets the tint color in RGBA order, each channel 0 to 1 or Molang."""
         self.color = _RenderColor(r=r, g=g, b=b, a=a)
         return self
 
-    def set_overlay_color(self, a, r, g, b) -> "_RenderController":
-        """Sets the overlay color, each channel 0 to 1 or Molang."""
+    def set_overlay_color(
+        self,
+        r: float | Molang | str,
+        g: float | Molang | str,
+        b: float | Molang | str,
+        a: float | Molang | str = 1.0,
+    ) -> "_RenderController":
+        """Sets the overlay color in RGBA order, each channel 0 to 1 or Molang."""
         self.overlay_color = _RenderColor(r=r, g=g, b=b, a=a)
         return self
 
-    def set_on_fire_color(self, a, r, g, b) -> "_RenderController":
-        """Sets the color while on fire, each channel 0 to 1 or Molang."""
+    def set_on_fire_color(
+        self,
+        r: float | Molang | str,
+        g: float | Molang | str,
+        b: float | Molang | str,
+        a: float | Molang | str = 1.0,
+    ) -> "_RenderController":
+        """Sets the color while on fire in RGBA order, each channel 0 to 1 or Molang."""
         self.on_fire_color = _RenderColor(r=r, g=g, b=b, a=a)
         return self
 
-    def set_is_hurt_color(self, a, r, g, b) -> "_RenderController":
-        """Sets the color while hurt, each channel 0 to 1 or Molang."""
+    def set_is_hurt_color(
+        self,
+        r: float | Molang | str,
+        g: float | Molang | str,
+        b: float | Molang | str,
+        a: float | Molang | str = 1.0,
+    ) -> "_RenderController":
+        """Sets the color while hurt in RGBA order, each channel 0 to 1 or Molang."""
         self.is_hurt_color = _RenderColor(r=r, g=g, b=b, a=a)
         return self
 
@@ -347,7 +374,7 @@ class _RenderController(JsonObject):
 
         def check(reference: str, kind: str, names: Sequence[str]) -> None:
             if reference.lower().startswith(f"{kind}.") and (
-                reference.split(".")[-1] not in names
+                reference.split(".", 1)[1] not in names
             ):
                 raise ValueError(
                     f"{kind.capitalize()} {reference} not found in actor {self.owner}. "
