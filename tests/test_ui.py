@@ -33,7 +33,59 @@ def _screen(name="screen", namespace="test_ns"):
 
 
 def test_empty_element_skips_shortening():
-    assert _json(_UIElement("empty")) == {"$skip_shortening": True}
+    screen = _screen()
+    screen.add_element("empty")
+    assert _json(_UIElement("empty")) == {}
+    assert _json(screen._document) == {"namespace": "test_ns", "empty": {}}
+
+
+def test_property_bag_keeps_empty_strings_and_set_texture_handles_tiled_and_vars():
+    elem = _UIElement("title_binding")
+    elem.set_property_bag(title_text="", subtitle_text="")
+    assert _json(elem) == {
+        "property_bag": {"#title_text": "", "#subtitle_text": ""}
+    }
+
+    img = _UIElement("img").set_texture("$icon", scale_factor=2, tiled=True, tiled_scale=0.5)
+    assert _json(img) == {"texture": "$icon", "tiled": True, "tiled_scale": [0.5, 0.5]}
+
+
+def test_ui_queue_expressions_actionbar_namespace_and_credits_chaining(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from anvil.api.core.core import ANVIL
+    from anvil.api.ui.ui import UI, UIElementTrigger
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ANVIL, "_objects_list", [])
+    ui_dir = tmp_path / "assets" / "textures" / "ui"
+    ui_dir.mkdir(parents=True)
+    for name in ("black_bars", "black_element", "logo"):
+        Image.new("RGBA", (16, 16)).save(ui_dir / f"{name}.png")
+
+    ui = UI()
+    ui.anvil_hud_screen.add_black_bars()
+    custom = ui.add_ui_screen("custom", "custom_ns")
+    custom.add_element("banner", trigger=UIElementTrigger.Actionbar, keyword="banner")
+
+    credits = ui.anvil_hud_screen.credits_screen_constructor(credits_duration=10)
+    assert credits.add_section("Dev", ["Alice"]) is credits
+    assert credits.add_image("logo", 1, UIAnchor.Center, 2, 2, 2, 2) is credits
+
+    ui.queue()
+    vars_json = _json(ui.variables._document)
+    # No duplicated/tripled variables in ignored expressions
+    assert vars_json["$anvil.title_visible.bool"].count("$anvil.show.text") == 1
+    assert vars_json["$anvil.actionbar_visible.bool"].count("$anvil.hide.text") == 1
+    assert "$anvil.black_bars_in.text" in vars_json["$anvil.actionbar_visible.bool"]
+    assert "($text = $anvil.black_bars_in.text)" not in vars_json["$anvil.actionbar_visible.bool"]
+    # Default NPC screen emits valid boolean True instead of malformed expression
+    assert vars_json["$anvil.npc_screen.vanilla"] is True
+    # Actionbar trigger uses custom screen's namespace
+    custom_json = _json(custom._document)
+    assert custom_json["banner_factory"]["factory"]["control_ids"] == {
+        "hud_actionbar_text": "banner_element@custom_ns.banner"
+    }
 
 
 def test_element_writes_fields_parts_and_variables():

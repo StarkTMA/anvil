@@ -135,7 +135,6 @@ def test_entries_reference_loot_tables_by_path():
     assert _json(table._document)["pools"][0]["entries"][0] == {
         "type": "loot_table",
         "name": inner.table_path,
-        "count": 1,
         "weight": 2,
         "quality": -1,
         "functions": [{"function": "fill_container", "loot_table": inner.table_path}],
@@ -336,10 +335,34 @@ def test_alternatives_entry(monkeypatch):
     nested = pool.alternatives()
     nested.alternatives().entry(None)
     assert _json(nested)["children"][0]["children"] == [
-        {"type": "empty", "count": 1, "weight": 1}
+        {"type": "empty", "weight": 1}
     ]
     with pytest.raises(ValueError, match="at least one child"):
         _json(pool.alternatives())
+
+
+def test_specific_enchants_mixed_and_tiers_preserve_zeroes():
+    table = LootTable("enchants_and_tiers")
+    pool = table.pool().set_tiers(bonus_chance=0.0, bonus_rolls=0, initial_range=0)
+    pool.entry("minecraft:diamond_sword").functions.SpecificEnchants("mending")
+    pool.entry("minecraft:iron_sword").functions.SpecificEnchants(
+        ["unbreaking", ("sharpness", 3)]
+    )
+    exported = _json(table._document)["pools"][0]
+    assert exported["tiers"] == {
+        "bonus_chance": 0.0,
+        "bonus_rolls": 0,
+        "initial_range": 0,
+    }
+    assert exported["entries"][0]["functions"] == [
+        {"function": "specific_enchants", "enchants": ["mending"]}
+    ]
+    assert exported["entries"][1]["functions"] == [
+        {
+            "function": "specific_enchants",
+            "enchants": ["unbreaking", {"id": "sharpness", "level": 3}],
+        }
+    ]
 
 
 def test_set_potion_requires_valid_potion_effect():

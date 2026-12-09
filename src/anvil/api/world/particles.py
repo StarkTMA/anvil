@@ -539,12 +539,9 @@ class Particle(JsonFile[_ParticleDocument]):
     _folder = "particles"
     _object_type = "Particle"
 
-    def _check_event_particles(self):
-        for event in (self._document.particle_effect.events or {}).values():
-            component = event.particle_effect
-            if component is None or component.effect.startswith("minecraft:"):
-                continue
-
+    def _check_event(self, event: _ParticleEvent) -> None:
+        component = event.particle_effect
+        if component is not None and not component.effect.startswith("minecraft:"):
             name = component.effect.split(":")[-1]
             self._check_reference_file_exists(_source_path(name), name)
 
@@ -552,6 +549,15 @@ class Particle(JsonFile[_ParticleDocument]):
                 Particle._non_queued_particles.add(name)
 
             component.set_effect(f"{CONFIG.NAMESPACE}:{name}")
+
+        for child in event.sequence or ():
+            self._check_event(child)
+        for child in event.randomize or ():
+            self._check_event(child)
+
+    def _check_event_particles(self):
+        for event in (self._document.particle_effect.events or {}).values():
+            self._check_event(event)
 
     def _check_file_exists(self, source_path: Path, particle_name: str) -> None:
         if not source_path.exists():
@@ -621,7 +627,7 @@ class Particle(JsonFile[_ParticleDocument]):
         self._load_file_content(source_path)
 
         source_id = self._document.particle_effect.description.identifier
-        if source_id != particle:
+        if source_id not in (particle, f"{CONFIG.NAMESPACE}:{particle}"):
             raise ParticleNameMismatch(particle, source_id)
 
         self._texture_set = TextureSet(component.color, "particle")
@@ -631,9 +637,14 @@ class Particle(JsonFile[_ParticleDocument]):
         self._check_event_particles()
 
     def queue(self) -> "Particle":
+        if self._queued:
+            return self
         if self.name in Particle._non_queued_particles:
             Particle._non_queued_particles.remove(self.name)
         Particle._queued_particles.add(self.name)
+
+        if self._texture_set is not None:
+            self._texture_set.queue()
 
         CONFIG.Report.add_report(
             ReportType.PARTICLE,
@@ -644,16 +655,17 @@ class Particle(JsonFile[_ParticleDocument]):
 
         return super().queue()
 
-    def __export__(self) -> None:
-        if self._texture_set is not None:
-            self._texture_set.queue()
+    @classmethod
+    def reset(cls) -> None:
+        """Clears tracked queued and referenced particle names."""
+        cls._non_queued_particles.clear()
+        cls._queued_particles.clear()
 
-        super().__export__()
-
+    @staticmethod
     def __check_errors__():
         if len(Particle._non_queued_particles) == 0:
             return
 
         raise ParticlesNotRegisteredError(
-            f"The following particles were referenced in particle events but were never queued. [{" ".join(Particle._non_queued_particles)}]"
+            f"The following particles were referenced in particle events but were never queued. [{' '.join(sorted(Particle._non_queued_particles))}]"
         )

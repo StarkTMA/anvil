@@ -18,6 +18,7 @@ from anvil.lib.jsonmodel import (
     JsonObject,
     JsonType,
     JsonValue,
+    KeptObject,
     Keyed,
     json_field,
 )
@@ -1159,7 +1160,7 @@ class _UIElement(JsonObject):
 
     def __json__(self) -> Any:
         payload = _merged_keys(JsonObject.__json__(self), "$keys")
-        return payload or {"$skip_shortening": True}
+        return payload or KeptObject()
 
     @classmethod
     def __schema_body__(cls, definitions: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -1421,7 +1422,8 @@ class _UIElement(JsonObject):
                 nineslice_size = nineslice_size * scale_factor
             else:
                 nineslice_size = tuple(size * scale_factor for size in nineslice_size)
-        image_size = Image.open(Path("assets", "textures", "ui", f"{texture}.png")).size
+        with Image.open(Path("assets", "textures", "ui", f"{texture}.png")) as img:
+            image_size = img.size
         nineslice = NinesliceJson(texture).base_size(
             *(size * scale_factor for size in image_size)
         )
@@ -1452,13 +1454,12 @@ class _UIElement(JsonObject):
             self.texture = texture
         else:
             self.texture = self._ui_texture(texture)
-        if not nineslice_size and scale_factor == 1:
-            return self
         if tiled:
             self.set_tiled(tiled)
         if tiled_scale != 1:
             self.set_tiled_scale(tiled_scale)
-        self._nineslice(texture, scale_factor, nineslice_size)
+        if "$" not in texture and (nineslice_size or scale_factor != 1):
+            self._nineslice(texture, scale_factor, nineslice_size)
         return self
 
     def texture_key(
