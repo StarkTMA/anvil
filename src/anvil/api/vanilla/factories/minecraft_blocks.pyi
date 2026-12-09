@@ -21,6 +21,7 @@ class BlockStateKeys(StrEnum):
     BlockLightLevel = "block_light_level"
     Bloom = "bloom"
     BooksStored = "books_stored"
+    Bottom = "bottom"
     BrewingStandSlotABit = "brewing_stand_slot_a_bit"
     BrewingStandSlotBBit = "brewing_stand_slot_b_bit"
     BrewingStandSlotCBit = "brewing_stand_slot_c_bit"
@@ -76,6 +77,7 @@ class BlockStateKeys(StrEnum):
     LeverDirection = "lever_direction"
     LiquidDepth = "liquid_depth"
     Lit = "lit"
+    Locked = "locked"
     MinecraftBlockFace = "minecraft:block_face"
     MinecraftCardinalDirection = "minecraft:cardinal_direction"
     MinecraftConnectionDown = "minecraft:connection_down"
@@ -637,6 +639,9 @@ class BrickWallStates(TypedDict, total=False):
     wall_connection_type_west: Literal["none", "short", "tall"] | None
     wall_post_bit: bool | None
 
+class BrittleIceStates(TypedDict, total=False):
+    age: Literal[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] | None
+
 class BrownCandleStates(TypedDict, total=False):
     candles: Literal[0, 1, 2, 3] | None
     lit: bool | None
@@ -698,6 +703,29 @@ class CactusStates(TypedDict, total=False):
 
 class CakeStates(TypedDict, total=False):
     bite_counter: Literal[0, 1, 2, 3, 4, 5, 6] | None
+
+class CalciteDoubleSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class CalcitePillarStates(TypedDict, total=False):
+    pillar_axis: Literal["y", "x", "z"] | None
+
+class CalciteSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class CalciteStairsStates(TypedDict, total=False):
+    minecraft_corner: (
+        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
+    )
+    upside_down_bit: bool | None
+    weirdo_direction: Literal[0, 1, 2, 3] | None
+
+class CalciteWallStates(TypedDict, total=False):
+    wall_connection_type_east: Literal["none", "short", "tall"] | None
+    wall_connection_type_north: Literal["none", "short", "tall"] | None
+    wall_connection_type_south: Literal["none", "short", "tall"] | None
+    wall_connection_type_west: Literal["none", "short", "tall"] | None
+    wall_post_bit: bool | None
 
 class CalibratedSculkSensorStates(TypedDict, total=False):
     minecraft_cardinal_direction: Literal["south", "west", "north", "east"] | None
@@ -1968,6 +1996,14 @@ class HornCoralFanStates(TypedDict, total=False):
 class HornCoralWallFanStates(TypedDict, total=False):
     coral_direction: Literal[0, 1, 2, 3] | None
 
+class IceCrystalStates(TypedDict, total=False):
+    minecraft_block_face: Literal["down", "up", "north", "south", "west", "east"] | None
+
+class IcicleStates(TypedDict, total=False):
+    attached_bit: bool | None
+    dripstone_thickness: Literal["tip", "frustum", "middle", "base", "merge"] | None
+    hanging: bool | None
+
 class InfestedDeepslateStates(TypedDict, total=False):
     pillar_axis: Literal["y", "x", "z"] | None
 
@@ -2689,6 +2725,26 @@ class OxidizedLightningRodStates(TypedDict, total=False):
     facing_direction: Literal[0, 1, 2, 3, 4, 5] | None
     powered_bit: bool | None
 
+class PackedIceBrickDoubleSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class PackedIceBrickSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class PackedIceBrickStairsStates(TypedDict, total=False):
+    minecraft_corner: (
+        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
+    )
+    upside_down_bit: bool | None
+    weirdo_direction: Literal[0, 1, 2, 3] | None
+
+class PackedIceBrickWallStates(TypedDict, total=False):
+    wall_connection_type_east: Literal["none", "short", "tall"] | None
+    wall_connection_type_north: Literal["none", "short", "tall"] | None
+    wall_connection_type_south: Literal["none", "short", "tall"] | None
+    wall_connection_type_west: Literal["none", "short", "tall"] | None
+    wall_post_bit: bool | None
+
 class PaleHangingMossStates(TypedDict, total=False):
     tip: bool | None
 
@@ -2923,6 +2979,46 @@ class PolishedBlackstoneWallStates(TypedDict, total=False):
     wall_connection_type_west: Literal["none", "short", "tall"] | None
     wall_post_bit: bool | None
 
+class PolishedCalciteBrickDoubleSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class PolishedCalciteBrickSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class PolishedCalciteBrickStairsStates(TypedDict, total=False):
+    minecraft_corner: (
+        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
+    )
+    upside_down_bit: bool | None
+    weirdo_direction: Literal[0, 1, 2, 3] | None
+
+class PolishedCalciteBrickWallStates(TypedDict, total=False):
+    wall_connection_type_east: Literal["none", "short", "tall"] | None
+    wall_connection_type_north: Literal["none", "short", "tall"] | None
+    wall_connection_type_south: Literal["none", "short", "tall"] | None
+    wall_connection_type_west: Literal["none", "short", "tall"] | None
+    wall_post_bit: bool | None
+
+class PolishedCalciteDoubleSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class PolishedCalciteSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class PolishedCalciteStairsStates(TypedDict, total=False):
+    minecraft_corner: (
+        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
+    )
+    upside_down_bit: bool | None
+    weirdo_direction: Literal[0, 1, 2, 3] | None
+
+class PolishedCalciteWallStates(TypedDict, total=False):
+    wall_connection_type_east: Literal["none", "short", "tall"] | None
+    wall_connection_type_north: Literal["none", "short", "tall"] | None
+    wall_connection_type_south: Literal["none", "short", "tall"] | None
+    wall_connection_type_west: Literal["none", "short", "tall"] | None
+    wall_post_bit: bool | None
+
 class PolishedCinnabarDoubleSlabStates(TypedDict, total=False):
     minecraft_vertical_half: Literal["bottom", "top"] | None
 
@@ -3120,8 +3216,6 @@ class PoweredComparatorStates(TypedDict, total=False):
     output_subtract_bit: bool | None
 
 class PoweredRepeaterStates(TypedDict, total=False):
-    """Preview-only states (require features.preview): `locked`."""
-
     locked: bool | None
     minecraft_cardinal_direction: Literal["south", "west", "north", "east"] | None
     repeater_delay: Literal[0, 1, 2, 3] | None
@@ -3479,8 +3573,6 @@ class SandstoneWallStates(TypedDict, total=False):
     wall_post_bit: bool | None
 
 class ScaffoldingStates(TypedDict, total=False):
-    """Preview-only states (require features.preview): `bottom`."""
-
     bottom: bool | None
     stability: Literal[0, 1, 2, 3, 4, 5, 6, 7] | None
     stability_check: bool | None
@@ -3643,6 +3735,26 @@ class SmoothStoneSlabStates(TypedDict, total=False):
 
 class SnifferEggStates(TypedDict, total=False):
     cracked_state: Literal["no_cracks", "cracked", "max_cracked"] | None
+
+class SnowBrickDoubleSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class SnowBrickSlabStates(TypedDict, total=False):
+    minecraft_vertical_half: Literal["bottom", "top"] | None
+
+class SnowBrickStairsStates(TypedDict, total=False):
+    minecraft_corner: (
+        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
+    )
+    upside_down_bit: bool | None
+    weirdo_direction: Literal[0, 1, 2, 3] | None
+
+class SnowBrickWallStates(TypedDict, total=False):
+    wall_connection_type_east: Literal["none", "short", "tall"] | None
+    wall_connection_type_north: Literal["none", "short", "tall"] | None
+    wall_connection_type_south: Literal["none", "short", "tall"] | None
+    wall_connection_type_west: Literal["none", "short", "tall"] | None
+    wall_post_bit: bool | None
 
 class SnowLayerStates(TypedDict, total=False):
     covered_bit: bool | None
@@ -4082,8 +4194,6 @@ class UnpoweredComparatorStates(TypedDict, total=False):
     output_subtract_bit: bool | None
 
 class UnpoweredRepeaterStates(TypedDict, total=False):
-    """Preview-only states (require features.preview): `locked`."""
-
     locked: bool | None
     minecraft_cardinal_direction: Literal["south", "west", "north", "east"] | None
     repeater_delay: Literal[0, 1, 2, 3] | None
@@ -4878,6 +4988,7 @@ def BrickStairs(
     **states: Unpack[BrickStairsStates],
 ) -> Identifier | BlockDescriptor: ...
 def BrickWall(**states: Unpack[BrickWallStates]) -> Identifier | BlockDescriptor: ...
+def BrittleIce(**states: Unpack[BrittleIceStates]) -> Identifier | BlockDescriptor: ...
 def BrownCandle(
     **states: Unpack[BrownCandleStates],
 ) -> Identifier | BlockDescriptor: ...
@@ -4936,6 +5047,21 @@ def Cactus(**states: Unpack[CactusStates]) -> Identifier | BlockDescriptor: ...
 def CactusFlower() -> Identifier: ...
 def Cake(**states: Unpack[CakeStates]) -> Identifier | BlockDescriptor: ...
 def Calcite() -> Identifier: ...
+def CalciteDoubleSlab(
+    **states: Unpack[CalciteDoubleSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def CalcitePillar(
+    **states: Unpack[CalcitePillarStates],
+) -> Identifier | BlockDescriptor: ...
+def CalciteSlab(
+    **states: Unpack[CalciteSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def CalciteStairs(
+    **states: Unpack[CalciteStairsStates],
+) -> Identifier | BlockDescriptor: ...
+def CalciteWall(
+    **states: Unpack[CalciteWallStates],
+) -> Identifier | BlockDescriptor: ...
 def CalibratedSculkSensor(
     **states: Unpack[CalibratedSculkSensorStates],
 ) -> Identifier | BlockDescriptor: ...
@@ -5015,6 +5141,7 @@ def ChiseledCinnabar() -> Identifier: ...
 def ChiseledCopper() -> Identifier: ...
 def ChiseledDeepslate() -> Identifier: ...
 def ChiseledNetherBricks() -> Identifier: ...
+def ChiseledPackedIce() -> Identifier: ...
 def ChiseledPolishedBlackstone() -> Identifier: ...
 def ChiseledQuartzBlock(
     **states: Unpack[ChiseledQuartzBlockStates],
@@ -5022,6 +5149,7 @@ def ChiseledQuartzBlock(
 def ChiseledRedSandstone() -> Identifier: ...
 def ChiseledResinBricks() -> Identifier: ...
 def ChiseledSandstone() -> Identifier: ...
+def ChiseledSoulshale() -> Identifier: ...
 def ChiseledStoneBricks() -> Identifier: ...
 def ChiseledSulfur() -> Identifier: ...
 def ChiseledTuff() -> Identifier: ...
@@ -5828,6 +5956,8 @@ def HornCoralWallFan(
     **states: Unpack[HornCoralWallFanStates],
 ) -> Identifier | BlockDescriptor: ...
 def Ice() -> Identifier: ...
+def IceCrystal(**states: Unpack[IceCrystalStates]) -> Identifier | BlockDescriptor: ...
+def Icicle(**states: Unpack[IcicleStates]) -> Identifier | BlockDescriptor: ...
 def InfestedChiseledStoneBricks() -> Identifier: ...
 def InfestedCobblestone() -> Identifier: ...
 def InfestedCrackedStoneBricks() -> Identifier: ...
@@ -6331,6 +6461,19 @@ def OxidizedLightningRod(
     **states: Unpack[OxidizedLightningRodStates],
 ) -> Identifier | BlockDescriptor: ...
 def PackedIce() -> Identifier: ...
+def PackedIceBrickDoubleSlab(
+    **states: Unpack[PackedIceBrickDoubleSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def PackedIceBrickSlab(
+    **states: Unpack[PackedIceBrickSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def PackedIceBrickStairs(
+    **states: Unpack[PackedIceBrickStairsStates],
+) -> Identifier | BlockDescriptor: ...
+def PackedIceBrickWall(
+    **states: Unpack[PackedIceBrickWallStates],
+) -> Identifier | BlockDescriptor: ...
+def PackedIceBricks() -> Identifier: ...
 def PackedMud() -> Identifier: ...
 def PaleHangingMoss(
     **states: Unpack[PaleHangingMossStates],
@@ -6497,6 +6640,32 @@ def PolishedBlackstoneStairs(
 def PolishedBlackstoneWall(
     **states: Unpack[PolishedBlackstoneWallStates],
 ) -> Identifier | BlockDescriptor: ...
+def PolishedCalcite() -> Identifier: ...
+def PolishedCalciteBrickDoubleSlab(
+    **states: Unpack[PolishedCalciteBrickDoubleSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def PolishedCalciteBrickSlab(
+    **states: Unpack[PolishedCalciteBrickSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def PolishedCalciteBrickStairs(
+    **states: Unpack[PolishedCalciteBrickStairsStates],
+) -> Identifier | BlockDescriptor: ...
+def PolishedCalciteBrickWall(
+    **states: Unpack[PolishedCalciteBrickWallStates],
+) -> Identifier | BlockDescriptor: ...
+def PolishedCalciteBricks() -> Identifier: ...
+def PolishedCalciteDoubleSlab(
+    **states: Unpack[PolishedCalciteDoubleSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def PolishedCalciteSlab(
+    **states: Unpack[PolishedCalciteSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def PolishedCalciteStairs(
+    **states: Unpack[PolishedCalciteStairsStates],
+) -> Identifier | BlockDescriptor: ...
+def PolishedCalciteWall(
+    **states: Unpack[PolishedCalciteWallStates],
+) -> Identifier | BlockDescriptor: ...
 def PolishedCinnabar() -> Identifier: ...
 def PolishedCinnabarDoubleSlab(
     **states: Unpack[PolishedCinnabarDoubleSlabStates],
@@ -6622,9 +6791,7 @@ def PoweredComparator(
 ) -> Identifier | BlockDescriptor: ...
 def PoweredRepeater(
     **states: Unpack[PoweredRepeaterStates],
-) -> Identifier | BlockDescriptor:
-    """Preview-only states (require features.preview): `locked`."""
-
+) -> Identifier | BlockDescriptor: ...
 def Prismarine() -> Identifier: ...
 def PrismarineBrickDoubleSlab(
     **states: Unpack[PrismarineBrickDoubleSlabStates],
@@ -6841,9 +7008,7 @@ def SandstoneWall(
 ) -> Identifier | BlockDescriptor: ...
 def Scaffolding(
     **states: Unpack[ScaffoldingStates],
-) -> Identifier | BlockDescriptor:
-    """Preview-only states (require features.preview): `bottom`."""
-
+) -> Identifier | BlockDescriptor: ...
 def Sculk() -> Identifier: ...
 def SculkCatalyst(
     **states: Unpack[SculkCatalystStates],
@@ -6921,6 +7086,19 @@ def SmoothStoneSlab(
 ) -> Identifier | BlockDescriptor: ...
 def SnifferEgg(**states: Unpack[SnifferEggStates]) -> Identifier | BlockDescriptor: ...
 def Snow() -> Identifier: ...
+def SnowBrickDoubleSlab(
+    **states: Unpack[SnowBrickDoubleSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def SnowBrickSlab(
+    **states: Unpack[SnowBrickSlabStates],
+) -> Identifier | BlockDescriptor: ...
+def SnowBrickStairs(
+    **states: Unpack[SnowBrickStairsStates],
+) -> Identifier | BlockDescriptor: ...
+def SnowBrickWall(
+    **states: Unpack[SnowBrickWallStates],
+) -> Identifier | BlockDescriptor: ...
+def SnowBricks() -> Identifier: ...
 def SnowLayer(**states: Unpack[SnowLayerStates]) -> Identifier | BlockDescriptor: ...
 def SoulCampfire(
     **states: Unpack[SoulCampfireStates],
@@ -7200,9 +7378,7 @@ def UnpoweredComparator(
 ) -> Identifier | BlockDescriptor: ...
 def UnpoweredRepeater(
     **states: Unpack[UnpoweredRepeaterStates],
-) -> Identifier | BlockDescriptor:
-    """Preview-only states (require features.preview): `locked`."""
-
+) -> Identifier | BlockDescriptor: ...
 def Vault(**states: Unpack[VaultStates]) -> Identifier | BlockDescriptor: ...
 def VerdantFroglight(
     **states: Unpack[VerdantFroglightStates],
@@ -7555,255 +7731,3 @@ def YellowWoolStairs(
     **states: Unpack[YellowWoolStairsStates],
 ) -> Identifier | BlockDescriptor: ...
 def ZombieHead(**states: Unpack[ZombieHeadStates]) -> Identifier | BlockDescriptor: ...
-
-class BrittleIceStates(TypedDict, total=False):
-    age: Literal[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] | None
-
-class CalciteDoubleSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class CalcitePillarStates(TypedDict, total=False):
-    pillar_axis: Literal["y", "x", "z"] | None
-
-class CalciteSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class CalciteStairsStates(TypedDict, total=False):
-    minecraft_corner: (
-        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
-    )
-    upside_down_bit: bool | None
-    weirdo_direction: Literal[0, 1, 2, 3] | None
-
-class CalciteWallStates(TypedDict, total=False):
-    wall_connection_type_east: Literal["none", "short", "tall"] | None
-    wall_connection_type_north: Literal["none", "short", "tall"] | None
-    wall_connection_type_south: Literal["none", "short", "tall"] | None
-    wall_connection_type_west: Literal["none", "short", "tall"] | None
-    wall_post_bit: bool | None
-
-class DiscPressStates(TypedDict, total=False):
-    minecraft_cardinal_direction: Literal["south", "west", "north", "east"] | None
-
-class IceCrystalStates(TypedDict, total=False):
-    minecraft_block_face: Literal["down", "up", "north", "south", "west", "east"] | None
-
-class IcicleStates(TypedDict, total=False):
-    attached_bit: bool | None
-    dripstone_thickness: Literal["tip", "frustum", "middle", "base", "merge"] | None
-    hanging: bool | None
-
-class PackedIceBrickDoubleSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class PackedIceBrickSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class PackedIceBrickStairsStates(TypedDict, total=False):
-    minecraft_corner: (
-        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
-    )
-    upside_down_bit: bool | None
-    weirdo_direction: Literal[0, 1, 2, 3] | None
-
-class PackedIceBrickWallStates(TypedDict, total=False):
-    wall_connection_type_east: Literal["none", "short", "tall"] | None
-    wall_connection_type_north: Literal["none", "short", "tall"] | None
-    wall_connection_type_south: Literal["none", "short", "tall"] | None
-    wall_connection_type_west: Literal["none", "short", "tall"] | None
-    wall_post_bit: bool | None
-
-class PolishedCalciteBrickDoubleSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class PolishedCalciteBrickSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class PolishedCalciteBrickStairsStates(TypedDict, total=False):
-    minecraft_corner: (
-        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
-    )
-    upside_down_bit: bool | None
-    weirdo_direction: Literal[0, 1, 2, 3] | None
-
-class PolishedCalciteBrickWallStates(TypedDict, total=False):
-    wall_connection_type_east: Literal["none", "short", "tall"] | None
-    wall_connection_type_north: Literal["none", "short", "tall"] | None
-    wall_connection_type_south: Literal["none", "short", "tall"] | None
-    wall_connection_type_west: Literal["none", "short", "tall"] | None
-    wall_post_bit: bool | None
-
-class PolishedCalciteDoubleSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class PolishedCalciteSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class PolishedCalciteStairsStates(TypedDict, total=False):
-    minecraft_corner: (
-        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
-    )
-    upside_down_bit: bool | None
-    weirdo_direction: Literal[0, 1, 2, 3] | None
-
-class PolishedCalciteWallStates(TypedDict, total=False):
-    wall_connection_type_east: Literal["none", "short", "tall"] | None
-    wall_connection_type_north: Literal["none", "short", "tall"] | None
-    wall_connection_type_south: Literal["none", "short", "tall"] | None
-    wall_connection_type_west: Literal["none", "short", "tall"] | None
-    wall_post_bit: bool | None
-
-class SnowBrickDoubleSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class SnowBrickSlabStates(TypedDict, total=False):
-    minecraft_vertical_half: Literal["bottom", "top"] | None
-
-class SnowBrickStairsStates(TypedDict, total=False):
-    minecraft_corner: (
-        Literal["none", "inner_left", "inner_right", "outer_left", "outer_right"] | None
-    )
-    upside_down_bit: bool | None
-    weirdo_direction: Literal[0, 1, 2, 3] | None
-
-class SnowBrickWallStates(TypedDict, total=False):
-    wall_connection_type_east: Literal["none", "short", "tall"] | None
-    wall_connection_type_north: Literal["none", "short", "tall"] | None
-    wall_connection_type_south: Literal["none", "short", "tall"] | None
-    wall_connection_type_west: Literal["none", "short", "tall"] | None
-    wall_post_bit: bool | None
-
-def BrittleIce(**states: Unpack[BrittleIceStates]) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def CalciteDoubleSlab(
-    **states: Unpack[CalciteDoubleSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def CalcitePillar(
-    **states: Unpack[CalcitePillarStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def CalciteSlab(
-    **states: Unpack[CalciteSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def CalciteStairs(
-    **states: Unpack[CalciteStairsStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def CalciteWall(
-    **states: Unpack[CalciteWallStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def ChiseledPackedIce() -> Identifier:
-    """[PREVIEW] Requires features.preview."""
-
-def ChiseledSoulshale() -> Identifier:
-    """[PREVIEW] Requires features.preview."""
-
-def DiscPress(**states: Unpack[DiscPressStates]) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def IceCrystal(**states: Unpack[IceCrystalStates]) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def Icicle(**states: Unpack[IcicleStates]) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PackedIceBrickDoubleSlab(
-    **states: Unpack[PackedIceBrickDoubleSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PackedIceBrickSlab(
-    **states: Unpack[PackedIceBrickSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PackedIceBrickStairs(
-    **states: Unpack[PackedIceBrickStairsStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PackedIceBrickWall(
-    **states: Unpack[PackedIceBrickWallStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PackedIceBricks() -> Identifier:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalcite() -> Identifier:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteBrickDoubleSlab(
-    **states: Unpack[PolishedCalciteBrickDoubleSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteBrickSlab(
-    **states: Unpack[PolishedCalciteBrickSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteBrickStairs(
-    **states: Unpack[PolishedCalciteBrickStairsStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteBrickWall(
-    **states: Unpack[PolishedCalciteBrickWallStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteBricks() -> Identifier:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteDoubleSlab(
-    **states: Unpack[PolishedCalciteDoubleSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteSlab(
-    **states: Unpack[PolishedCalciteSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteStairs(
-    **states: Unpack[PolishedCalciteStairsStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def PolishedCalciteWall(
-    **states: Unpack[PolishedCalciteWallStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def SnowBrickDoubleSlab(
-    **states: Unpack[SnowBrickDoubleSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def SnowBrickSlab(
-    **states: Unpack[SnowBrickSlabStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def SnowBrickStairs(
-    **states: Unpack[SnowBrickStairsStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def SnowBrickWall(
-    **states: Unpack[SnowBrickWallStates],
-) -> Identifier | BlockDescriptor:
-    """[PREVIEW] Requires features.preview."""
-
-def SnowBricks() -> Identifier:
-    """[PREVIEW] Requires features.preview."""

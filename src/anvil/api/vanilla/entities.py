@@ -46,6 +46,7 @@ def vanilla_entities_ids() -> list[str]:
         "minecraft:fishing_hook",
         "minecraft:fox",
         "minecraft:frog",
+        "minecraft:frostbite",
         "minecraft:ghast",
         "minecraft:glow_squid",
         "minecraft:goat",
@@ -55,6 +56,7 @@ def vanilla_entities_ids() -> list[str]:
         "minecraft:hopper_minecart",
         "minecraft:horse",
         "minecraft:husk",
+        "minecraft:ice_ball",
         "minecraft:iron_golem",
         "minecraft:lightning_bolt",
         "minecraft:lingering_potion",
@@ -129,13 +131,4 @@ def vanilla_entities_ids() -> list[str]:
         "minecraft:zombie_pigman",
         "minecraft:zombie_villager",
         "minecraft:zombie_villager_v2",
-    ]
-
-
-def preview_vanilla_entities_ids() -> list[str]:
-    """The vanilla entity ids of Minecraft Preview releases. They require `features.preview`
-    in anvilconfig.json."""
-    return [
-        "minecraft:frostbite",
-        "minecraft:ice_ball",
     ]

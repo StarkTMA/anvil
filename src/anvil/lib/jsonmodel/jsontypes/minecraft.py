@@ -84,32 +84,26 @@ def _icon_texture(value: Any) -> dict[str, str]:
 
 
 @cache
-def _vanilla_ids(kind: str, preview: bool) -> frozenset[str]:
-    """The vanilla ids of a kind, with the preview ones when `preview`."""
+def _vanilla_ids(kind: str) -> frozenset[str]:
+    """The vanilla ids of a kind."""
     if kind == "item":
-        from anvil.api.vanilla import preview_vanilla_items_ids, vanilla_items_ids
+        from anvil.api.vanilla import vanilla_items_ids
 
-        return frozenset(
-            [*vanilla_items_ids(), *(preview_vanilla_items_ids() if preview else ())]
-        )
+        return frozenset(vanilla_items_ids())
     if kind == "block":
-        from anvil.api.vanilla import preview_vanilla_block_ids, vanilla_block_ids
+        from anvil.api.vanilla import vanilla_block_ids
 
-        return frozenset(
-            [*vanilla_block_ids(), *(preview_vanilla_block_ids() if preview else ())]
-        )
-    from anvil.api.vanilla import preview_vanilla_entities_ids, vanilla_entities_ids
+        return frozenset(vanilla_block_ids())
+    from anvil.api.vanilla import vanilla_entities_ids
 
-    return frozenset(
-        [*vanilla_entities_ids(), *(preview_vanilla_entities_ids() if preview else ())]
-    )
+    return frozenset(vanilla_entities_ids())
 
 
 def check_vanilla_object(
     kind: Literal["item", "block", "entity"], identifier: Any, field: str = ""
 ) -> None:
-    """Refuses a vanilla identifier that names no vanilla object of its kind, or one of
-    Minecraft Preview releases without `features.preview`. Other identifiers pass.
+    """Refuses a vanilla identifier that names no vanilla object of its kind. Other
+    identifiers pass.
 
     Args:
         kind (Literal["item", "block", "entity"]): What the identifier names.
@@ -117,23 +111,15 @@ def check_vanilla_object(
         field (str, optional): The field it was given to, for the error message.
 
     Raises:
-        PreviewError: When the object is a preview one and `features.preview` is off.
         ValueError: When it is not a vanilla object of that kind.
     """
-    from anvil.lib.config import CONFIG, PreviewError
-
     if not identifier.is_vanilla:
         return
     vanilla_id = f"{identifier.namespace}:{identifier.name}"
-    if vanilla_id in _vanilla_ids(kind, CONFIG._PREVIEW):
+    if vanilla_id in _vanilla_ids(kind):
         return
     label = kind.capitalize()
     where = f" Field [{field}]" if field else ""
-    if vanilla_id in _vanilla_ids(kind, True):
-        raise PreviewError(
-            f"Vanilla {kind} '{identifier}' requires Minecraft Preview: turn on "
-            f"features.preview in anvilconfig.json. {label} [{identifier}]{where}"
-        )
     types = "MinecraftEntityTypes" if kind == "entity" else f"Minecraft{label}Types"
     raise ValueError(
         f"Invalid vanilla {kind} '{identifier}'. Please use a valid vanilla "

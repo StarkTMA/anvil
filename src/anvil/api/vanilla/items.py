@@ -1,4 +1,4 @@
-from anvil.lib.jsonmodel.enums import PreviewStrEnum, preview_member
+from enum import StrEnum
 
 
 def vanilla_items_ids() -> list[str]:
@@ -175,6 +175,7 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:brick_slab",
         "minecraft:brick_stairs",
         "minecraft:brick_wall",
+        "minecraft:brittle_ice",
         "minecraft:brown_bundle",
         "minecraft:brown_candle",
         "minecraft:brown_carpet",
@@ -209,6 +210,10 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:cactus_flower",
         "minecraft:cake",
         "minecraft:calcite",
+        "minecraft:calcite_pillar",
+        "minecraft:calcite_slab",
+        "minecraft:calcite_stairs",
+        "minecraft:calcite_wall",
         "minecraft:calibrated_sculk_sensor",
         "minecraft:camel_husk_spawn_egg",
         "minecraft:camel_spawn_egg",
@@ -255,11 +260,13 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:chiseled_copper",
         "minecraft:chiseled_deepslate",
         "minecraft:chiseled_nether_bricks",
+        "minecraft:chiseled_packed_ice",
         "minecraft:chiseled_polished_blackstone",
         "minecraft:chiseled_quartz_block",
         "minecraft:chiseled_red_sandstone",
         "minecraft:chiseled_resin_bricks",
         "minecraft:chiseled_sandstone",
+        "minecraft:chiseled_soulshale",
         "minecraft:chiseled_stone_bricks",
         "minecraft:chiseled_sulfur",
         "minecraft:chiseled_tuff",
@@ -563,6 +570,7 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:friend_pottery_sherd",
         "minecraft:frog_spawn",
         "minecraft:frog_spawn_egg",
+        "minecraft:frostbite_spawn_egg",
         "minecraft:frosted_ice",
         "minecraft:furnace",
         "minecraft:ghast_spawn_egg",
@@ -674,6 +682,9 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:howl_pottery_sherd",
         "minecraft:husk_spawn_egg",
         "minecraft:ice",
+        "minecraft:ice_ball",
+        "minecraft:ice_crystal",
+        "minecraft:icicle",
         "minecraft:infested_chiseled_stone_bricks",
         "minecraft:infested_cobblestone",
         "minecraft:infested_cracked_stone_bricks",
@@ -902,6 +913,7 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:music_disc_creator",
         "minecraft:music_disc_creator_music_box",
         "minecraft:music_disc_far",
+        "minecraft:music_disc_flurry",
         "minecraft:music_disc_lava_chicken",
         "minecraft:music_disc_mall",
         "minecraft:music_disc_mellohi",
@@ -1007,6 +1019,10 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:oxidized_cut_copper_stairs",
         "minecraft:oxidized_lightning_rod",
         "minecraft:packed_ice",
+        "minecraft:packed_ice_brick_slab",
+        "minecraft:packed_ice_brick_stairs",
+        "minecraft:packed_ice_brick_wall",
+        "minecraft:packed_ice_bricks",
         "minecraft:packed_mud",
         "minecraft:painting",
         "minecraft:pale_hanging_moss",
@@ -1088,6 +1104,14 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:polished_blackstone_slab",
         "minecraft:polished_blackstone_stairs",
         "minecraft:polished_blackstone_wall",
+        "minecraft:polished_calcite",
+        "minecraft:polished_calcite_brick_slab",
+        "minecraft:polished_calcite_brick_stairs",
+        "minecraft:polished_calcite_brick_wall",
+        "minecraft:polished_calcite_bricks",
+        "minecraft:polished_calcite_slab",
+        "minecraft:polished_calcite_stairs",
+        "minecraft:polished_calcite_wall",
         "minecraft:polished_cinnabar",
         "minecraft:polished_cinnabar_slab",
         "minecraft:polished_cinnabar_stairs",
@@ -1309,6 +1333,10 @@ def vanilla_items_ids() -> list[str]:
         "minecraft:snort_pottery_sherd",
         "minecraft:snout_armor_trim_smithing_template",
         "minecraft:snow",
+        "minecraft:snow_brick_slab",
+        "minecraft:snow_brick_stairs",
+        "minecraft:snow_brick_wall",
+        "minecraft:snow_bricks",
         "minecraft:snow_golem_spawn_egg",
         "minecraft:snow_layer",
         "minecraft:snowball",
@@ -1630,42 +1658,7 @@ def vanilla_items_ids() -> list[str]:
     ]
 
 
-def preview_vanilla_items_ids() -> list[str]:
-    """The vanilla item ids of Minecraft Preview releases. They require `features.preview`
-    in anvilconfig.json."""
-    return [
-        "minecraft:brittle_ice",
-        "minecraft:calcite_pillar",
-        "minecraft:calcite_slab",
-        "minecraft:calcite_stairs",
-        "minecraft:calcite_wall",
-        "minecraft:chiseled_packed_ice",
-        "minecraft:chiseled_soulshale",
-        "minecraft:frostbite_spawn_egg",
-        "minecraft:ice_ball",
-        "minecraft:ice_crystal",
-        "minecraft:icicle",
-        "minecraft:music_disc_flurry",
-        "minecraft:packed_ice_brick_slab",
-        "minecraft:packed_ice_brick_stairs",
-        "minecraft:packed_ice_brick_wall",
-        "minecraft:packed_ice_bricks",
-        "minecraft:polished_calcite",
-        "minecraft:polished_calcite_brick_slab",
-        "minecraft:polished_calcite_brick_stairs",
-        "minecraft:polished_calcite_brick_wall",
-        "minecraft:polished_calcite_bricks",
-        "minecraft:polished_calcite_slab",
-        "minecraft:polished_calcite_stairs",
-        "minecraft:polished_calcite_wall",
-        "minecraft:snow_brick_slab",
-        "minecraft:snow_brick_stairs",
-        "minecraft:snow_brick_wall",
-        "minecraft:snow_bricks",
-    ]
-
-
-class MinecraftItemTags(PreviewStrEnum):
+class MinecraftItemTags(StrEnum):
     """Vanilla item tags."""
 
     Arrow = "minecraft:arrow"
@@ -1732,6 +1725,7 @@ class MinecraftItemTags(PreviewStrEnum):
     IsShears = "minecraft:is_shears"
     IsSpear = "minecraft:is_spear"
     MetalNuggets = "minecraft:metal_nuggets"
+    MushroomsForStew = "minecraft:mushrooms_for_stew"
     NautilusArmor = "minecraft:nautilus_armor"
     PiglinLoved = "minecraft:piglin_loved"
     PiglinRepellents = "minecraft:piglin_repellents"
@@ -1739,6 +1733,7 @@ class MinecraftItemTags(PreviewStrEnum):
     SulfurCubeArchetypeExplosive = "minecraft:sulfur_cube_archetype_explosive"
     SulfurCubeArchetypeBouncy = "minecraft:sulfur_cube_archetype_bouncy"
     SulfurCubeArchetypeRegular = "minecraft:sulfur_cube_archetype_regular"
+    SulfurCubeArchetypeSlowBouncy = "minecraft:sulfur_cube_archetype_slow_bouncy"
     SulfurCubeArchetypeSlowFlat = "minecraft:sulfur_cube_archetype_slow_flat"
     SulfurCubeArchetypeFastFlat = "minecraft:sulfur_cube_archetype_fast_flat"
     SulfurCubeArchetypeLight = "minecraft:sulfur_cube_archetype_light"
@@ -1748,8 +1743,5 @@ class MinecraftItemTags(PreviewStrEnum):
     SulfurCubeArchetypeHighResistance = (
         "minecraft:sulfur_cube_archetype_high_resistance"
     )
-    SulfurCubeArchetypeSlowBouncy = preview_member(
-        "minecraft:sulfur_cube_archetype_slow_bouncy"
-    )
-    SulfurCubeArchetypeHot = preview_member("minecraft:sulfur_cube_archetype_hot")
-    SulfurCubeArchetypeCold = preview_member("minecraft:sulfur_cube_archetype_cold")
+    SulfurCubeArchetypeHot = "minecraft:sulfur_cube_archetype_hot"
+    SulfurCubeArchetypeCold = "minecraft:sulfur_cube_archetype_cold"
