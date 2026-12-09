@@ -1,4 +1,4 @@
-from anvil.api.logic.molang._helpers import _VarMeta
+from anvil.api.logic.molang._helpers import _check_variable_name, _VarMeta
 from anvil.api.logic.molang.core import Molang
 from anvil.api.logic.molang.query import Context
 
@@ -10,6 +10,7 @@ class Variable(Molang):
 
     @classmethod
     def _set_var(cls, name) -> None:
+        _check_variable_name(cls, name)
         setattr(cls, name, cls.__query__(cls, "v", name))
         Context._set_var(name)
 

@@ -19,7 +19,32 @@ def _list_of(query: str, what: str, values: list[str]) -> list[str]:
     return list(values)
 
 
+_STR_METHODS = frozenset(name for name in dir(str) if not name.startswith("_"))
+
+
+def _check_variable_name(cls: type, name: str) -> None:
+    """Refuses a variable name that would replace something the class defines, such as
+    `handle` or a helper. Names of `str` methods, like `count`, are free to use."""
+    if not isinstance(name, str) or not name or not name.replace(".", "_").isidentifier():
+        raise ValueError(f"'{name}' is not a valid Molang variable name.")
+    for klass in cls.__mro__:
+        if klass in (str, object):
+            continue
+        if name in vars(klass) and not (
+            klass is cls and isinstance(vars(klass)[name], str)
+        ):
+            raise ValueError(
+                f"'{name}' is already defined by {klass.__name__} and cannot be used "
+                f"as a {cls.__name__} variable name."
+            )
+
+
 class _VarMeta(type):
+    def __getattribute__(cls, name):
+        if name in _STR_METHODS:
+            return cls.__query__(cls, type.__getattribute__(cls, "handle"), name)
+        return super().__getattribute__(name)
+
     def __getattr__(cls, name):
         if name.startswith("_"):
             raise AttributeError(name)

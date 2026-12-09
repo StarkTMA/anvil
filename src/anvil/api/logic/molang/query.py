@@ -1,7 +1,12 @@
 from typing import TYPE_CHECKING, Literal, overload
 from warnings import deprecated
 
-from anvil.api.logic.molang._helpers import _hand, _in_range, _list_of
+from anvil.api.logic.molang._helpers import (
+    _check_variable_name,
+    _hand,
+    _in_range,
+    _list_of,
+)
 from anvil.api.logic.molang.core import Molang
 from anvil.api.logic.molang.structs import (
     _AabbStruct,
@@ -3336,6 +3341,7 @@ class Context(Query):
 
     @classmethod
     def _set_var(cls, name) -> None:
+        _check_variable_name(cls, name)
         setattr(cls, name, cls.__query__(cls, cls.handle, name))
 
     @classmethod

@@ -1421,3 +1421,83 @@ def test_preview_hand_slot_names(monkeypatch):
     )
     with pytest.raises(ValueError, match="takes a hand"):
         Query.IsItemEquipped(Slots.Head)
+
+
+# ---------------------------------------------------------------------------
+# Operators, quoting and variable names
+# ---------------------------------------------------------------------------
+
+
+class TestMolangOperands:
+    def test_none_is_not_a_molang_literal(self):
+        assert (Molang("q.x") == None) is False  # noqa: E711
+        assert (Molang("q.x") != None) is True  # noqa: E711
+
+    def test_bool_operands_are_lowercase_everywhere(self):
+        x = Molang("v.x")
+        assert str(x & True) == "(v.x && true)"
+        assert str(x | False) == "(v.x || false)"
+        assert str(x ^ True) == "(v.x ?? true)"
+        assert str(x + True) == "(v.x + true)"
+        assert str(False & x) == "(false && v.x)"
+        assert str(True | x) == "(true || v.x)"
+
+    def test_neg_wraps_only_compound_expressions(self):
+        assert str(-Molang("q.health")) == "-q.health"
+        assert str(-Molang("math.abs(q.x)")) == "-math.abs(q.x)"
+        assert str(-Molang("(q.a + q.b)")) == "-(q.a + q.b)"
+        assert str(-Molang("q.a + q.b")) == "-(q.a + q.b)"
+        assert str(-Molang("(q.a) + (q.b)")) == "-((q.a) + (q.b))"
+        assert str(-Molang("-q.x")) == "-(-q.x)"
+
+    def test_round_with_digits(self):
+        assert str(round(Molang("q.x"), 0)) == "math.round(q.x)"
+        assert str(round(Molang("q.x"), 2)) == "(math.round((q.x * 100)) / 100)"
+
+    def test_molang_block_skips_empty_and_duplicate_semicolons(self):
+        assert Molang.molang_block([Molang("v.x = 1;"), Molang(" v.y = 2 ")]) == (
+            "{ v.x = 1; v.y = 2; }"
+        )
+        with pytest.raises(ValueError, match="at least one statement"):
+            Molang.molang_block([])
+        with pytest.raises(ValueError, match="at least one statement"):
+            Molang.molang_loop(3, [])
+
+    def test_strings_with_a_single_quote_are_refused(self):
+        with pytest.raises(ValueError, match="single quote"):
+            Molang("q.x") == "it's"  # noqa: B015
+        with pytest.raises(ValueError, match="single quote"):
+            Molang.__query__(Query, "q", "has_tag", "it's")
+
+    def test_query_arguments(self):
+        build = Molang("")
+        assert str(build.__query__("q", "x", True, False)) == "q.x(true, false)"
+        assert str(build.__query__("q", "x", None)) == "q.x"
+        assert str(build.__query__("q", "x", "v.flag", "q.a + 1")) == "q.x(v.flag, q.a + 1)"
+        assert str(build.__query__("q", "x", "v.1", "v.", "v")) == (
+            "q.x('v.1', 'v.', 'v')"
+        )
+
+
+class TestVariableNames:
+    def test_helper_names_cannot_be_variables(self):
+        for name in ("handle", "IsFirstPerson", "_set_var", "this", "arrow"):
+            with pytest.raises(ValueError, match="already defined"):
+                Variable._set_var(name)
+            with pytest.raises(ValueError, match="already defined"):
+                Context._set_var(name)
+        with pytest.raises(ValueError, match="valid Molang variable name"):
+            Variable._set_var("not valid")
+        assert Variable.handle == "v"
+        assert Variable.IsFirstPerson() == "v.is_first_person"
+
+    def test_registering_twice_is_fine(self):
+        Variable._set_var("my_twice")
+        Variable._set_var("my_twice")
+        assert str(Variable.my_twice) == "v.my_twice"
+
+    def test_str_method_names_are_usable(self):
+        Variable._set_var("count")
+        assert str(Variable.count) == "v.count"
+        assert str(TempVar.count) == "t.count"
+        assert str(TempVar.index) == "t.index"
