@@ -5345,6 +5345,7 @@ class EntityAITimerFlag1(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         cooldown_range (float | tuple[float, float], optional): Goal cooldown range in seconds. Can be a range object or a single number.
         duration_range (float | tuple[float, float], optional): Goal duration range in seconds. Can be a range object or a single number.
+        trigger_on_end_when_interrupted (bool, optional): Whether the `on_end` events run when another goal interrupts this goal before its duration elapses. Game default true.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_timer_flag_1)
     """
@@ -5359,9 +5360,7 @@ class EntityAITimerFlag1(AIGoal):
     )
     on_end: EventTrigger | None = json_field(default=None, init=False)
     on_start: EventTrigger | None = json_field(default=None, init=False)
-    trigger_on_end_when_interrupted: bool | None = json_field(
-        default=None, preview=True
-    )
+    trigger_on_end_when_interrupted: bool | None = json_field(default=None)
 
     def set_on_end(
         self,
@@ -5406,6 +5405,7 @@ class EntityAITimerFlag2(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         cooldown_range (float | tuple[float, float], optional): Goal cooldown range in seconds. Can be a range object or a single number.
         duration_range (float | tuple[float, float], optional): Goal duration range in seconds. Can be a range object or a single number.
+        trigger_on_end_when_interrupted (bool, optional): Whether the `on_end` events run when another goal interrupts this goal before its duration elapses. Game default true.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_timer_flag_2)
     """
@@ -5420,9 +5420,7 @@ class EntityAITimerFlag2(AIGoal):
     )
     on_end: EventTrigger | None = json_field(default=None, init=False)
     on_start: EventTrigger | None = json_field(default=None, init=False)
-    trigger_on_end_when_interrupted: bool | None = json_field(
-        default=None, preview=True
-    )
+    trigger_on_end_when_interrupted: bool | None = json_field(default=None)
 
     def set_on_end(
         self,
@@ -5467,6 +5465,7 @@ class EntityAITimerFlag3(AIGoal):
         control_flags (list[ControlFlags], optional): The controls this goal takes over.
         cooldown_range (float | tuple[float, float], optional): Goal cooldown range in seconds. Can be a range object or a single number.
         duration_range (float | tuple[float, float], optional): Goal duration range in seconds. Can be a range object or a single number.
+        trigger_on_end_when_interrupted (bool, optional): Whether the `on_end` events run when another goal interrupts this goal before its duration elapses. Game default true.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitygoals/minecraftbehavior_timer_flag_3)
     """
@@ -5481,9 +5480,7 @@ class EntityAITimerFlag3(AIGoal):
     )
     on_end: EventTrigger | None = json_field(default=None, init=False)
     on_start: EventTrigger | None = json_field(default=None, init=False)
-    trigger_on_end_when_interrupted: bool | None = json_field(
-        default=None, preview=True
-    )
+    trigger_on_end_when_interrupted: bool | None = json_field(default=None)
 
     def set_on_end(
         self,

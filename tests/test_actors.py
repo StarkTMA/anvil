@@ -74,18 +74,13 @@ def test_clear_behaviors_on_component_changes_is_experimental():
             )
 
 
-def test_preview_timer_flag_trigger_on_end_when_interrupted(monkeypatch):
+def test_timer_flag_trigger_on_end_when_interrupted():
     from anvil.api.actors.components import (
         EntityAITimerFlag1,
         EntityAITimerFlag2,
         EntityAITimerFlag3,
     )
-    from anvil.lib.config import CONFIG
 
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        payload(EntityAITimerFlag1(trigger_on_end_when_interrupted=False))
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     for goal in (EntityAITimerFlag1, EntityAITimerFlag2, EntityAITimerFlag3):
         assert (
             payload(
