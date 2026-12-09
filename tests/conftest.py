@@ -4,6 +4,7 @@ import pytest
 
 from anvil.lib import config
 from anvil.lib.brarchive import BrArchivePacker
+from anvil.lib.translator import AnvilTranslator
 
 TEST_PROJECT = {
     "package": {
@@ -30,8 +31,10 @@ config.use(project_settings())
 def project_config():
     """Gives each test fresh settings of a minimal project."""
     BrArchivePacker.clear()
+    AnvilTranslator.reset()
     try:
         with config.override(project_settings()):
             yield
     finally:
         BrArchivePacker.clear()
+        AnvilTranslator.reset()

@@ -28,7 +28,6 @@ dependencies = [
     "click",
     "click_aliases",
     "pillow",
-    "deep_translator",
     "reportlab",
     "packaging",
     "orjson",
