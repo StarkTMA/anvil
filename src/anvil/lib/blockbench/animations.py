@@ -1,6 +1,6 @@
 """Converts Blockbench animations into `anvil.api.models.animations.Animations`."""
 
-import re
+import math
 from collections import defaultdict
 from enum import StrEnum
 from typing import Any
@@ -22,18 +22,23 @@ class _ChannelType(StrEnum):
 def _adjust_value(val: str | float | int, negate: bool = False) -> float | str:
     if isinstance(val, str):
         val = val.strip() or 0
-    is_num = isinstance(val, (int, float)) or (
-        isinstance(val, str) and re.match(r"^-?\d+\.?\d*$", val)
-    )
-    if is_num:
+    num: float | None = None
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
         num = float(val)
+    elif isinstance(val, str):
+        try:
+            parsed = float(val)
+            if math.isfinite(parsed):
+                num = parsed
+        except ValueError:
+            num = None
+    if num is not None:
         if negate:
             num = -num
         return round(num, 4) + 0.0
-    else:
-        if negate:
-            return f"-({val})"
-        return str(val)
+    if negate:
+        return f"-({val})"
+    return str(val)
 
 
 def _process_vector(values: list[Any], negate_indices: list[int]) -> list[float | str]:
@@ -58,8 +63,9 @@ def _process_vector_channel(
     for kf in keyframes:
         time = round(float(kf.get("time")), 4)
         interp = kf.get("interpolation", "linear")
-        pts = [_point_values(pt) for pt in kf.get("data_points")]
-        parsed_kfs.append((time, interp, pts))
+        pts = [_point_values(pt) for pt in (kf.get("data_points") or [])]
+        if pts:
+            parsed_kfs.append((time, interp, pts))
 
     for i, (time, interp, pts) in enumerate(parsed_kfs):
         points_processed = [_process_vector(pt, negate_indices) for pt in pts]
@@ -89,7 +95,7 @@ def _process_vector_channel(
 
         elif interp == "catmullrom":
             final_val = {
-                "post": points_processed[0] if points_processed else [],
+                "post": points_processed[0],
                 "lerp_mode": interp,
             }
             is_step = False
@@ -117,12 +123,28 @@ def _animation_args(data: dict[str, Any]) -> dict[str, Any]:
         "loop": True,
         "hold": "hold_on_last_frame",
     }
+    raw_length = data.get("length")
+    length = round(float(raw_length), 4) or None if raw_length is not None else None
+
+    def _optional_expr(key: str) -> float | str | None:
+        raw = data.get(key)
+        if raw is None:
+            return None
+        if isinstance(raw, str):
+            raw = raw.replace("\n", "").strip()
+            return raw or None
+        return raw
+
+    loop = loop_map.get(data.get("loop", "once"), False)
     return {
         "name": data.get("name", "animation"),
-        "length": round(data.get("length", 0.0), 4) or None,
-        "loop": loop_map.get(data.get("loop", "once"), False),
-        "anim_time_update": data.get("anim_time_update"),
+        "length": length,
+        "loop": loop,
+        "anim_time_update": _optional_expr("anim_time_update"),
         "override_previous_animation": data.get("override", False),
+        "start_delay": _optional_expr("start_delay"),
+        "loop_delay": _optional_expr("loop_delay") if loop else None,
+        "blend_weight": _optional_expr("blend_weight"),
     }
 
 
@@ -135,8 +157,6 @@ def _populate_animation(anim: _Animation, data: dict[str, Any]) -> None:
 
     for animator in data.get("animators", {}).values():
         bone_name = animator.get("name")
-        if not bone_name:
-            continue
 
         channels = defaultdict(list)
         for kf in animator.get("keyframes", []):
@@ -145,7 +165,7 @@ def _populate_animation(anim: _Animation, data: dict[str, Any]) -> None:
             kfs.sort(key=lambda k: float(k.get("time")))
 
         has_vectors = any(channels.get(c) for c in vector_channels)
-        if has_vectors:
+        if has_vectors and bone_name:
             bone = anim.bone(
                 bone_name,
                 relative_to_rotation=(
@@ -169,7 +189,7 @@ def _populate_animation(anim: _Animation, data: dict[str, Any]) -> None:
 
         for kf in channels.get(_ChannelType.PARTICLE, []):
             time = round(float(kf.get("time")), 4)
-            for particle in kf.get("data_points"):
+            for particle in kf.get("data_points") or []:
                 if not particle.get("effect", "").strip():
                     continue
                 anim.particle(
@@ -181,14 +201,21 @@ def _populate_animation(anim: _Animation, data: dict[str, Any]) -> None:
 
         for kf in channels.get(_ChannelType.SOUND, []):
             time = round(float(kf.get("time")), 4)
-            for effect in kf.get("data_points"):
-                if not effect.get("effect"):
+            for effect in kf.get("data_points") or []:
+                raw_effect = (effect.get("effect") or "").replace("\n", "").strip()
+                if not raw_effect:
                     continue
-                anim.sound(time, effect["effect"], effect.get("locator") or "")
+                locator = (effect.get("locator") or "").replace("\n", "").strip()
+                anim.sound(time, raw_effect, locator)
 
         for kf in channels.get(_ChannelType.TIMELINE, []):
             time = round(float(kf.get("time")), 4)
-            anim.add_timeline(time, kf.get("data_points")[0]["script"])
+            for point in kf.get("data_points") or []:
+                raw_script = point.get("script") or ""
+                for line in raw_script.splitlines():
+                    cleaned = line.strip()
+                    if cleaned:
+                        anim.add_timeline(time, cleaned)
 
 
 class _AnimationsManager:

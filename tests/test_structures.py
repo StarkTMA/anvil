@@ -243,7 +243,7 @@ def test_structure_set_and_jigsaw(structures):
             lambda pool, s: s.add_jigsaw_structure("deep", pool, 25, 0, "lakes"),
             "from 0 to 20",
         ),
-        (lambda pool, s: s, "less than half"),
+        (lambda pool, s: s, "less than 'spacing'"),
     ],
 )
 def test_invalid_structures_raise_on_export(structures, build, message):
@@ -253,6 +253,41 @@ def test_invalid_structures_raise_on_export(structures, build, message):
     )
 
     pool = JigsawStructureTemplatePool("start")
-    structure_set = JigsawStructureSet("bad", separation=6, spacing=12)
+    structure_set = JigsawStructureSet("bad", separation=12, spacing=12)
     with pytest.raises(ValueError, match=message):
         _exported(build(pool, structure_set))
+
+
+def test_structure_edge_cases(structures, monkeypatch):
+    from anvil.api.core.core import ANVIL
+    from anvil.api.features import AggregateFeature
+    from anvil.api.world.structures import (
+        JigsawStructureSet,
+        JigsawStructureTemplatePool,
+        Structure,
+        _PositionPredicate,
+    )
+
+    monkeypatch.setattr(ANVIL, "_objects_list", [])
+    # separation < spacing is valid even when >= spacing / 2
+    valid_set = JigsawStructureSet("dense", separation=6, spacing=12)
+    assert _exported(valid_set)["minecraft:structure_set"]["placement"]["separation"] == 6
+
+    # _PositionPredicate handles partial None bounds without TypeError
+    pred = _PositionPredicate(predicate_type="minecraft:axis_aligned_linear_pos", min_dist=5, max_dist=2)
+    with pytest.raises(ValueError, match="max_dist"):
+        pred.__validate__()
+
+    # processors rejected for Feature or None pool elements
+    pool = JigsawStructureTemplatePool("strict")
+    with pytest.raises(ValueError, match="processors"):
+        pool.add_structure_element(AggregateFeature("flowers"), processors="orphan")
+    with pytest.raises(ValueError, match="processors"):
+        pool.add_structure_element(None, processors="orphan")
+
+    # Structure.queue() is fluent/idempotent and identifier preserves subfolders
+    tower = Structure("sub/tower")
+    assert tower.identifier == f"{config.CONFIG.NAMESPACE}:sub/tower"
+    assert tower.queue() is tower
+    tower.queue()
+    assert ANVIL._objects_list.count(tower) == 1

@@ -141,6 +141,8 @@ class AnvilIO:
     def _should_keep_shortened_value(key: str, value) -> bool:
         if ":" in key:
             return True
+        if key.startswith(("#", "$")) and value == "":
+            return True
         return value not in ({}, [], None, "None", "")
 
     @classmethod

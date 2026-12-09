@@ -140,6 +140,8 @@ class _Mesh:
 
     def process_cubes(self):
         vertices_values = list(self.vertices.values())
+        if not vertices_values:
+            return []
 
         origin = [
             min(x[0] for x in vertices_values),
@@ -159,7 +161,9 @@ class _Mesh:
 
         uv = {}
         for face_id, face_data in self.faces.items():
-            uv_values = list(face_data["uv"].values())
+            uv_values = list((face_data.get("uv") or {}).values())
+            if not uv_values:
+                continue
             x_min = min(i[0] for i in uv_values) * self.mesh_texture_multiplier
             y_min = min(i[1] for i in uv_values) * self.mesh_texture_multiplier
 

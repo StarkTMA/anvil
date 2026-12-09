@@ -211,8 +211,18 @@ class _PositionPredicate(JsonObject):
     def __validate__(self) -> None:
         if self.predicate_type != "minecraft:axis_aligned_linear_pos":
             return
-        if self.max_chance <= self.min_chance:
+        if (
+            self.min_chance is not None
+            and self.max_chance is not None
+            and self.max_chance <= self.min_chance
+        ):
             raise ValueError("max_chance must be greater than min_chance.")
+        if (
+            self.min_dist is not None
+            and self.max_dist is not None
+            and self.max_dist < self.min_dist
+        ):
+            raise ValueError("max_dist must be greater than or equal to min_dist.")
 
 
 class _BlockEntityModifier(JsonObject):
@@ -961,8 +971,8 @@ class _RandomSpreadPlacement(JsonObject):
             raise ValueError(
                 "A random spread placement needs salt, separation and spacing."
             )
-        if self.separation >= self.spacing / 2:
-            raise ValueError("Value 'separation' must be less than half of 'spacing'.")
+        if self.separation >= self.spacing:
+            raise ValueError("Value 'separation' must be less than 'spacing'.")
 
 
 class _StructureSetEntry(JsonObject):
@@ -1036,15 +1046,20 @@ class Structure:
             raise FileNotFoundError(
                 f"{self._file_name} not found in {self._source}. Please ensure the file exists."
             )
+        self._queued = False
 
-    def queue(self):
+    def queue(self) -> "Structure":
         """Queues the structure to be exported."""
+        if self._queued:
+            return self
+        self._queued = True
         ANVIL.__queue__(self)
+        return self
 
     @property
     def identifier(self) -> str:
         """Returns the identifier of the structure."""
-        return f"{CONFIG.NAMESPACE}:{self._relative.name}"
+        return f"{CONFIG.NAMESPACE}:{self._relative.as_posix()}"
 
     @property
     def reference(self) -> str:
@@ -1177,7 +1192,6 @@ class _JigsawStructure(JsonFile[_JigsawFile]):
             "apply_waterlogging", "ignore_waterlogging"
         ] = "apply_waterlogging",
         start_height_from_sea: bool = False,
-        on_placed: str | None = None,
     ) -> None:
         """Initializes a jigsaw structure.
 
@@ -1193,7 +1207,6 @@ class _JigsawStructure(JsonFile[_JigsawFile]):
             liquid_settings (Literal["apply_waterlogging", "ignore_waterlogging"], optional):
                 Whether waterloggable blocks in liquid get waterlogged.
             start_height_from_sea (bool, optional): A single start height is from sea level.
-            on_placed (str, optional): Specifies a callback function to run when the structure is placed. The interface is still in development so this parameter has no effect yet. Defaults to None.
         """
         super().__init__(name)
         if not isinstance(start_pool, JigsawStructureTemplatePool):
@@ -1365,15 +1378,14 @@ class JigsawStructureTemplatePool(JsonFile[_TemplatePoolFile]):
                 "processors must be an instance of str or JigsawStructureProcess"
             )
 
-        if isinstance(processors, str):
-            processors = _JigsawStructureProcess(processors)
-        if processors is not None:
-            self._processors.append(processors)
-
         pool = self._document.template_pool
         if isinstance(structure, str):
             structure = Structure(structure)
         if isinstance(structure, Structure):
+            if isinstance(processors, str):
+                processors = _JigsawStructureProcess(processors)
+            if processors is not None:
+                self._processors.append(processors)
             self._structures.append(structure)
             pool.add_single_element(
                 structure.reference,
@@ -1381,13 +1393,19 @@ class JigsawStructureTemplatePool(JsonFile[_TemplatePoolFile]):
                 projection,
                 weight,
             )
-        elif isinstance(structure, Feature):
+            return processors
+
+        if processors is not None:
+            raise ValueError(
+                "processors can only be used with a Structure template element."
+            )
+        if isinstance(structure, Feature):
             self._features.append(structure)
             pool.add_feature_element(structure.identifier, weight)
         else:
             pool.add_empty_element(weight)
 
-        return processors
+        return None
 
     def queue(self) -> "JigsawStructureTemplatePool":
         for processor in self._processors:
@@ -1423,7 +1441,7 @@ class JigsawStructureSet(JsonFile[_StructureSetFile]):
         Args:
             name (str): The name of the structure set.
             separation (int): Padding (in chunks) within each grid cell. Structures will not
-                generate within the padded area. Must be less than half of `spacing`.
+                generate within the padded area. Must be less than `spacing`.
             spacing (int): Grid cell size (in chunks). Structures will attempt to generate at a
                 random position within each cell.
             spread_type (Literal["linear", "triangular"], optional): How the position is picked

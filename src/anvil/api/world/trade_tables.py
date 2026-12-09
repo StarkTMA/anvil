@@ -158,8 +158,8 @@ class TradeTable(JsonFile[_TradeTableFile]):
     ```python
     table = TradeTable("fisher")
     trade = table.tier(0).group().trade()
-    trade.wants("minecraft:emerald", 3)
-    trade.gives("minecraft:fishing_rod").EnchantWithLevels((5, 19))
+    trade.add_wants("minecraft:emerald", 3)
+    trade.add_gives("minecraft:fishing_rod").EnchantWithLevels((5, 19))
     table.queue()
     ```
 

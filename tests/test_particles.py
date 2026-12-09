@@ -101,3 +101,53 @@ def test_particle_refuses_an_unknown_component(particles):
     particles("smoke", broken)
     with pytest.raises(ValueError, match="minecraft:emitter_rate_magic"):
         Particle("smoke", color="smoke")
+
+
+def test_particle_nested_events_namespaced_id_and_queue_lifecycle(particles, monkeypatch):
+    from anvil.api.core.core import ANVIL
+    from anvil.api.pbr.texture_set import TextureSet
+
+    monkeypatch.setattr(ANVIL, "_objects_list", [])
+    spark = orjson.loads(orjson.dumps(_SMOKE))
+    spark["particle_effect"]["description"]["identifier"] = "testns:spark"
+    del spark["particle_effect"]["events"]
+    ember = orjson.loads(orjson.dumps(_SMOKE))
+    ember["particle_effect"]["description"]["identifier"] = "ember"
+    del ember["particle_effect"]["events"]
+
+    nested = orjson.loads(orjson.dumps(_SMOKE))
+    nested["particle_effect"]["description"]["identifier"] = "testns:smoke"
+    nested["particle_effect"]["events"] = {
+        "chain": {
+            "sequence": [
+                {"particle_effect": {"effect": "spark", "type": "particle"}},
+                {
+                    "randomize": [
+                        {
+                            "weight": 1,
+                            "particle_effect": {"effect": "ember", "type": "particle"},
+                        }
+                    ]
+                },
+            ]
+        }
+    }
+    particles("smoke", nested)
+    particles("spark", spark)
+    particles("ember", ember)
+
+    with config.override(NAMESPACE="testns"):
+        smoke = Particle("smoke", color="smoke").queue()
+        smoke.queue()  # idempotent
+        exported = AnvilIO._normalize_json_like(smoke._document)
+
+    seq = exported["particle_effect"]["events"]["chain"]["sequence"]
+    assert seq[0]["particle_effect"]["effect"] == "testns:spark"
+    assert seq[1]["randomize"][0]["particle_effect"]["effect"] == "testns:ember"
+    assert Particle._non_queued_particles == {"spark", "ember"}
+    # TextureSet is queued during Particle.queue(), not inside __export__()
+    assert any(isinstance(o, TextureSet) for o in ANVIL._objects_list)
+    assert ANVIL._objects_list.count(smoke) == 1
+
+    with pytest.raises(ValueError, match="ember spark"):
+        smoke.__check_errors__()

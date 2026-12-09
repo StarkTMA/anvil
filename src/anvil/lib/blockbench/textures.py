@@ -1,5 +1,5 @@
 import base64
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from anvil.lib.brarchive import BrArchivePacker
 from anvil.lib.config import CONFIG
@@ -20,18 +20,25 @@ class _TexturesManager:
             self._name,
         )
         self._textures = {
-            texture.get("name").split(".")[0]: texture
-            for texture in self._bbmodel["textures"]
+            PurePosixPath(name).stem: texture
+            for texture in (self._bbmodel.get("textures") or [])
+            if (name := texture.get("name"))
         }
-        self._queued_textures: dict[str, str | None] = {}
+        self._queued_textures: dict[str, str | Path | None] = {}
+        self._extra_destinations: dict[str, list[str | Path | None]] = {}
 
-    def queue_texture(self, texture: str, dest_dir: str | None = None) -> None:
-        if texture in self._textures:
-            self._queued_textures[texture] = dest_dir
-        else:
+    def queue_texture(self, texture: str, dest_dir: str | Path | None = None) -> None:
+        if texture not in self._textures:
+            model_id = self._bbmodel.get("model_identifier") or self._name
             raise ValueError(
-                f"Texture '{texture}' not found in blockbench model '{self._bbmodel['model_identifier']}'."
+                f"Texture '{texture}' not found in blockbench model '{model_id}'."
             )
+        if texture not in self._queued_textures:
+            self._queued_textures[texture] = dest_dir
+        elif self._queued_textures[texture] != dest_dir:
+            extras = self._extra_destinations.setdefault(texture, [])
+            if dest_dir not in extras:
+                extras.append(dest_dir)
 
     def _blend_layers(self, texture_data: dict):
         import colorsys
@@ -65,12 +72,15 @@ class _TexturesManager:
 
             base64_data = data_url.split("base64,")[-1]
             layer_bytes = base64.b64decode(base64_data)
-            layer_img = Image.open(io.BytesIO(layer_bytes)).convert("RGBA")
+            with Image.open(io.BytesIO(layer_bytes)) as raw_layer:
+                layer_img = raw_layer.convert("RGBA")
 
             scale = layer.get("scale", [1, 1])
             if scale != [1, 1]:
                 new_width = int(round(layer_img.width * scale[0]))
                 new_height = int(round(layer_img.height * scale[1]))
+                if new_width <= 0 or new_height <= 0:
+                    continue
                 if new_width != layer_img.width or new_height != layer_img.height:
                     layer_img = layer_img.resize(
                         (new_width, new_height), Image.Resampling.NEAREST
@@ -117,8 +127,11 @@ class _TexturesManager:
                 rgb_base = crop_base.convert("RGB")
                 rgb_layer = crop_layer.convert("RGB")
                 rgb_m = blend_ops[blend_mode](rgb_layer, rgb_base)
+                rgb_blended = Image.composite(
+                    rgb_m, rgb_layer, crop_base.getchannel("A")
+                )
                 blended_layer = Image.merge(
-                    "RGBA", (*rgb_m.split(), crop_layer.getchannel("A"))
+                    "RGBA", (*rgb_blended.split(), crop_layer.getchannel("A"))
                 )
                 blended_region = Image.alpha_composite(crop_base, blended_layer)
             else:
@@ -173,26 +186,26 @@ class _TexturesManager:
 
         from PIL import Image
 
-        for texture, dest_dir in self._queued_textures.items():
-            path = Path(dest_dir if dest_dir is not None else self._path)
-            path.mkdir(parents=True, exist_ok=True)
-
+        for texture, primary_dest in self._queued_textures.items():
+            destinations = [primary_dest, *self._extra_destinations.get(texture, [])]
             tex_data = self._textures[texture]
             if tex_data.get("layers_enabled", False) and tex_data.get("layers"):
                 img = self._blend_layers(tex_data)
                 is_blended = True
+                image_data = b""
             else:
                 source_str = tex_data.get("source", "")
-                base64_data = source_str.split("base64,")[-1]
+                base64_data = source_str.split("base64,")[-1] if source_str else ""
+                if not base64_data:
+                    model_id = self._bbmodel.get("model_identifier") or self._name
+                    raise ValueError(
+                        f"Texture '{texture}' in blockbench model '{model_id}' has no embedded image data."
+                    )
                 image_data = base64.b64decode(base64_data)
                 is_blended = False
 
             file_format = tex_data.get("file_format", "png").lower()
             if file_format in ("tga", "jpeg", "jpg", "webp") or is_blended:
-                if not is_blended:
-                    img = Image.open(io.BytesIO(image_data))
-                out_bytes = io.BytesIO()
-
                 pil_format = {
                     "tga": "TGA",
                     "jpeg": "JPEG",
@@ -209,12 +222,30 @@ class _TexturesManager:
                     "png": "png",
                 }.get(file_format, "png")
 
-                if pil_format == "JPEG" and img.mode in ("RGBA", "LA", "P"):
-                    img = img.convert("RGB")
-
-                img.save(out_bytes, format=pil_format)
-                BrArchivePacker.write_bytes(
-                    path / f"{texture}.{ext}", out_bytes.getvalue()
-                )
+                out_bytes = io.BytesIO()
+                if is_blended:
+                    out_img = (
+                        img.convert("RGB")
+                        if pil_format == "JPEG" and img.mode in ("RGBA", "LA", "P")
+                        else img
+                    )
+                    out_img.save(out_bytes, format=pil_format)
+                else:
+                    with Image.open(io.BytesIO(image_data)) as raw_img:
+                        out_img = (
+                            raw_img.convert("RGB")
+                            if pil_format == "JPEG"
+                            and raw_img.mode in ("RGBA", "LA", "P")
+                            else raw_img
+                        )
+                        out_img.save(out_bytes, format=pil_format)
+                payload = out_bytes.getvalue()
+                filename = f"{texture}.{ext}"
             else:
-                BrArchivePacker.write_bytes(path / f"{texture}.png", image_data)
+                payload = image_data
+                filename = f"{texture}.png"
+
+            for dest_dir in destinations:
+                path = Path(dest_dir if dest_dir is not None else self._path)
+                path.mkdir(parents=True, exist_ok=True)
+                BrArchivePacker.write_bytes(path / filename, payload)
