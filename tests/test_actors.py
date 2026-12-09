@@ -32,29 +32,46 @@ def test_entity_hide_held_items():
     assert scripts.hide_held_items == "q.is_sheared"
 
 
-def test_clear_behaviors_on_component_changes_is_experimental(monkeypatch):
+def test_clear_behaviors_on_component_changes_is_experimental():
     from anvil.api.actors.entity import Entity
-    from anvil.lib.config import CONFIG
+    from anvil.lib import config
+    from anvil.lib.config import ExperimentalError
 
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", True, raising=False)
-    entity = Entity("clearing_entity")
-    assert "clear_behaviors_on_component_changes" not in (
-        entity.server.description.__json__()
-    )
-    entity.server.description.config(clear_behaviors_on_component_changes=True)
-    assert (
-        entity.server.description.__json__()["clear_behaviors_on_component_changes"]
-        is True
-    )
-
-    monkeypatch.setattr(CONFIG, "_EXPERIMENTAL", False, raising=False)
-    entity = Entity("stable_entity")
-    with pytest.raises(ValueError, match="experimental"):
+    with config.override(_EXPERIMENTAL=True, _PREVIEW=False):
+        entity = Entity("clearing_entity")
+        assert "clear_behaviors_on_component_changes" not in (
+            entity.server.description.__json__()
+        )
         entity.server.description.config(clear_behaviors_on_component_changes=True)
-    entity.server.description.config(clear_behaviors_on_component_changes=False)
-    assert "clear_behaviors_on_component_changes" not in (
-        entity.server.description.__json__()
-    )
+        assert (
+            entity.server.description.__json__()["clear_behaviors_on_component_changes"]
+            is True
+        )
+        entity.server.description.config(clear_behaviors_on_component_changes=False)
+        assert "clear_behaviors_on_component_changes" not in (
+            entity.server.description.__json__()
+        )
+
+    for preview in (False, True):
+        with config.override(_EXPERIMENTAL=False, _PREVIEW=preview):
+            entity = Entity("stable_entity")
+            with pytest.raises(ExperimentalError, match="experimental"):
+                entity.server.description.config(
+                    clear_behaviors_on_component_changes=True
+                )
+            from anvil.api.actors.server import _EntityServerDescription
+            from anvil.lib.jsonmodel import Identifier
+
+            desc = _EntityServerDescription(
+                identifier=Identifier.parse("stable_entity"),
+                clear_behaviors_on_component_changes=True,
+            )
+            with pytest.raises(ExperimentalError, match="experimental"):
+                desc.__json__()
+            entity.server.description.config(clear_behaviors_on_component_changes=False)
+            assert "clear_behaviors_on_component_changes" not in (
+                entity.server.description.__json__()
+            )
 
 
 def test_preview_timer_flag_trigger_on_end_when_interrupted(monkeypatch):
