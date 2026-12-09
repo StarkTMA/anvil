@@ -52,6 +52,7 @@ CRAFTING_ITEMS_CATALOG: str = "1.21.60"
 DIALOGUE_VERSION: str = "1.18.0"
 DIMENSION_VERSION: str = "1.26.50"
 LOOT_TABLE_VERSION: str = "1.26.60"
+POI_VERSION: str = "1.26.40"
 
 
 def build_version() -> str:

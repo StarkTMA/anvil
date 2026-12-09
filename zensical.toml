@@ -80,6 +80,7 @@ nav = [
       { "Particles" = "api/world/particles.md" },
       { "Features" = "api/world/features.md" },
       { "Dialogue" = "api/world/dialogue.md" },
+      { "Points of Interest" = "api/world/poi.md" },
       { "Trade Tables" = "api/world/trade_tables.md" },
     ] },
     { "Biomes" = [
