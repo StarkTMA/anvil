@@ -98,7 +98,6 @@ nav = [
       { "Overview" = "api/vanilla/index.md" },
       { "Entities" = "api/vanilla/entities.md" },
       { "Items" = "api/vanilla/items.md" },
-      { "Beta" = "api/vanilla/beta.md" },
     ] },
     { "Dimension" = [
       { "Dimension Configuration" = "api/dimension/dimension.md" },
