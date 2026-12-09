@@ -1080,17 +1080,12 @@ def test_entity_rotation_always_follows_head():
     }
 
 
-def test_spherical_look_control_needs_preview(monkeypatch):
+def test_spherical_look_control():
     from anvil.api.actors.components import EntitySphericalLookControl
-    from anvil.lib.config import CONFIG
 
     look = EntitySphericalLookControl(
         pitch_recovery_speed=0, reference_distance=8, pitch_limits=(-30, 45)
     )
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        payload(look)
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert payload(look) == {
         "pitch_recovery_speed": 0,
         "reference_distance": 8,

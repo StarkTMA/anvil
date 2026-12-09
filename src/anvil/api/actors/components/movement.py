@@ -19,7 +19,10 @@ from anvil.lib.jsonmodel import (
     JsonComponent,
     JsonObject,
     MetersPerSecond,
+    MinMax,
     NonNegative,
+    Ordered,
+    Positive,
     RangeMinMax,
     json_field,
 )
@@ -1256,6 +1259,35 @@ class EntityRotationLockedToVehicle(JsonComponent):
     """
 
     identifier = "minecraft:rotation_locked_to_vehicle"
+
+
+class EntitySphericalLookControl(JsonComponent):
+    """Turns the entity's head toward targets set by look behaviors along the shortest arc in
+    3D, combining upward or downward rotation (pitch) with side-to-side rotation (yaw) in a
+    single turn.
+
+    Look requests turn at the average of the pitch and yaw speeds supplied by the look behavior,
+    optionally scaled by distance. With no look request, the head keeps its current direction
+    unless its pitch is outside `pitch_limits`, in which case it returns toward the nearest
+    limit at `pitch_recovery_speed`.
+
+    Args:
+        pitch_recovery_speed (float, optional): The speed in degrees per second used to return the head's pitch within `pitch_limits` when no look request is present, from 0 to 3600. 0 disables pitch recovery. It does not limit turning toward requested targets. Game default 60.
+        reference_distance (float, optional): The distance in blocks, above 0, at or below which the look behavior's average pitch and yaw speed applies unchanged. Beyond it, the turn speed is multiplied by `reference_distance` divided by the target distance, so doubling the distance halves the speed. The distance is measured from the entity's breathing point to the requested look position, and applies only to position targets. Without it, the turn speed is not scaled by distance.
+        pitch_limits (tuple[float, float], optional): The `(min, max)` pitch in degrees, each from -90 (straight up) to 90 (straight down), min not above max. Set both to the same value for a fixed pitch. Written as `{"min", "max"}`. Game default (-90, 90).
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_spherical_look_control)
+    """
+
+    identifier = "minecraft:spherical_look_control"
+
+    pitch_recovery_speed: Annotated[float, InRange(0, 3600)] | None = json_field(
+        default=None
+    )
+    reference_distance: Annotated[float, Positive] | None = json_field(default=None)
+    pitch_limits: (
+        Annotated[tuple[float, float], InRange(-90, 90), Ordered, MinMax] | None
+    ) = json_field(default=None)
 
 
 class EntityUnderwaterMovement(JsonComponent):
