@@ -800,7 +800,7 @@ class AnvilFormatter:
             if is_str:
                 convert_target = HexRGBA if len(hex_color) in [4, 8] else HexRGB
             else:
-                max_val = float(max(color[:3]))
+                max_val = float(max(color))
                 has_alpha = len(color) == 4
                 convert_target = (
                     RGBA255
@@ -819,7 +819,7 @@ class AnvilFormatter:
             b = int(hex_color[4:6], 16) / 255.0
             a = int(hex_color[6:8], 16) / 255.0 if len(hex_color) == 8 else 1.0
         else:
-            max_val = float(max(color[:3]))
+            max_val = float(max(color))
 
             if max_val > 1.0:
                 r = clamp(float(color[0]), 0.0, 255.0) / 255.0
@@ -855,10 +855,15 @@ class AnvilFormatter:
             return (r, g, b, a)
 
         elif convert_target is RGB255:
-            return (int(r * 255), int(g * 255), int(b * 255))
+            return (int(round(r * 255)), int(round(g * 255)), int(round(b * 255)))
 
         elif convert_target is RGBA255:
-            return (int(r * 255), int(g * 255), int(b * 255), int(a * 255))
+            return (
+                int(round(r * 255)),
+                int(round(g * 255)),
+                int(round(b * 255)),
+                int(round(a * 255)),
+            )
 
         else:
             raise ValueError(f"Unsupported target format: {convert_target}")
@@ -1175,21 +1180,27 @@ def clamp(value: float | int, _min: float | int, _max: float | int) -> float | i
     return max(min(_max, value), _min)
 
 
-def frange(start: int, stop: int, num: float = 1) -> list[float]:
+def frange(start: float, stop: float, num: int = 1) -> list[float]:
     """
     Generate a list of interpolated float values between start and stop.
 
     Args:
-        start (int): The starting value.
-        stop (int): The ending value.
-        num (float, optional): The number of values to generate. Defaults to 1.
+        start (float): The starting value.
+        stop (float): The ending value.
+        num (int, optional): The number of values to generate. Defaults to 1.
 
     Returns:
         list[float]: A list of interpolated values between start and stop.
     """
-    step = (stop - start) / (num - 1)
-    values = [round(start + i * step, 2) for i in range(int(num))]
-    return values
+    count = int(num)
+    if count < 0:
+        raise ValueError(f"Number of values must be non-negative, got {num}.")
+    if count == 0:
+        return []
+    if count == 1:
+        return [round(float(start), 2)]
+    step = (stop - start) / (count - 1)
+    return [round(start + i * step, 2) for i in range(count)]
 
 
 def _split_command(command: str) -> list[str]:

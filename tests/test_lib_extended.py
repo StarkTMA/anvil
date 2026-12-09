@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from anvil.lib.jsonmodel.types import RGB, RGBA, HexRGB, HexRGBA
+from anvil.lib.jsonmodel.types import RGB, RGB255, RGBA, RGBA255, HexRGB, HexRGBA
 from anvil.lib.lib import (
     AnvilArchive,
     AnvilFormatter,
@@ -62,6 +62,13 @@ class TestFrange:
     def test_midpoint(self):
         result = frange(0, 10, 3)
         assert result[1] == 5.0
+
+    def test_default_single_value_and_edge_counts(self):
+        assert frange(5, 10) == [5.0]
+        assert frange(5, 10, 1) == [5.0]
+        assert frange(5, 10, 0) == []
+        with pytest.raises(ValueError):
+            frange(0, 10, -2)
 
 
 # ---------------------------------------------------------------------------
@@ -198,6 +205,22 @@ class TestConvertColor:
         result = AnvilFormatter.convert_color((128, 0, 0))
         assert isinstance(result, tuple)
         assert len(result) == 3
+
+    def test_rgba255_with_zero_rgb_detects_255_scale_from_alpha(self):
+        assert AnvilFormatter.convert_color((0, 0, 0, 255)) == (0, 0, 0, 255)
+        assert AnvilFormatter.convert_color((0, 0, 0, 128), RGBA) == pytest.approx(
+            (0.0, 0.0, 0.0, 128 / 255.0)
+        )
+
+    def test_rgb255_and_rgba255_round_instead_of_truncating(self):
+        assert AnvilFormatter.convert_color((0.5, 29 / 255.0, 1.0), RGB255) == (
+            128,
+            29,
+            255,
+        )
+        assert AnvilFormatter.convert_color(
+            (0.5, 29 / 255.0, 1.0, 0.5), RGBA255
+        ) == (128, 29, 255, 128)
 
 
 # ---------------------------------------------------------------------------
