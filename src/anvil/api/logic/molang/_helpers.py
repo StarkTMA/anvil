@@ -25,13 +25,15 @@ _STR_METHODS = frozenset(name for name in dir(str) if not name.startswith("_"))
 def _check_variable_name(cls: type, name: str) -> None:
     """Refuses a variable name that would replace something the class defines, such as
     `handle` or a helper. Names of `str` methods, like `count`, are free to use."""
+    from anvil.api.logic.molang.core import Molang
+
     if not isinstance(name, str) or not name or not name.replace(".", "_").isidentifier():
         raise ValueError(f"'{name}' is not a valid Molang variable name.")
     for klass in cls.__mro__:
         if klass in (str, object):
             continue
         if name in vars(klass) and not (
-            klass is cls and isinstance(vars(klass)[name], str)
+            klass is cls and isinstance(vars(klass)[name], Molang)
         ):
             raise ValueError(
                 f"'{name}' is already defined by {klass.__name__} and cannot be used "

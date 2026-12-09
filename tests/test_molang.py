@@ -1071,8 +1071,11 @@ class TestPackSettings:
 
 
 class TestContext:
-    def test_is_query_subclass(self):
-        assert issubclass(Context, Query)
+    def test_is_not_a_query_subclass(self):
+        assert issubclass(Context, Molang)
+        assert not issubclass(Context, Query)
+        assert not hasattr(Context, "Health")
+        assert not hasattr(Context, "AnimTime")
 
     def test_handle(self):
         assert Context.handle == "context"
@@ -1484,6 +1487,7 @@ class TestVariableNames:
         for name in ("handle", "IsFirstPerson", "_set_var", "this", "arrow"):
             with pytest.raises(ValueError, match="already defined"):
                 Variable._set_var(name)
+        for name in ("handle", "OwningEntity", "_set_var", "this", "arrow"):
             with pytest.raises(ValueError, match="already defined"):
                 Context._set_var(name)
         with pytest.raises(ValueError, match="valid Molang variable name"):
@@ -1501,3 +1505,48 @@ class TestVariableNames:
         assert str(Variable.count) == "v.count"
         assert str(TempVar.count) == "t.count"
         assert str(TempVar.index) == "t.index"
+
+
+class TestQueryFixes:
+    def test_single_string_is_not_split_into_characters(self):
+        with pytest.raises(TypeError, match="takes a list"):
+            Query.IsItemNameAny(Slots.Mainhand, 0, "minecraft:sword")
+        assert str(Query.EntityBiomeHasAnyIdentifier("minecraft:plains")) == (
+            "q.entity_biome_has_any_identifier('minecraft:plains')"
+        )
+        assert str(
+            Query.EntityBiomeHasAnyIdentifier(["minecraft:plains", "minecraft:desert"])
+        ) == (
+            "q.entity_biome_has_any_identifier('minecraft:plains', 'minecraft:desert')"
+        )
+
+    def test_biome_instances_are_quoted(self):
+        from anvil.api.biomes.biomes import Biome
+
+        biome = Biome("minecraft:plains", is_vanilla=True)
+        assert str(Query.EntityBiomeHasAnyIdentifier([biome])) == (
+            "q.entity_biome_has_any_identifier('minecraft:plains')"
+        )
+
+    def test_empty_item_name_checks_the_empty_slot(self):
+        assert str(Query.IsItemNameAny(Slots.Mainhand, 0, ["", "minecraft:sword"])) == (
+            "q.is_item_name_any('slot.weapon.mainhand', 0, '', 'minecraft:sword')"
+        )
+
+    def test_last_input_mode_takes_several_modes(self):
+        one = str(Query.LastInputModeIsAny(InputModes.Gamepad))
+        assert one == "q.last_input_mode_is_any('gamepad')"
+        many = [str(Query.LastInputModeIsAny(InputModes.Gamepad, InputModes.Touch))]
+        many.append(str(Query.LastInputModeIsAny([InputModes.Gamepad, InputModes.Touch])))
+        assert many == ["q.last_input_mode_is_any('gamepad', 'touch')"] * 2
+
+    def test_cooldown_time_remaining_overloads(self):
+        assert str(Query.CooldownTimeRemaining()) == "q.cooldown_time_remaining"
+        with pytest.raises(ValueError, match="before the slot id"):
+            Query.CooldownTimeRemaining(None, 2)
+
+    def test_context_only_has_its_own_members(self):
+        assert str(Context.OwningEntity()) == "context.owning_entity"
+        Variable._set_var("ctx_probe")
+        assert str(Context.ctx_probe) == "context.ctx_probe"
+        assert not hasattr(Context, "IsOnGround")
