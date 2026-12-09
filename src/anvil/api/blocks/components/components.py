@@ -1693,10 +1693,14 @@ class BlockTagComponent(JsonValueComponent):
     value: list[MinecraftBlockTags | str] = json_field()
 
     def __validate__(self) -> None:
-        for tag in self.value:
-            if tag in MinecraftBlockTags:
-                continue
-            Identifier.parse(tag, vanilla=False, object_type="BlockTag")
+        self.value = [
+            (
+                tag
+                if tag in MinecraftBlockTags
+                else Identifier.parse(tag, vanilla=False, object_type="BlockTag")
+            )
+            for tag in self.value
+        ]
 
 
 class BlockTick(JsonComponent):

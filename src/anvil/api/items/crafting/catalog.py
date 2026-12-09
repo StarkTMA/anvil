@@ -1,5 +1,3 @@
-from anvil.lib.jsonmodel import Identifier
-
 """The crafting item catalog: the groups and items added to the creative inventory and
 the recipe book."""
 
@@ -11,7 +9,7 @@ from anvil.api.blocks.descriptor import BlockDescriptor
 from anvil.api.items.items import Item
 from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import CRAFTING_ITEMS_CATALOG
-from anvil.lib.jsonmodel import JsonFile, JsonObject, json_field
+from anvil.lib.jsonmodel import Identifier, JsonFile, JsonObject, json_field
 from anvil.lib.jsonmodel.enums import ItemCategory
 from anvil.lib.translator import AnvilTranslator
 
@@ -141,11 +139,12 @@ class CraftingItemCatalog(JsonFile[_CraftingItemsCatalogFile]):
         identifiers = [str(item.identifier) for item in items]
         target = self._document.catalog.category(category)
         group = target.group(localized_key)
+        icon_id = str(icon.identifier) if hasattr(icon, "identifier") else str(icon)
         if group is None:
             target.add_group(
                 _CatalogGroup(
                     group_identifier=_CatalogGroupIdentifier(
-                        icon=str(icon.identifier), name=localized_key
+                        icon=icon_id, name=localized_key
                     ),
                     items=identifiers,
                 )

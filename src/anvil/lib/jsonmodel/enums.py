@@ -464,11 +464,13 @@ class FilterEquipmentDomain(StrEnum):
 
     Any = "any"
     Armor = "armor"
+    Body = "body"
     Feet = "feet"
     Hand = "hand"
     Head = "head"
     Inventory = "inventory"
     Leg = "leg"
+    MainHand = "main_hand"
     Torso = "torso"
 
 
