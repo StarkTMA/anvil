@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 from anvil.lib import config
+from anvil.lib.brarchive import BrArchivePacker
 
 TEST_PROJECT = {
     "package": {
@@ -28,5 +29,9 @@ config.use(project_settings())
 @pytest.fixture(autouse=True)
 def project_config():
     """Gives each test fresh settings of a minimal project."""
-    with config.override(project_settings()):
-        yield
+    BrArchivePacker.clear()
+    try:
+        with config.override(project_settings()):
+            yield
+    finally:
+        BrArchivePacker.clear()
