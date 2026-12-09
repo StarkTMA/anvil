@@ -665,15 +665,6 @@ def compile_objects(
                 BrArchivePacker.bake(pack_path)
 
 
-def translate(languages: list[str] | None = None) -> None:
-    """Translates the project."""
-    import click
-
-    click.echo(click.style("\r[INFO]: Translating in progress...", fg="cyan"))
-
-    AnvilTranslator().auto_translate_all(languages)
-
-
 def clean_old_dev(config: AnvilConfig):
     pack_paths = [
         config.RP_PATH,
@@ -709,10 +700,6 @@ class _Anvil:
             raise Exception("Anvil instance already exists.")
 
         self.config = CONFIG
-
-    def translate(self, languages: list[str] | None = None) -> None:
-        """Translates the project."""
-        translate(languages)
 
     def compile(
         self,

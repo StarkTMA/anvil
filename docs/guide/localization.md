@@ -1,6 +1,6 @@
 # Localization in Anvil
 
-This page explains how Anvil handles localization keys and the localization CSV, and how to translate/export languages correctly.
+This page explains how Anvil handles localization keys and `localization.csv`, and how languages are exported to Minecraft `.lang` files.
 
 ---
 
@@ -9,7 +9,7 @@ This page explains how Anvil handles localization keys and the localization CSV,
 Whenever you pass a **plain string** to an Anvil component, Anvil automatically:
 
 1. **Creates a localization key** for that string, and
-2. **Writes the key–value pair** into the CSV file at your project root (e.g., `localization.csv`).
+2. **Writes the key–value pair** into `localization.csv` at your project root.
 
 ```py title="examples that create keys"
 ItemDisplayName("Arcane User Guide")
@@ -24,46 +24,24 @@ BlockDisplayName("Enchanting Plus Table")
 
 ## Translating other languages
 
-You have two options for non‑English locales:
+Open `localization.csv` and fill in translations in any non-`en_US` language column (including `ja_JP`, `ko_KR`, and all other official Minecraft Bedrock locales).
 
-* **Manual translation**: open `localization.csv` and fill in the empty values in the non-`en_US` language columns.
-* **Automatic translation**: call `anvil.translate()` to auto-fill missing values using Google Translate.
-
-```py title="auto translate missing locales"
-# Populates only empty cells in non-en_US language columns via Google Translate
-import anvil
-anvil.translate()
-```
-
-!!! note
-    `anvil.translate()` **does not overwrite** values that are already translated — whether they were filled **manually** or by a previous run. It only fills **empty** cells.
+- Any language column with at least one translated value is exported to `<locale>.lang` and listed in `languages.json`.
+- Untranslated cells in a partially translated language fall back to the `en_US` value in the exported `.lang` file, while remaining empty in `localization.csv` so you can see what still needs translation.
+- Language columns with no translations are skipped automatically.
 
 ---
 
 ## What happens when strings change
 
-* If you **change** the source text in code, the corresponding **key's value is updated** in `en_US` and the old value is removed from the other language columns.
-* If you **delete** a plain string from your Anvil code, its entry is **removed** from the CSV.
-
-!!! warning
-    Keep your source of truth in code: adding text directly in `localization.csv` that does not exist in code will **not** be referenced at build time.
-
----
-
-## Build vs package behavior
-
-* `anvil compile()` → compiles **only `en_us`**.
-* `anvil.package()`, `anvil.mcaddon()`, `anvil.mcworld()` → compile **all languages** present in `localization.csv`.
-
-!!! tip
-    Any **language column** that has a key with an **empty value** will **not be exported** to the final `.lang` file. Make sure you fill required translations before packaging.
+* If you **change** the source text in code, the corresponding **key's value is updated** in `en_US` and stale translations for that key are cleared in the other language columns.
+* Manual rows added directly to `localization.csv` are **preserved** across builds and exported alongside generated keys.
+* Embedded line breaks in values are escaped to `\n` automatically when writing `.lang` files.
 
 ---
 
 ## Quick checklist
 
 * Use **plain strings** in components; Anvil will create keys automatically.
-* Verify keys and values in `localization.csv` -> `en_US` is the source of truth.
-* Translate others **manually** or with `anvil.translate()`.
-* Remember build rules: `compile` = English only, packaging commands = all languages.
-* Empty values in a locale column -> that locale **won't export** to `.lang`.
+* Manage translations directly in `localization.csv` (`en_US` is the source of truth).
+* Partially translated locales export with `en_US` fallback for missing entries; completely empty locale columns are omitted from `languages.json`.
