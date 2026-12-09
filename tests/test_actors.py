@@ -1025,26 +1025,21 @@ def test_can_stand_on_brittle_ice():
     }
 
 
-def test_preview_impact_damage_scales_with_difficulty(monkeypatch):
+def test_impact_damage_scales_with_difficulty():
     from anvil.api.actors.components import EntityProjectile, ProjectileImpactDamage
-    from anvil.lib.config import CONFIG
 
     projectile = EntityProjectile().set_on_hit(
         impact_damage=ProjectileImpactDamage(
             damage=4, scale_damage_with_difficulty=False
         )
     )
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        AnvilIO._normalize_json_like(projectile)
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     impact = AnvilIO._normalize_json_like(projectile)["minecraft:projectile"]["on_hit"][
         "impact_damage"
     ]
     assert impact["scale_damage_with_difficulty"] is False
 
 
-def test_preview_impact_damage_death_message_override(monkeypatch):
+def test_impact_damage_death_message_override():
     from anvil.api.actors.components import EntityProjectile, ProjectileImpactDamage
     from anvil.lib.config import CONFIG
     from anvil.lib.translator import AnvilTranslator
@@ -1058,10 +1053,6 @@ def test_preview_impact_damage_death_message_override(monkeypatch):
         f"death.attack.{CONFIG.NAMESPACE}:{CONFIG.PROJECT_NAME}"
         "._1_s_was_hit_by_a_dart_from_2_s"
     )
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        AnvilIO._normalize_json_like(projectile)
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     impact = AnvilIO._normalize_json_like(projectile)["minecraft:projectile"]["on_hit"][
         "impact_damage"
     ]

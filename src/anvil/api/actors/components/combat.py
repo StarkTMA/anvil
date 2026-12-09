@@ -453,6 +453,7 @@ class ProjectileImpactDamage(JsonObject):
         ceil_pre_critical_damage (bool, optional): Rounds the damage up before the critical multiplier. Game default false.
         channeling (bool, optional): Calls down lightning on the entity hit during a thunderstorm. Game default false.
         damage (float | tuple[float, float], optional): Damage dealt, or a `(min, max)` range rolled per hit. Written as `{"min", "max"}`. Game default 0.
+        death_message_override (str, optional): Death message localized automatically when the impact damage kills an entity. `%1$s` is the killed entity's name and `%2$s` is the name of the projectile's owner (or of the projectile itself if it has no owner).
         destroy_on_hit (bool, optional): Removes the projectile when it deals damage. Game default false.
         destroy_on_hit_requires_damage (bool, optional): `destroy_on_hit` needs at least one point of damage dealt. Game default true.
         difficulty_randomization (Literal["none", "additive", "multiplicative"], optional): How the world difficulty changes the damage. Game default none.
@@ -461,6 +462,7 @@ class ProjectileImpactDamage(JsonObject):
         max_critical_damage (int, optional): Maximum damage of a critical hit. Game default 2147483647.
         min_critical_damage (int, optional): Minimum damage of a critical hit. Game default 0.
         power_multiplier (float, optional): Multiplied by the projectile's speed and added to the damage. Game default 0.
+        scale_damage_with_difficulty (bool, optional): Scales impact damage dealt to players by mob-fired projectiles with world difficulty. Game default true.
         set_last_hurt_requires_damage (bool, optional): The projectile counts as the last attacker only when it deals damage. Game default true.
     """
 
@@ -471,6 +473,7 @@ class ProjectileImpactDamage(JsonObject):
     damage: Annotated[float | tuple[float, float], MinMax] | None = json_field(
         default=None
     )
+    death_message_override: str | None = json_field(default=None)
     destroy_on_hit: bool | None = json_field(default=None)
     destroy_on_hit_requires_damage: bool | None = json_field(default=None)
     difficulty_randomization: Literal["none", "additive", "multiplicative"] | None = (
@@ -481,9 +484,8 @@ class ProjectileImpactDamage(JsonObject):
     max_critical_damage: int | None = json_field(default=None)
     min_critical_damage: int | None = json_field(default=None)
     power_multiplier: float | None = json_field(default=None)
+    scale_damage_with_difficulty: bool | None = json_field(default=None)
     set_last_hurt_requires_damage: bool | None = json_field(default=None)
-    death_message_override: str | None = json_field(default=None, preview=True)
-    scale_damage_with_difficulty: bool | None = json_field(default=None, preview=True)
 
     def __post_init__(self) -> None:
         if self.death_message_override is not None:
@@ -2547,7 +2549,7 @@ class EntityTransformation(JsonComponent):
         keep_level (bool, optional): A trader keeps its level. Game default false.
         keep_owner (bool, optional): An owned entity stays owned. Game default false.
         preserve_equipment (bool, optional): The entity keeps its equipment, including empty equipment slots. Game default false.
-        transformation_sound (list[str], optional): Level sound events played when the transformation is done, such as `remedy`.
+        transformation_sound (list[str], optional): Level sound events played when the transformation is done, such as `remedy`. Respects entity-specific sound mappings in `sounds.json`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_transformation)
     """
