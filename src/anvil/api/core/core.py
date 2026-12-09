@@ -167,7 +167,8 @@ def extract_world_pack(extract_world: str | None = None):
 
 
 def manifests():
-    version = tuple(int(i) for i in CONFIG._RELEASE.split("."))
+    core_version = CONFIG._RELEASE.split("-", 1)[0].split("+", 1)[0]
+    version = tuple(int(i) for i in core_version.split("."))
     AnvilIO.file(
         "manifest.json",
         world_template_manifest(version, str(uuid.uuid4())),
