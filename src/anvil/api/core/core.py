@@ -223,14 +223,23 @@ def scriptapi():
 
 
 def addon_object_exception(object: JsonFile, e: Exception):
-    creation_info = f"<{object.__class__.__name__} created from:\n{''.join(getattr(object, "_created_from", None))}>"
+    created_from = getattr(object, "_created_from", None)
+    creation_trace = "".join(created_from) if created_from else "Unavailable"
+    creation_info = f"<{object.__class__.__name__} created from:\n{creation_trace}>"
+    object_name = (
+        getattr(object, "identifier", None)
+        or getattr(object, "name", None)
+        or getattr(object, "_name", None)
+        or getattr(object, "_file_name", None)
+        or "Unknown"
+    )
     click.echo(click.style(f"\r{'='*60}", fg="red"), err=True)
     click.echo(click.style("\r\nCreation Context:", fg="cyan"), err=True)
     click.echo(click.style(f"\r{creation_info}", fg="white"), err=True)
     click.echo(click.style(f"\r{'='*60}", fg="red"), err=True)
     click.echo(
         click.style(
-            f"\rERROR EXPORTING OBJECT: {getattr(object, '_name', 'Unknown')}",
+            f"\rERROR EXPORTING OBJECT: {object_name}",
             fg="red",
         ),
         err=True,
@@ -245,13 +254,16 @@ def addon_object_exception(object: JsonFile, e: Exception):
     )
     click.echo(
         click.style(
-            f"\rObject Name: {getattr(object, '_name', 'Unknown')}",
+            f"\rObject Name: {object_name}",
             fg="yellow",
         ),
         err=True,
     )
     click.echo(
-        click.style(f"\rObject Content: {object._document}", fg="yellow"), err=True
+        click.style(
+            f"\rObject Content: {getattr(object, '_document', 'N/A')}", fg="yellow"
+        ),
+        err=True,
     )
     click.echo(click.style(f"\rError Message: {str(e)}", fg="red"), err=True)
     click.echo(click.style(f"\r{'='*60}", fg="red"), err=True)
@@ -638,9 +650,16 @@ def compile_objects(
             if CONFIG._DEBUG:
                 addon_object_exception(object, e)
             else:
+                object_name = (
+                    getattr(object, "identifier", None)
+                    or getattr(object, "name", None)
+                    or getattr(object, "_name", None)
+                    or getattr(object, "_file_name", None)
+                    or "Unknown"
+                )
                 click.echo(
                     click.style(
-                        f"\rERROR EXPORTING OBJECT: {getattr(object, '_name', 'Unknown')} ({object.__class__.__name__}): {e}",
+                        f"\rERROR EXPORTING OBJECT: {object_name} ({object.__class__.__name__}): {e}",
                         fg="red",
                     ),
                     err=True,

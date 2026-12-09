@@ -19,13 +19,14 @@ class Fonts:
             font_name (str): The name of the font.
             character_size (int, optional): The size of the character. Defaults to 32.
         """
-        if character_size % 16 != 0:
+        if character_size <= 0 or character_size % 16 != 0:
             raise ValueError(
-                f"Character size must be a multiple of 16. Font [{font_name}]"
+                f"Character size must be a positive multiple of 16. Font [{font_name}]"
             )
         self._character_size = character_size
         self._font_size = round(character_size * 0.8)
         self._path = CONFIG.RP_PATH / "font"
+        self._queued = False
 
         extensions = ["ttf", "otf"]
         self._font_image = None
@@ -40,13 +41,30 @@ class Fonts:
             f"Font file {font_name} could not be found in assets/textures/ui. Please make sure a .ttf or .otf file exists."
         )
 
+    def _load_backup_font(
+        self, font_size: int
+    ) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+        """Loads a cross-platform fallback TrueType font, falling back to `self.font`."""
+        for candidate in (
+            "arial.ttf",
+            "Arial.ttf",
+            "DejaVuSans.ttf",
+            "LiberationSans-Regular.ttf",
+            "NotoSans-Regular.ttf",
+        ):
+            try:
+                return ImageFont.truetype(candidate, font_size)
+            except OSError:
+                continue
+        return self.font
+
     def generate_font(self):
         """Generates a default8 font image"""
         font_size = round(self._character_size * 0.8)
         image_size = self._character_size * 16
 
         image = Image.new("RGBA", (image_size, image_size))
-        backup_font = ImageFont.truetype("arial.ttf", font_size)
+        backup_font = self._load_backup_font(font_size)
 
         ascii = "ÀÁÂÈÉÊÍÓÔÕÚßãõǧÎ¹ŒœŞşŴŵŽê§©      !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~⌂"
         extended_ascii = "ÇüéâäàåçêëèïîìÄÅÉ§ÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴├├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■	"
@@ -59,11 +77,10 @@ class Fonts:
             font_target = self.font if i in ascii else backup_font
 
             bbox = font_target.getbbox(i)
-
-            x = offset[0] * self._character_size - bbox[0]
-            y = offset[1] * self._character_size
-
-            img_draw.text((x, y), i, fill=(255, 255, 255), font=font_target)
+            if bbox is not None:
+                x = offset[0] * self._character_size - bbox[0]
+                y = offset[1] * self._character_size
+                img_draw.text((x, y), i, fill=(255, 255, 255), font=font_target)
 
             offset[0] += 1
             if offset[0] >= 16:
@@ -99,6 +116,9 @@ class Fonts:
 
     def queue(self):
         """Queues the font to be exported."""
+        if self._queued:
+            return
+        self._queued = True
         ANVIL.__queue__(self)
 
     def __export__(self):
@@ -109,7 +129,9 @@ class Fonts:
             BrArchivePacker.write_bytes(self._path / "default8.png", image.getvalue())
 
         if self._particles_image:
-            self._particles_image.save(Path("assets", "particles", "numbers.png"))
+            particles_path = Path("assets", "particles", "numbers.png")
+            particles_path.parent.mkdir(parents=True, exist_ok=True)
+            self._particles_image.save(particles_path)
 
         for file in ["glyph_E1.png"]:
             ui = Path("assets", "textures", "ui")
