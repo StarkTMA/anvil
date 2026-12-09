@@ -27,7 +27,11 @@ def _check_variable_name(cls: type, name: str) -> None:
     `handle` or a helper. Names of `str` methods, like `count`, are free to use."""
     from anvil.api.logic.molang.core import Molang
 
-    if not isinstance(name, str) or not name or not name.replace(".", "_").isidentifier():
+    if (
+        not isinstance(name, str)
+        or not name
+        or not name.replace(".", "_").isidentifier()
+    ):
         raise ValueError(f"'{name}' is not a valid Molang variable name.")
     for klass in cls.__mro__:
         if klass in (str, object):

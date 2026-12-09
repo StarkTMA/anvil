@@ -163,10 +163,7 @@ class AnvilTranslator:
 
         changed_source_keys: set[str] = set()
         for key, value in self._runtime_entries.items():
-            if (
-                key in saved_source_entries
-                and saved_source_entries[key] != value
-            ):
+            if key in saved_source_entries and saved_source_entries[key] != value:
                 changed_source_keys.add(key)
 
         merged_entries: dict[str, dict[str, str]] = {
@@ -259,9 +256,7 @@ class AnvilTranslator:
         normalized = unicodedata.normalize(
             "NFKD", text.replace("\\n", " ").replace("\n", " ")
         )
-        stripped = "".join(
-            ch for ch in normalized if unicodedata.category(ch) != "Mn"
-        )
+        stripped = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
         has_non_ascii = any(ord(ch) >= 128 for ch in stripped)
         ascii_text = stripped.encode("ascii", "ignore").decode().lower()
         key = re.sub(r"[^a-z0-9]+", "_", ascii_text).strip("_")
@@ -287,9 +282,7 @@ class AnvilTranslator:
         self.add_localization_entry(key, text)
         return key
 
-    def _build_pack_lines(
-        self, entries: dict[str, str], target: str
-    ) -> list[str]:
+    def _build_pack_lines(self, entries: dict[str, str], target: str) -> list[str]:
         """
         Build the `pack.*` lines for a single pack target.
 

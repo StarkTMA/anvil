@@ -61,9 +61,9 @@ def test_1_26_70_deep_freeze_vanilla_content_available_on_release():
         assert MinecraftBlockTypes.CalcitePillar(pillar_axis="x").states == {
             "pillar_axis": "x"
         }
-        assert MinecraftBlockTypes.CalciteSlab(minecraft_vertical_half="top").states == {
-            "minecraft:vertical_half": "top"
-        }
+        assert MinecraftBlockTypes.CalciteSlab(
+            minecraft_vertical_half="top"
+        ).states == {"minecraft:vertical_half": "top"}
         assert MinecraftBlockTypes.PolishedCalciteBrickStairs(
             minecraft_corner="outer_right", weirdo_direction=1
         ).states == {"minecraft:corner": "outer_right", "weirdo_direction": 1}
@@ -94,12 +94,11 @@ def test_1_26_70_deep_freeze_vanilla_content_available_on_release():
         assert MinecraftBiomeTags.IceCaves == "ice_caves"
         assert Filter.is_biome(MinecraftBiomeTypes.IceCaves)
         assert Filter.has_mob_effect(MinecraftEffects.Freezing).value == "freezing"
-        assert (
-            EntityMobEffectImmunity()
-            .add_mob_effects(MinecraftEffects.Freezing)
-            .__json__()
-            == {"minecraft:mob_effect_immunity": {"mob_effects": ["minecraft:freezing"]}}
-        )
+        assert EntityMobEffectImmunity().add_mob_effects(
+            MinecraftEffects.Freezing
+        ).__json__() == {
+            "minecraft:mob_effect_immunity": {"mob_effects": ["minecraft:freezing"]}
+        }
         assert ItemTags(
             tags=[
                 MinecraftItemTags.Arrow,

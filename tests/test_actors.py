@@ -640,9 +640,7 @@ def test_entity_spell_effects_names():
     }
     with pytest.raises(ValueError):
         payload(
-            EntitySpellEffects().add_effect(
-                effect=MinecraftEffects.Poison, duration=-1
-            )
+            EntitySpellEffects().add_effect(effect=MinecraftEffects.Poison, duration=-1)
         )
     with pytest.raises(ValueError):
         payload(

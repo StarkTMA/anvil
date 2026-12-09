@@ -248,14 +248,16 @@ def test_block_descriptor_stringification_and_furnace_vanilla_validation():
         str(tag_only)
 
     recipe = SmeltingRecipe("smelt_stone", [SmeltingTags.FURNACE])
-    recipe.input(stone_desc).output(Identifier.parse("minecraft:smooth_stone", vanilla=True))
+    recipe.input(stone_desc).output(
+        Identifier.parse("minecraft:smooth_stone", vanilla=True)
+    )
     assert _body(recipe, "minecraft:recipe_furnace")["input"] == {
         "item": "minecraft:stone"
     }
 
     bad_furnace = SmeltingRecipe("bad_smelt", [SmeltingTags.FURNACE])
-    bad_furnace.input(Identifier.parse("minecraft:not_a_real_item", vanilla=True)).output(
-        "testns:out"
-    )
+    bad_furnace.input(
+        Identifier.parse("minecraft:not_a_real_item", vanilla=True)
+    ).output("testns:out")
     with pytest.raises(ValueError):
         bad_furnace._document.__json__()

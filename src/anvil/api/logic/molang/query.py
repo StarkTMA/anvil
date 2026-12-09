@@ -3118,9 +3118,7 @@ class Query(Molang):
         )
 
     @classmethod
-    def EntityBiomeHasAnyIdentifier(
-        cls, identifiers: "list[Biome | str]"
-    ) -> Molang:
+    def EntityBiomeHasAnyIdentifier(cls, identifiers: "list[Biome | str]") -> Molang:
         """Takes one or more biome identifiers or Biome instances, and returns either 0 or 1 based on if the biome the entity is currently in matches any of the identifiers provided.
 
         Returns:

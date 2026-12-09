@@ -291,9 +291,7 @@ class ReportCollector:
 
         self.elements = [
             Paragraph(f"{escape(str(CONFIG.DISPLAY_NAME))}:", self.title_style),
-            Paragraph(
-                f"Developed by: {escape(str(CONFIG.COMPANY))}", self.body_style
-            ),
+            Paragraph(f"Developed by: {escape(str(CONFIG.COMPANY))}", self.body_style),
             Paragraph(
                 f'Generated with <a href="https://github.com/StarkTMA/Anvil"><u><font color="blue">StarkTMA/Anvil {escape(str(__version__))}</font></u></a>',
                 self.body_style,

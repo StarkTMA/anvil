@@ -218,9 +218,12 @@ class TestConvertColor:
             29,
             255,
         )
-        assert AnvilFormatter.convert_color(
-            (0.5, 29 / 255.0, 1.0, 0.5), RGBA255
-        ) == (128, 29, 255, 128)
+        assert AnvilFormatter.convert_color((0.5, 29 / 255.0, 1.0, 0.5), RGBA255) == (
+            128,
+            29,
+            255,
+            128,
+        )
 
 
 # ---------------------------------------------------------------------------

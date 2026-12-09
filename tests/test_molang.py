@@ -1476,7 +1476,10 @@ class TestMolangOperands:
         build = Molang("")
         assert str(build.__query__("q", "x", True, False)) == "q.x(true, false)"
         assert str(build.__query__("q", "x", None)) == "q.x"
-        assert str(build.__query__("q", "x", "v.flag", "q.a + 1")) == "q.x(v.flag, q.a + 1)"
+        assert (
+            str(build.__query__("q", "x", "v.flag", "q.a + 1"))
+            == "q.x(v.flag, q.a + 1)"
+        )
         assert str(build.__query__("q", "x", "v.1", "v.", "v")) == (
             "q.x('v.1', 'v.', 'v')"
         )

@@ -151,8 +151,7 @@ def _rp_molang(args: tuple, state: str) -> list[str]:
         and isinstance(args[0], str)
         and _MOLANG_ASSIGN_TARGET.fullmatch(args[0].strip())
         and (
-            not isinstance(args[1], str)
-            or ("=" not in args[1] and ";" not in args[1])
+            not isinstance(args[1], str) or ("=" not in args[1] and ";" not in args[1])
         )
     ):
         commands = [f"{args[0].strip()}={args[1]}"]
