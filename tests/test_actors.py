@@ -1297,9 +1297,8 @@ def test_preview_is_owned_by_self_filter(monkeypatch):
     )
 
 
-def test_preview_teleport_has_the_1_26_70_fields(monkeypatch):
+def test_teleport_has_the_1_26_70_fields():
     from anvil.api.actors.components import EntityTeleport
-    from anvil.lib.config import CONFIG
 
     teleport = EntityTeleport(
         can_teleport_into_liquid=True,
@@ -1308,10 +1307,6 @@ def test_preview_teleport_has_the_1_26_70_fields(monkeypatch):
         target_teleport_distance=(-8, 12),
         target_teleport_offset=(4, 8, 4),
     )
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        payload(teleport)
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert payload(teleport) == {
         "target_distance": 10,
         "can_teleport_into_liquid": True,

@@ -2363,6 +2363,10 @@ class EntityTeleport(JsonComponent):
         target_distance (float, optional): Maximum teleport distance when chasing a target. Game default 16.
         target_teleport_chance (float, optional): Chance to teleport, from 0 to 1. Game default 1.
         teleports_on_projectile_hit (bool, optional): Whether the entity teleports away from projectiles about to hit it. Game default false.
+        can_teleport_into_liquid (bool, optional): If true, the entity can teleport into blocks that contain liquids, such as water. Game default false.
+        on_teleport_sound (str, optional): Level sound event played after a successful teleport. Falls back to the default teleport sound if none is bound; use `"undefined"` for a silent teleport. Game default `"teleport"`.
+        target_teleport_distance (float | tuple[float, float], optional): Minimum and maximum distance the entity can teleport toward its target, from -32 to 32 (negative teleports away). Written as `{"min", "max"}`. Game default (16.0, 16.0).
+        target_teleport_offset (tuple[float, float, float], optional): Maximum random offset on each axis (x, y, z) in either direction added to the teleport direction, from 0 to 32. Game default (4.0, 8.0, 4.0).
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_teleport)
     """
@@ -2383,14 +2387,14 @@ class EntityTeleport(JsonComponent):
     target_distance: Annotated[float, NonNegative] | None = json_field(default=None)
     target_teleport_chance: Annotated[float, Chance] | None = json_field(default=None)
     teleports_on_projectile_hit: bool | None = json_field(default=None)
-    can_teleport_into_liquid: bool | None = json_field(default=None, preview=True)
-    on_teleport_sound: str | None = json_field(default=None, preview=True)
+    can_teleport_into_liquid: bool | None = json_field(default=None)
+    on_teleport_sound: str | None = json_field(default=None)
     target_teleport_distance: (
         Annotated[float | tuple[float, float], InRange(-32, 32), ExactMinMax] | None
-    ) = json_field(default=None, preview=True)
+    ) = json_field(default=None)
     target_teleport_offset: (
         Annotated[tuple[float, float, float], InRange(0, 32)] | None
-    ) = json_field(default=None, preview=True)
+    ) = json_field(default=None)
 
 
 class EntityTickWorld(JsonComponent):
