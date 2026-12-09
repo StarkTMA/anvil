@@ -319,6 +319,13 @@ def test_surface_builder_validation():
         )
     materials = _overworld_materials()
     materials["top_material"] = "minecraft:grass_block"
+    assert (
+        _export(BiomeSurfaceBuilder().set_overworld_builder(**materials))[
+            "minecraft:surface_builder"
+        ]["builder"]["top_material"]
+        == "minecraft:grass_block"
+    )
+    materials["top_material"] = 123
     with pytest.raises(TypeError):
         _export(BiomeSurfaceBuilder().set_overworld_builder(**materials))
     with pytest.raises(TypeError):
@@ -527,12 +534,15 @@ def test_biome_surface_material_adjustments():
         _export(
             BiomeSurfaceMaterialAdjustments().add_adjustment(height_range=(0, 64, 128))
         )
+    assert _export(
+        BiomeSurfaceMaterialAdjustments().add_adjustment(top_material="minecraft:sand")
+    ) == {
+        "minecraft:surface_material_adjustments": {
+            "adjustments": [{"materials": {"top_material": "minecraft:sand"}}]
+        }
+    }
     with pytest.raises(TypeError):
-        _export(
-            BiomeSurfaceMaterialAdjustments().add_adjustment(
-                top_material="minecraft:sand"
-            )
-        )
+        _export(BiomeSurfaceMaterialAdjustments().add_adjustment(top_material=123))
 
 
 def test_biome_tags_and_village_type():
@@ -796,3 +806,16 @@ def test_biome_object(monkeypatch):
     with config.override(_TARGET="addon", NAMESPACE="test_t"):
         with pytest.raises(ValueError, match="partial overrides"):
             Biome(MinecraftBiomeTypes.Plains, True)
+
+
+def test_biome_climate_snow_accumulation_ordering_and_queue_idempotency():
+    from anvil.api.biomes.biomes import Biome
+
+    with pytest.raises(ValueError, match="snow_accumulation"):
+        _export(BiomeClimate(snow_accumulation=[0.75, 0.25]))
+
+    biome = Biome("frost_peak")
+    biome.queue()
+    biome.queue()
+    # Second queue() is a no-op
+    assert biome._queued is True

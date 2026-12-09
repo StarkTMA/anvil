@@ -17,7 +17,7 @@ from anvil.lib.jsonmodel import (
     json_field,
 )
 
-_PRESETS_FOLDER = Path("cameras", "presets")
+_PRESETS_FOLDER = "cameras/presets"
 
 
 class _AimAssistItemSetting(JsonValue):
@@ -300,14 +300,29 @@ class AimAssistCategories(JsonFile[_AimAssistCategoriesFile]):
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/documents/camerasystem/aimassistpresets#aim-assist-categories)
     """
 
+    _instance = None
     _extension = ".json"
     _pack = Pack.BP
     _folder = _PRESETS_FOLDER
     _object_type = "Aim Assist Categories"
 
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super(AimAssistCategories, cls).__new__(cls)
+            cls._instance._initialized = False
+        return cls._instance
+
+    @classmethod
+    def reset(cls) -> None:
+        """Clears the singleton instance so a fresh categories file can be created."""
+        cls._instance = None
+
     def __init__(self) -> None:
         """Initializes the Aim Assist Categories file."""
+        if getattr(self, "_initialized", False):
+            return
         super().__init__("categories")
+        self._initialized = True
 
     def add_category(self, category: str) -> AimAssistCategory:
         """Adds an aim assist category and returns it.

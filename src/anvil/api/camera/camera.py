@@ -292,7 +292,15 @@ class CameraPreset(JsonFile[_CameraPresetFile]):
             value (bool | Literal["player"]): True or `"player"` hears from the player,
                 False from the camera.
         """
-        self._document.preset.set_listener("player" if value else None)
+        if isinstance(value, bool):
+            resolved: Literal["player"] | None = "player" if value else None
+        elif value == "player":
+            resolved = "player"
+        else:
+            raise ValueError(
+                f"Invalid camera listener '{value}'. Expected True, False, or 'player'."
+            )
+        self._document.preset.set_listener(resolved)
         return self
 
     def control_scheme(self, value: ControlSchemes) -> "CameraPreset":

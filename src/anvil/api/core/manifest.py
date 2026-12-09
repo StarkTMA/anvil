@@ -13,6 +13,7 @@ from anvil.lib.format_versions import (
     script_module_versions,
 )
 from anvil.lib.jsonmodel import (
+    Identifier,
     JsonFile,
     JsonObject,
     JsonValue,
@@ -293,10 +294,20 @@ class _ManifestSettings:
     def _document(self) -> _Manifest:
         return self.manifest._document
 
-    def _text(self, kind: str, text: str) -> str:
-        key = f"pack.manifest.setting.{kind}"
-        AnvilTranslator().add_localization_entry(key, text)
-        return key
+    @property
+    def _pack_scope(self) -> str:
+        return "rp" if self.manifest._pack == Pack.RP else "bp"
+
+    def _key(self, kind: str) -> str:
+        return f"pack.manifest.{self._pack_scope}.setting.{kind}"
+
+    def _register_texts(self, entries: Sequence[tuple[str, str]]) -> None:
+        translator = AnvilTranslator()
+        for key, value in entries:
+            translator.add_localization_entry(key, value)
+
+    def _parse_id(self, id: str) -> str:
+        return str(Identifier.parse(id, vanilla=False, object_type="Pack Setting"))
 
     def label(self, label: str) -> "_ManifestSettings":
         """Adds a read-only text.
@@ -305,9 +316,9 @@ class _ManifestSettings:
             label (str): The text.
         """
         count = self._document.count_settings(_LabelSetting)
-        self._document.add_setting(
-            _LabelSetting(text=self._text(f"label_{count}", label))
-        )
+        key = self._key(f"label_{count}")
+        self._document.add_setting(_LabelSetting(text=key))
+        self._register_texts([(key, label)])
         return self
 
     def toggle(self, id: str, text: str, default: bool = True) -> "_ManifestSettings":
@@ -318,14 +329,17 @@ class _ManifestSettings:
             text (str): The text shown next to it.
             default (bool, optional): Its value until the player changes it. Defaults to True.
         """
+        setting_name = self._parse_id(id)
         count = self._document.count_settings(_ToggleSetting)
+        key = self._key(f"toggle_{count}")
         self._document.add_setting(
             _ToggleSetting(
-                name=f"{CONFIG.NAMESPACE}:{id}",
-                text=self._text(f"toggle_{count}", text),
+                name=setting_name,
+                text=key,
                 default=default,
             )
         )
+        self._register_texts([(key, text)])
         return self
 
     def slider(
@@ -341,17 +355,20 @@ class _ManifestSettings:
             step (float): The step between two values, above 0.
             default (float): Its value until the player changes it, from `min` to `max`.
         """
+        setting_name = self._parse_id(id)
         count = self._document.count_settings(_SliderSetting)
+        key = self._key(f"slider_{count}")
         self._document.add_setting(
             _SliderSetting(
-                name=f"{CONFIG.NAMESPACE}:{id}",
-                text=self._text(f"slider_{count}", text),
+                name=setting_name,
+                text=key,
                 min=min,
                 max=max,
                 step=step,
                 default=default,
             )
         )
+        self._register_texts([(key, text)])
         return self
 
     def dropdown(
@@ -365,21 +382,25 @@ class _ManifestSettings:
             options (Sequence[tuple[str, str]]): Each option as `(name, text)`.
             default (str): The name of the option selected until the player changes it.
         """
+        setting_name = self._parse_id(id)
         count = self._document.count_settings(_DropdownSetting)
         prefix = f"dropdown_{count}"
+        text_key = self._key(prefix)
+        option_entries: list[tuple[str, str]] = [(text_key, text)]
+        option_objs: list[_DropdownOption] = []
+        for index, (name, label) in enumerate(options):
+            opt_key = self._key(f"{prefix}.option_{index}")
+            option_entries.append((opt_key, label))
+            option_objs.append(_DropdownOption(name=name, text=opt_key))
         self._document.add_setting(
             _DropdownSetting(
-                name=f"{CONFIG.NAMESPACE}:{id}",
-                text=self._text(prefix, text),
-                options=[
-                    _DropdownOption(
-                        name=name, text=self._text(f"{prefix}.option_{index}", label)
-                    )
-                    for index, (name, label) in enumerate(options)
-                ],
+                name=setting_name,
+                text=text_key,
+                options=option_objs,
                 default=default,
             )
         )
+        self._register_texts(option_entries)
         return self
 
     def multiselect(
@@ -400,26 +421,30 @@ class _ManifestSettings:
                 changes them, at least 1.
             selection_text (str, optional): The text shown for the selection.
         """
+        setting_name = self._parse_id(id)
         count = self._document.count_settings(_MultiSelectSetting)
         prefix = f"multiselect_{count}"
+        text_key = self._key(prefix)
+        text_entries: list[tuple[str, str]] = [(text_key, text)]
+        option_objs: list[_DropdownOption] = []
+        for index, (name, label) in enumerate(options):
+            opt_key = self._key(f"{prefix}.option_{index}")
+            text_entries.append((opt_key, label))
+            option_objs.append(_DropdownOption(name=name, text=opt_key))
+        sel_key = None
+        if selection_text is not None:
+            sel_key = self._key(f"{prefix}.selection_text")
+            text_entries.append((sel_key, selection_text))
         self._document.add_setting(
             _MultiSelectSetting(
-                name=f"{CONFIG.NAMESPACE}:{id}",
-                text=self._text(prefix, text),
-                options=[
-                    _DropdownOption(
-                        name=name, text=self._text(f"{prefix}.option_{index}", label)
-                    )
-                    for index, (name, label) in enumerate(options)
-                ],
+                name=setting_name,
+                text=text_key,
+                options=option_objs,
                 defaults=list(defaults),
-                selection_text=(
-                    None
-                    if selection_text is None
-                    else self._text(f"{prefix}.selection_text", selection_text)
-                ),
+                selection_text=sel_key,
             )
         )
+        self._register_texts(text_entries)
         return self
 
 

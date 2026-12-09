@@ -361,3 +361,53 @@ def test_crevasse_feature_is_unavailable():
                     fill_block="minecraft:water",
                 )
                 _json(feature._document)
+
+
+def test_single_block_may_attach_to_preserves_options_and_rejects_bad_face():
+    feature = SingleBlockFeature("vine")
+    feature.place_block("minecraft:vine")
+    feature.may_attach_to(
+        BlockFaceValues.North,
+        ["minecraft:stone"],
+        min_sides_must_attach=2,
+        auto_rotate=True,
+    )
+    feature.may_attach_to(BlockFaceValues.South, ["minecraft:dirt"])
+    body = _body(feature)
+    assert body["may_attach_to"]["min_sides_must_attach"] == 2
+    assert body["may_attach_to"]["auto_rotate"] is True
+
+    with pytest.raises(ValueError, match="Invalid attachment face"):
+        feature.may_attach_to("not_a_face", ["minecraft:stone"])
+
+
+def test_geode_feature_validates_min_max_pairs():
+    base = dict(
+        filler="minecraft:air",
+        inner_layer="minecraft:amethyst_block",
+        alternate_inner_layer="minecraft:budding_amethyst",
+        middle_layer="minecraft:calcite",
+        outer_layer="minecraft:smooth_basalt",
+        min_outer_wall_distance=4,
+        max_outer_wall_distance=6,
+        min_distribution_points=3,
+        max_distribution_points=5,
+        min_point_offset=1,
+        max_point_offset=3,
+        max_radius=16,
+        crack_point_offset=2.0,
+        generate_crack_chance=0.95,
+        base_crack_size=2.0,
+        noise_multiplier=0.05,
+        use_potential_placements_chance=0.35,
+        use_alternate_layer0_chance=0.083,
+        placements_require_layer0_alternate=True,
+        invalid_blocks_threshold=1,
+    )
+    for bad in (
+        {"min_outer_wall_distance": 8, "max_outer_wall_distance": 4},
+        {"min_distribution_points": 7, "max_distribution_points": 3},
+        {"min_point_offset": 5, "max_point_offset": 2},
+    ):
+        with pytest.raises(ValueError):
+            _json(GeodeFeature("bad_geode", **(base | bad))._document)

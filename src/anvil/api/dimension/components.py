@@ -44,9 +44,17 @@ class DimensionHeight(DimensionComponent):
     height_range: Annotated[int, InRange(16, 1024)] = json_field()
 
     def __validate__(self) -> None:
+        if self.min_y % 16 != 0:
+            raise ValueError(
+                f"Dimension min_y must be a multiple of 16, got {self.min_y}."
+            )
         if self.height_range % 16 != 0:
             raise ValueError(
                 f"Dimension height_range must be a multiple of 16, got {self.height_range}."
+            )
+        if self.min_y + self.height_range > 512:
+            raise ValueError(
+                f"Dimension max height (min_y + height_range = {self.min_y + self.height_range}) cannot exceed 512."
             )
 
 
