@@ -193,6 +193,8 @@ def _process_uv(data: dict, box_uv: bool) -> tuple[float, float] | _CubeFaces:
             continue
 
         uv_map = face_data.get("uv", [])
+        if len(uv_map) < 4:
+            continue
         rotation = face_data.get("rotation", 0)
         material_instance = face_data.get("material_name") or None
 
@@ -244,7 +246,8 @@ def _add_bb_cube(bone: _Bone, data: dict) -> None:
 def _add_bb_locator(bone: _Bone, data: dict) -> None:
     position = list(data["position"])
     position[0] *= -1
-    rotation = [-x for x in data.get("rotation", [0, 0, 0])]
+    rot = data.get("rotation", [0, 0, 0])
+    rotation = [-rot[0], -rot[1], rot[2]]
     ignore_inherited_scale = data.get("ignore_inherited_scale", False)
     bone.locator(
         data["name"],
@@ -461,6 +464,21 @@ class _ModelManager:
         implicit_root.append(root)
         return root
 
+    def _has_exported_children(self, node: dict) -> bool:
+        for child in node.get("children", []):
+            resolved = self._resolve_tree_node(child)
+            if isinstance(resolved, str):
+                element = self._cubes.get(resolved)
+                if element is not None and element.get("export", True) is not False:
+                    return True
+            else:
+                group = self._groups.get(resolved["uuid"])
+                if group is not None and group.get("export", True) is not False:
+                    return True
+                if self._has_exported_children(resolved):
+                    return True
+        return False
+
     def _populate_geometry(
         self,
         geometry: Geometry,
@@ -471,12 +489,14 @@ class _ModelManager:
         for node in nodes:
             resolved_node = self._resolve_tree_node(node)
             if isinstance(resolved_node, str):
+                element = self._cubes[resolved_node]
+                if element.get("export", True) is False:
+                    continue
                 owner = (
                     parent
                     if parent is not None
                     else self._root_bone(geometry, implicit_root)
                 )
-                element = self._cubes[resolved_node]
                 if element["type"] == "cube":
                     _add_bb_cube(owner, element)
                 elif element["type"] == "locator":
@@ -492,6 +512,10 @@ class _ModelManager:
                 raise ValueError(
                     f"Blockbench group '{resolved_node['uuid']}' referenced by '{self._name}' was not found."
                 )
+            if bone_group.get("export", True) is False and not self._has_exported_children(
+                resolved_node
+            ):
+                continue
 
             args = _bb_bone_args(bone_group)
             name = bone_group["name"]
@@ -534,6 +558,8 @@ class _ModelManager:
 
             if isinstance(resolved_node, str):
                 element = self._cubes[resolved_node]
+                if element.get("export", True) is False:
+                    continue
                 if element["type"] == "bounding_box":
                     owner = (
                         parent
@@ -604,11 +630,12 @@ class _ModelManager:
         for display, transform in display_data.items():
             if any(
                 [
-                    transform.get("rotation") != zero,
-                    transform.get("translation") != zero,
-                    transform.get("scale") != unit,
-                    transform.get("rotation_pivot") != zero,
-                    transform.get("scale_pivot") != zero,
+                    transform.get("rotation", zero) != zero,
+                    transform.get("translation", zero) != zero,
+                    transform.get("scale", unit) != unit,
+                    transform.get("rotation_pivot", zero) != zero,
+                    transform.get("scale_pivot", zero) != zero,
+                    display == "gui" and bool(transform.get("fit_to_frame", False)),
                 ]
             ):
                 kind = (
@@ -634,14 +661,17 @@ class _ModelManager:
             width * (64 if self._is_wavefront else 1),
             height * (64 if self._is_wavefront else 1),
         ]
+        visible_box = self._bbmodel.get("visible_box") or [1, 1, 0]
         bounding_box = (
             self.bounding_box
             if self.bounding_box
             else (
-                self._bbmodel["visible_box"] if not self._is_wavefront else [1024, 1024]
+                visible_box[:2]
+                if not self._is_wavefront and len(visible_box) >= 2
+                else [1024, 1024] if self._is_wavefront else [1, 1]
             )
         )
-        offset = [0, self._bbmodel["visible_box"][2], 0]
+        offset = [0, visible_box[2] if len(visible_box) >= 3 else 0, 0]
 
         geometry = Geometry(model_name, size, bounding_box[:2], offset)
         self._populate_geometry(geometry, nodes, None, [])

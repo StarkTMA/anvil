@@ -778,6 +778,15 @@ class Geometry(JsonFile[_GeometryFile]):
             raise ValueError("Cannot merge a geometry into itself. Use clone().")
         if parent is not None and parent._geometry is not self:
             raise ValueError(f"Bone '{parent.name}' does not belong to this geometry.")
+        conflicts = [
+            f"{prefix}{bone.name}"
+            for bone in other.bones
+            if f"{prefix}{bone.name}" in self._by_name
+        ]
+        if conflicts:
+            raise ValueError(
+                f"Duplicate bone '{conflicts[0]}' in geometry '{self.identifier.name}'. Bone names must be unique."
+            )
         for root in other._roots:
             root._copy_into(parent if parent is not None else self, prefix)
         return self
@@ -807,6 +816,8 @@ class Geometry(JsonFile[_GeometryFile]):
     def scale(self, factor: float, origin: Sequence[float] = (0, 0, 0)) -> "Geometry":
         """Scales the whole model by `factor` around `origin`."""
         _number(factor)
+        if factor <= 0:
+            raise ValueError(f"Scale factor must be positive, got {factor}.")
         ox, oy, oz = (_number(v) for v in _vec(origin, 3))
 
         def grow(vec: Sequence[float]) -> tuple[float, float, float]:

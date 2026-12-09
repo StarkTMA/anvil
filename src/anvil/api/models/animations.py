@@ -45,7 +45,7 @@ def _time(value: float | int | str) -> float:
 
 
 def _script(value: str) -> str:
-    return (value + ";").replace(";;", ";")
+    return f"{value.strip().rstrip(';')};"
 
 
 def _no_newline(value: str | None, what: str) -> None:
@@ -230,6 +230,7 @@ class _AnimSoundEffect(JsonObject):
 
     def __validate__(self) -> None:
         _no_newline(self.effect, "sound effect")
+        _no_newline(self.locator, "sound locator")
 
 
 class _AnimParticleEffects(JsonValue):
@@ -454,6 +455,9 @@ class Animations(JsonFile[_AnimationsFile]):
         loop: bool | Literal["hold_on_last_frame"] = False,
         anim_time_update: float | str | None = None,
         override_previous_animation: bool = False,
+        start_delay: float | str | None = None,
+        loop_delay: float | str | None = None,
+        blend_weight: float | str | None = None,
     ) -> _Animation:
         """Creates an animation in this file and returns it.
 
@@ -468,6 +472,9 @@ class Animations(JsonFile[_AnimationsFile]):
             anim_time_update (float | str, optional): How time passes while it plays.
             override_previous_animation (bool, optional): Resets the animated bones to their
                 default pose first.
+            start_delay (float | str, optional): Delay before the animation starts.
+            loop_delay (float | str, optional): Delay between loops.
+            blend_weight (float | str, optional): Blend weight of the animation.
         """
         if self.get(name) is not None:
             raise ValueError(
@@ -477,7 +484,10 @@ class Animations(JsonFile[_AnimationsFile]):
             name,
             identifier=f"animation.{CONFIG.NAMESPACE}.{self.identifier.name}.{name}",
             loop=loop,
+            start_delay=start_delay,
+            loop_delay=loop_delay,
             anim_time_update=anim_time_update,
+            blend_weight=blend_weight,
             override_previous_animation=override_previous_animation,
             animation_length=length,
         )

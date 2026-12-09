@@ -24,7 +24,7 @@ from typing import Annotated, ClassVar
 
 from anvil.lib.config import CONFIG, Pack
 from anvil.lib.format_versions import VOXEL_SHAPE_VERSION
-from anvil.lib.jsonmodel import JsonFile, JsonObject, Length, json_field
+from anvil.lib.jsonmodel import Identifier, JsonFile, JsonObject, Length, json_field
 
 
 class _Box(JsonObject):
@@ -217,7 +217,15 @@ class VoxelShape(JsonFile[_VoxelShapeFile]):
 
     def __init__(self, name: str, identifier_name: str | None = None) -> None:
         super().__init__(name)
-        self._identifier_name = identifier_name or name
+        if identifier_name is not None:
+            parsed = Identifier.parse(
+                identifier_name, vanilla=False, object_type=self._object_type
+            )
+            self._identifier_name = parsed.name
+            self._shape_identifier = str(parsed)
+        else:
+            self._identifier_name = self.identifier.name
+            self._shape_identifier = str(self.identifier)
         self._roots: list[_VoxelGroup] = []
         self._by_name: dict[str, _VoxelGroup] = {}
         self._document.voxel_shape.description.set_identifier(self.shape_identifier)
@@ -260,4 +268,4 @@ class VoxelShape(JsonFile[_VoxelShapeFile]):
     @property
     def shape_identifier(self) -> str:
         """How a block's geometry references this shape: ``<namespace>:<identifier_name>``."""
-        return f"{CONFIG.NAMESPACE}:{self._identifier_name}"
+        return self._shape_identifier
