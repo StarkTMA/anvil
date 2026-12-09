@@ -30,6 +30,7 @@ class Entity:
         check_vanilla_object("entity", self.identifier)
         self._display_name = self.identifier.display_name
         self._spawn_egg_name: str | None = None
+        self._queued = False
 
         self.server = EntityServer(self.identifier, self.identifier.is_vanilla)
         self.client = EntityClient(self.identifier, self.identifier.is_vanilla)
@@ -63,6 +64,9 @@ class Entity:
             directory (str, optional): The folder its files go in, under each pack's
                 folder. Vanilla entities go in `vanilla`.
         """
+        if self._queued:
+            return self
+        self._queued = True
         spawn_egg_name = self._spawn_egg_name or f"Spawn {self._display_name}"
         if self.identifier.is_vanilla:
             directory = "vanilla"

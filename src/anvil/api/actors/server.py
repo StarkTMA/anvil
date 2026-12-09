@@ -51,6 +51,34 @@ class _EntityProperty(JsonObject):
     range: tuple[int, int] | tuple[float, float] | None = None
     client_sync: bool = False
 
+    def __validate__(self) -> None:
+        if self.type == "enum":
+            if not self.values:
+                raise ValueError(
+                    f"Enum property '{self.name}' must define at least one value."
+                )
+            if self.default not in self.values:
+                raise ValueError(
+                    f"Enum property '{self.name}' default '{self.default}' must be one of {self.values}."
+                )
+        elif self.type in ("int", "float"):
+            if self.range is None or len(self.range) != 2:
+                raise ValueError(
+                    f"Numeric property '{self.name}' must specify a (min, max) range."
+                )
+            low, high = self.range
+            if low > high:
+                raise ValueError(
+                    f"Numeric property '{self.name}' range min ({low}) must be <= max ({high})."
+                )
+            if isinstance(self.default, (int, float)) and not isinstance(
+                self.default, bool
+            ):
+                if not (low <= self.default <= high):
+                    raise ValueError(
+                        f"Numeric property '{self.name}' default ({self.default}) must be within range [{low}, {high}]."
+                    )
+
 
 class _EntityServerDescription(JsonObject):
     """The `description` of a server entity, and its builders. Unset keys are left out."""
@@ -416,8 +444,9 @@ class EntityServer(JsonFile[_EntityServerFile]):
         self.description.set_identifier(self.identifier)
         self._spawn_rule = SpawnRule(self.identifier, self.identifier.is_vanilla)
         self._vars: list[str] = []
-        self.component_group("despawn").add(EntityInstantDespawn())
-        self.event("despawn").add_component_groups(["despawn"])
+        if not self.identifier.is_vanilla:
+            self.component_group("despawn").add(EntityInstantDespawn())
+            self.event("despawn").add_component_groups(["despawn"])
 
     @property
     def _body(self) -> _EntityServer:
@@ -550,7 +579,7 @@ class EntityServer(JsonFile[_EntityServerFile]):
 
     def __export__(self) -> None:
         if self._vars:
-            self.animation_controller("variables", True).add_state(
+            self.description.animation_controller("variables", True).add_state(
                 "default"
             ).add_on_entry(*self._vars)
         self.description.__prepare_export__(self)

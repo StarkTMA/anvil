@@ -763,7 +763,6 @@ def test_entity_rideable_seats():
         "seats": [
             {"position": [0, 1, 0], "max_rider_count": 2, "lock_rider_rotation": 90}
         ],
-        "rider_can_interact": False,
     }
     with pytest.raises(ValueError):
         payload(

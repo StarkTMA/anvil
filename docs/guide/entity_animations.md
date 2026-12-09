@@ -95,7 +95,7 @@ rc.texture_array(
     "skins", ["clockwork_golem", "clockwork_golem_rusted"], Query.Variant()
 )
 rc.add_part_visibility("crown", Query.Variant() == 1)
-rc.set_is_hurt_color(0.5, 1, 0.2, 0.2)
+rc.set_is_hurt_color(1, 0.2, 0.2, 0.5)
 ```
 
 ```json
@@ -256,7 +256,7 @@ def clockwork_golem():
         "skins", ["clockwork_golem", "clockwork_golem_rusted"], Query.Variant()
     )
     rc.add_part_visibility("crown", Query.Variant() == 1)
-    rc.set_is_hurt_color(0.5, 1, 0.2, 0.2)
+    rc.set_is_hurt_color(1, 0.2, 0.2, 0.5)
 
     server.components.add(
         EntityCollisionBox(width=1.0, height=1.8),

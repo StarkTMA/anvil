@@ -122,7 +122,7 @@ The table exports to `loot_tables/<namespace>/ember_moth.loot_table.json`. `Enti
 
 ## Spawn Rules
 
-Every entity server has a spawn rule. Each `add_condition` starts a new condition block; a mob spawns when **all** parts of a block pass.
+Every entity server has a spawn rule. Each `add_condition()` starts a new condition block; a mob spawns when **all** parts of a block pass.
 
 ```py title="spawn rules"
 from anvil.lib.jsonmodel.enums import Difficulty, Population
@@ -131,7 +131,7 @@ from anvil.api.vanilla import MinecraftBiomeTags, MinecraftBlockTypes
 
 spawn = server.spawn_rule
 spawn.description.set_population_control(Population.Ambient)
-spawn.add_condition.spawns_on_surface().brightness_filter(0, 7).weight(8).herd(
+spawn.add_condition().spawns_on_surface().brightness_filter(0, 7).weight(8).herd(
     2, 5
 ).biome_filter(
     [
@@ -143,7 +143,7 @@ spawn.add_condition.spawns_on_surface().brightness_filter(0, 7).weight(8).herd(
         )
     ]
 ).spawns_above_block_filter([MinecraftBlockTypes.Magma()], distance=4)
-spawn.add_condition.spawns_underground().difficulty_filter(
+spawn.add_condition().spawns_underground().difficulty_filter(
     Difficulty.Easy, Difficulty.Hard
 ).weight(2).biome_filter([Filter.has_biome_tag(MinecraftBiomeTags.Nether)])
 
