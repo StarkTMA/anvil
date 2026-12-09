@@ -409,6 +409,7 @@ from anvil.api.actors.components.movement import (
     EntityCanClimb,
     EntityCanFly,
     EntityCanPowerJump,
+    EntityCanStandOnBrittleIce,
     EntityCanStandOnPowderSnow,
     EntityDash,
     EntityDashAction,
@@ -469,7 +470,6 @@ from anvil.api.actors.components.movement import (
     Seat,
 )
 from anvil.api.actors.components.preview import (
-    EntityCanStandOnBrittleIce,
     EntityDealsNoCollisionDamage,
     EntityImmovable,
     EntityOnCollision,

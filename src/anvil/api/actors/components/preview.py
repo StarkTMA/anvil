@@ -25,7 +25,6 @@ from anvil.lib.jsonmodel import (
 from anvil.lib.jsonmodel.enums import FilterSubject
 
 __all__ = [
-    "EntityCanStandOnBrittleIce",
     "EntityDealsNoCollisionDamage",
     "EntityImmovable",
     "EntityOnCollision",
@@ -36,16 +35,6 @@ __all__ = [
     "OnCollisionTrigger",
     "TimeMarkerSensorTrigger",
 ]
-
-
-@preview
-class EntityCanStandOnBrittleIce(JsonComponent):
-    """[PREVIEW] Allows an entity to stand on brittle ice.
-
-    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_can_stand_on_brittle_ice)
-    """
-
-    identifier = "minecraft:can_stand_on_brittle_ice"
 
 
 @preview

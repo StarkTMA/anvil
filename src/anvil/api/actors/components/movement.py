@@ -394,6 +394,15 @@ class EntityCanPowerJump(JsonComponent):
     identifier = "minecraft:can_power_jump"
 
 
+class EntityCanStandOnBrittleIce(JsonComponent):
+    """Allows the entity to stand on brittle ice without breaking it.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_can_stand_on_brittle_ice)
+    """
+
+    identifier = "minecraft:can_stand_on_brittle_ice"
+
+
 class EntityCanStandOnPowderSnow(JsonComponent):
     """Allows this entity to stand on powder snow without sinking. Not in the Microsoft reference."""
 

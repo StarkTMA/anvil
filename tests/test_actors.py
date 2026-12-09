@@ -1017,14 +1017,9 @@ def test_time_marker_sensor_needs_preview(monkeypatch):
         AnvilIO._normalize_json_like(EntityTimeMarkerSensor())
 
 
-def test_can_stand_on_brittle_ice_needs_preview(monkeypatch):
+def test_can_stand_on_brittle_ice():
     from anvil.api.actors.components import EntityCanStandOnBrittleIce
-    from anvil.lib.config import CONFIG
 
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        AnvilIO._normalize_json_like(EntityCanStandOnBrittleIce())
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert AnvilIO._normalize_json_like(EntityCanStandOnBrittleIce()) == {
         "minecraft:can_stand_on_brittle_ice": {}
     }
