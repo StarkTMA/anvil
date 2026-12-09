@@ -421,6 +421,19 @@ class LocalLighting(JsonFile[_LocalLightingFile]):
         block_identifier: str | Block | BlockDescriptor,
         color: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255,
     ) -> "LocalLighting":
+        """Makes a block a point light.
+
+        Args:
+            block_identifier (Block | BlockDescriptor | str): The block.
+            color (HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255): The light's color.
+        """
+        return self.add_local_light(block_identifier, color, "point_light")
+
+    def add_static_light(
+        self,
+        block_identifier: str | Block | BlockDescriptor,
+        color: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255,
+    ) -> "LocalLighting":
         """Makes a block a static light.
 
         Args:

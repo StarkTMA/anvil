@@ -132,8 +132,12 @@ class _ServerSoundDefinitionsFile(JsonObject):
     )
 
     def add_definition(self, sound: _ServerSound) -> None:
-        """Adds a server sound."""
-        self.definitions.append(sound)
+        """Adds a server sound, replacing an earlier one with the same sound event name."""
+        self.definitions = [
+            existing
+            for existing in self.definitions
+            if existing.sound_event_name != sound.sound_event_name
+        ] + [sound]
 
 
 class ServerSoundDefinition(JsonFile[_ServerSoundDefinitionsFile]):

@@ -182,6 +182,8 @@ def test_sound_defined_again_replaces_the_first():
 def test_sound_file_must_exist():
     with pytest.raises(FileNotFoundError):
         SoundDefinition().sound_reference("x", SoundCategory.Block).add_sound("nope")
+    with pytest.raises(ValueError, match="non-empty"):
+        SoundDefinition().sound_reference("x", SoundCategory.Block).add_sound("")
 
 
 def test_music_definitions():
@@ -213,6 +215,20 @@ def test_server_sound_definitions():
         }
     ]
     assert DurationInfoMode.GameTime == "game_time"
+
+    # Redefining the same sound deduplicates instead of appending a duplicate entry
+    SoundDefinition().sound_reference(
+        "battle",
+        SoundCategory.Music,
+        server_sound=MusicInfo(duration=12.0, artist="new_me"),
+    )
+    assert _check(ServerSoundDefinition())["minecraft:server_sound_definitions"] == [
+        {
+            "sound_event_name": "testns:battle",
+            "duration_info": {"mode": "game_time", "seconds": 12.0},
+            "music_info": {"artist": "new_me"},
+        }
+    ]
 
 
 def test_server_sound_tags_have_no_whitespace():
@@ -325,14 +341,32 @@ def test_sound_events():
 
 
 def test_sound_event_variant_needs_its_variant():
+    events = SoundEvent()
     with pytest.raises(ValueError):
-        SoundEvent().add_entity_event(
+        events.add_entity_event(
             "testns:crab",
             "crab_baby",
             EntitySoundEvent.Ambient,
             SoundCategory.Hostile,
             variant_query="q.is_baby",
         )
+    assert events._changed is False
+    assert events._document.entity_sounds.entities == []
+
+
+def test_sound_events_sharing_reference_preserve_sounds():
+    events = SoundEvent()
+    first = events.add_entity_event(
+        "testns:crab", "shared_roar", EntitySoundEvent.Hurt, SoundCategory.Hostile
+    )
+    first.add_sound("mob/roar")
+    second = events.add_entity_event(
+        "testns:lobster", "shared_roar", EntitySoundEvent.Hurt, SoundCategory.Hostile
+    )
+    assert second is first
+    assert _check(SoundDefinition())["sound_definitions"]["testns:shared_roar"][
+        "sounds"
+    ] == ["sounds/testns/mob/roar"]
 
 
 def test_blocks_json():

@@ -187,7 +187,11 @@ class TerrainTexturesObject(JsonFile[_TerrainTextureFile]):
                     block_name=key,
                     directory=member.texture.blockbench,
                     block_texture=member.texture.color,
-                    frames=member.frames,
+                    frames=(
+                        list(member.frames)
+                        if isinstance(member.frames, tuple)
+                        else member.frames
+                    ),
                     ticks_per_frame=member.ticks,
                     atlas_tile_variant=variant if weighted else None,
                     replicate=member.replicate,

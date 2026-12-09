@@ -186,9 +186,7 @@ class WaterSettings(JsonFile[_WaterSettingsFile]):
     ) -> None:
         """Initializes a WaterSettings instance."""
         if not CONFIG.PBR:
-            raise ValueError(
-                "Atmospherics addon requires PBR to be enabled in the config."
-            )
+            raise ValueError("Water settings require PBR to be enabled in the config.")
         super().__init__("water" if name == "default_water" else name, identifier=name)
         self._document.settings.set_description(self.identifier)
 

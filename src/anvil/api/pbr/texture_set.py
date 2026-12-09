@@ -24,7 +24,7 @@ class TextureComponents:
         mers: MERS texture filename or color value (mutually exclusive with mer)
     """
 
-    color: str
+    color: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255
     normal: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None
     height: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None
     mer: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None
@@ -160,13 +160,14 @@ class TextureSet(JsonFile[_TextureSetFile]):
         Raises:
             ValueError: If PBR is not enabled in the configuration and auxiliary maps are specified.
         """
-        super().__init__(texture_name)
+        super().__init__(texture_name, is_vanilla=overriding_vanilla)
         self._target = target
         self._overriding_vanilla = overriding_vanilla
         if self._overriding_vanilla:
-            self._folder = Path("textures", target)
+            self._base_folder = Path("textures", target)
         else:
-            self._folder = Path("textures", CONFIG.NAMESPACE, CONFIG.PROJECT_NAME)
+            self._base_folder = Path("textures", CONFIG.NAMESPACE, CONFIG.PROJECT_NAME)
+        self._folder = self._base_folder
 
     def __validate(
         self,
@@ -198,7 +199,16 @@ class TextureSet(JsonFile[_TextureSetFile]):
             )
 
         if AnvilValidator.is_color_value(components.color):
-            color_map["color"] = AnvilFormatter.convert_color(components.color, HexRGB)
+            has_alpha = (
+                isinstance(components.color, (tuple, list))
+                and len(components.color) == 4
+            ) or (
+                isinstance(components.color, str)
+                and len(components.color.lstrip("#")) in (4, 8)
+            )
+            color_map["color"] = AnvilFormatter.convert_color(
+                components.color, HexRGBA if has_alpha else HexRGB
+            )
         if AnvilValidator.is_color_value(components.normal):
             color_map["normal"] = AnvilFormatter.convert_color(
                 components.normal, HexRGB
@@ -234,57 +244,34 @@ class TextureSet(JsonFile[_TextureSetFile]):
         """
         color_map = self.__validate(components)
 
-        color_map["color"] = components.color
-        self._queued_textures: dict[str, dict[str, list[str]]] = {
-            source: {components.color: [components.color]}
-        }
-        if not (Path("assets", source) / f"{components.color}.png").exists():
-            raise FileNotFoundError(
-                f"Color texture file '{components.color}.png' does not exist in 'assets/{source}'. {self._object_type}[{self.identifier.name}]"
-            )
-
-        if isinstance(components.normal, str) and not components.normal.startswith("#"):
-            if not (Path("assets", source) / f"{components.normal}.png").exists():
+        queued: list[str] = []
+        if "color" not in color_map:
+            if not (Path("assets", source) / f"{components.color}.png").exists():
                 raise FileNotFoundError(
-                    f"Normal texture file '{components.normal}.png' does not exist in 'assets/{source}'. {self._object_type}[{self.identifier.name}]"
+                    f"Color texture file '{components.color}.png' does not exist in 'assets/{source}'. {self._object_type}[{self.identifier.name}]"
                 )
-            color_map["normal"] = components.normal
-            self._queued_textures.get(source).get(components.color).append(
-                components.normal
-            )
+            color_map["color"] = components.color
+            queued.append(components.color)
 
-        if isinstance(components.height, str) and not components.height.startswith("#"):
-            if not (Path("assets", source) / f"{components.height}.png").exists():
-                raise FileNotFoundError(
-                    f"Height texture file '{components.height}.png' does not exist in 'assets/{source}'. {self._object_type}[{self.identifier.name}]"
-                )
-            color_map["heightmap"] = components.height
-            self._queued_textures.get(source).get(components.color).append(
-                components.height
-            )
+        for label, key, value in (
+            ("Normal", "normal", components.normal),
+            ("Height", "heightmap", components.height),
+            ("MER", "metalness_emissive_roughness", components.mer),
+            ("MERS", "metalness_emissive_roughness_subsurface", components.mers),
+        ):
+            if isinstance(value, str) and not AnvilValidator.is_color_value(value):
+                if not (Path("assets", source) / f"{value}.png").exists():
+                    raise FileNotFoundError(
+                        f"{label} texture file '{value}.png' does not exist in 'assets/{source}'. {self._object_type}[{self.identifier.name}]"
+                    )
+                color_map[key] = value
+                queued.append(value)
 
-        if isinstance(components.mer, str) and not components.mer.startswith("#"):
-            if not (Path("assets", source) / f"{components.mer}.png").exists():
-                raise FileNotFoundError(
-                    f"MER texture file '{components.mer}.png' does not exist in 'assets/{source}'. {self._object_type}[{self.identifier.name}]"
-                )
-            color_map["metalness_emissive_roughness"] = components.mer
-            self._queued_textures.get(source).get(components.color).append(
-                components.mer
-            )
-
-        if isinstance(components.mers, str) and not components.mers.startswith("#"):
-            if not (Path("assets", source) / f"{components.mers}.png").exists():
-                raise FileNotFoundError(
-                    f"MERS texture file '{components.mers}.png' does not exist in 'assets/{source}'. {self._object_type}[{self.identifier.name}]"
-                )
-            color_map["metalness_emissive_roughness_subsurface"] = components.mers
-            self._queued_textures.get(source).get(components.color).append(
-                components.mers
-            )
-
+        self._queued_textures: dict[str, dict[str, list[str]]] = (
+            {source: {self.identifier.name: queued}} if queued else {}
+        )
         self._document.texture_set.set_layers(color_map)
-        self._folder = self._folder / self._target
+        self._folder = self._base_folder / self._target
 
     def set_particle_textures(
         self,
@@ -327,22 +314,20 @@ class TextureSet(JsonFile[_TextureSetFile]):
         color_map = self.__validate(components)
 
         self._blockbench = _Blockbench(blockbench, self._target)
-        self._blockbench.textures.queue_texture(components.color)
-        color_map["color"] = components.color
-        if isinstance(components.normal, str) and not components.normal.startswith("#"):
-            self._blockbench.textures.queue_texture(components.normal)
-            color_map["normal"] = components.normal
-        if isinstance(components.height, str) and not components.height.startswith("#"):
-            self._blockbench.textures.queue_texture(components.height)
-            color_map["heightmap"] = components.height
-        if isinstance(components.mer, str) and not components.mer.startswith("#"):
-            self._blockbench.textures.queue_texture(components.mer)
-            color_map["metalness_emissive_roughness"] = components.mer
-        if isinstance(components.mers, str) and not components.mers.startswith("#"):
-            self._blockbench.textures.queue_texture(components.mers)
-            color_map["metalness_emissive_roughness_subsurface"] = components.mers
+        if "color" not in color_map:
+            self._blockbench.textures.queue_texture(components.color)
+            color_map["color"] = components.color
+        for key, value in (
+            ("normal", components.normal),
+            ("heightmap", components.height),
+            ("metalness_emissive_roughness", components.mer),
+            ("metalness_emissive_roughness_subsurface", components.mers),
+        ):
+            if isinstance(value, str) and not AnvilValidator.is_color_value(value):
+                self._blockbench.textures.queue_texture(value)
+                color_map[key] = value
 
-        self._folder = self._folder / self._target / blockbench
+        self._folder = self._base_folder / self._blockbench._source / blockbench
         self._document.texture_set.set_layers(color_map)
         return self
 
@@ -357,32 +342,31 @@ class TextureSet(JsonFile[_TextureSetFile]):
         Args:
             blockbench (str): The name of the blockbench model asset directory.
             components (TextureComponents): The PBR texture components.
-            subfolder (str, optional): Subfolder under RP_PATH/textures/blocks. Defaults to "".
+            subfolder (str, optional): Subfolder under RP_PATH/textures/<target>. Defaults to "".
         """
         color_map = self.__validate(components)
 
         dest_dir = CONFIG.RP_PATH / "textures" / self._target / subfolder
 
         self._blockbench = _Blockbench(blockbench, self._target)
-        self._blockbench.textures.queue_texture(components.color, dest_dir=dest_dir)
-        color_map["color"] = components.color
-        if isinstance(components.normal, str) and not components.normal.startswith("#"):
-            self._blockbench.textures.queue_texture(
-                components.normal, dest_dir=dest_dir
-            )
-            color_map["normal"] = components.normal
-        if isinstance(components.height, str) and not components.height.startswith("#"):
-            self._blockbench.textures.queue_texture(
-                components.height, dest_dir=dest_dir
-            )
-            color_map["heightmap"] = components.height
-        if isinstance(components.mer, str) and not components.mer.startswith("#"):
-            self._blockbench.textures.queue_texture(components.mer, dest_dir=dest_dir)
-            color_map["metalness_emissive_roughness"] = components.mer
-        if isinstance(components.mers, str) and not components.mers.startswith("#"):
-            self._blockbench.textures.queue_texture(components.mers, dest_dir=dest_dir)
-            color_map["metalness_emissive_roughness_subsurface"] = components.mers
+        if "color" not in color_map:
+            self._blockbench.textures.queue_texture(components.color, dest_dir=dest_dir)
+            color_map["color"] = components.color
+        for key, value in (
+            ("normal", components.normal),
+            ("heightmap", components.height),
+            ("metalness_emissive_roughness", components.mer),
+            ("metalness_emissive_roughness_subsurface", components.mers),
+        ):
+            if isinstance(value, str) and not AnvilValidator.is_color_value(value):
+                self._blockbench.textures.queue_texture(value, dest_dir=dest_dir)
+                color_map[key] = value
 
+        self._folder = (
+            Path("textures", self._target, subfolder)
+            if subfolder
+            else Path("textures", self._target)
+        )
         self._document.texture_set.set_layers(color_map)
         return self
 
@@ -402,5 +386,6 @@ class TextureSet(JsonFile[_TextureSetFile]):
             self._document.texture_set.layer_count > 1
             or self._target == "particle"
             or self._overriding_vanilla
+            or AnvilValidator.is_color_value(self._document.texture_set.color)
         ):
             super().__export__()

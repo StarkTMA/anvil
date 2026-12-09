@@ -458,25 +458,27 @@ class FogSettings(JsonFile[_FogSettingsFile]):
                 "Volumetric fog settings require PBR to be enabled in the config."
             )
         media = self._document.settings.volumetric.media_coefficients
-        if water_scattering is not None or water_absorption is not None:
-            media.water.set_scattering(water_scattering or (0, 0, 0))
-            media.water.set_absorption(water_absorption or (0, 0, 0))
-        if air_scattering is not None or air_absorption is not None:
-            media.air.set_scattering(air_scattering or (0, 0, 0))
-            media.air.set_absorption(air_absorption or (0, 0, 0))
+        if water_scattering is not None:
+            media.water.set_scattering(water_scattering)
+        if water_absorption is not None:
+            media.water.set_absorption(water_absorption)
+        if air_scattering is not None:
+            media.air.set_scattering(air_scattering)
+        if air_absorption is not None:
+            media.air.set_absorption(air_absorption)
         return self
 
     def henyey_greenstein_g(
-        self, air_g: float = 0.0, water_g: float = 0.0
+        self, air_g: float | None = None, water_g: float | None = None
     ) -> "FogSettings":
         """Sets Henyey-Greenstein phase function asymmetry parameters for air and water.
         Supported in format_version 1.21.90+ and only applicable in Vibrant Visuals (PBR) packs.
 
         Args:
             air_g (float, optional): Asymmetry factor for air scattering. Range [-1.0 (back-scattering),
-                1.0 (forward-scattering)]. Default is 0.75.
+                1.0 (forward-scattering)]. Defaults to 0.75 when neither air_g nor water_g is given.
             water_g (float, optional): Asymmetry factor for water scattering. Range [-1.0 (back-scattering),
-                1.0 (forward-scattering)]. Default is 0.6.
+                1.0 (forward-scattering)]. Defaults to 0.6 when neither air_g nor water_g is given.
 
         Raises:
             ValueError: If PBR is not enabled in CONFIG.
@@ -485,9 +487,13 @@ class FogSettings(JsonFile[_FogSettingsFile]):
             raise ValueError(
                 "Volumetric fog settings require PBR to be enabled in the config."
             )
+        if air_g is None and water_g is None:
+            air_g, water_g = 0.75, 0.6
         hg = self._document.settings.volumetric.henyey_greenstein_g
-        hg.air.set_henyey_greenstein_g(air_g)
-        hg.water.set_henyey_greenstein_g(water_g)
+        if air_g is not None:
+            hg.air.set_henyey_greenstein_g(air_g)
+        if water_g is not None:
+            hg.water.set_henyey_greenstein_g(water_g)
         return self
 
 
