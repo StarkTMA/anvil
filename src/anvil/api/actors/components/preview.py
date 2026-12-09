@@ -29,7 +29,6 @@ __all__ = [
     "EntityImmovable",
     "EntityOnCollision",
     "EntityReflectProjectiles",
-    "EntityRotationAlwaysFollowsHead",
     "EntitySphericalLookControl",
     "EntityTimeMarkerSensor",
     "OnCollisionTrigger",
@@ -155,18 +154,6 @@ class EntityReflectProjectiles(JsonComponent):
     )
     reflection_scale: Molang | str | float | None = json_field(default=None)
     reflection_sound: str | None = json_field(default=None)
-
-
-@preview
-class EntityRotationAlwaysFollowsHead(JsonComponent):
-    """[PREVIEW] Keeps the entity's rotation aligned with its head after look behaviors run.
-    This overrides the yaw set by movement components, so it is intended for entities that turn
-    in place.
-
-    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_entity_rotation_always_follows_head)
-    """
-
-    identifier = "minecraft:entity_rotation_always_follows_head"
 
 
 @preview

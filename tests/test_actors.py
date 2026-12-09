@@ -1072,14 +1072,9 @@ def test_preview_impact_damage_death_message_override(monkeypatch):
     )
 
 
-def test_entity_rotation_always_follows_head_needs_preview(monkeypatch):
+def test_entity_rotation_always_follows_head():
     from anvil.api.actors.components import EntityRotationAlwaysFollowsHead
-    from anvil.lib.config import CONFIG
 
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        AnvilIO._normalize_json_like(EntityRotationAlwaysFollowsHead())
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     assert AnvilIO._normalize_json_like(EntityRotationAlwaysFollowsHead()) == {
         "minecraft:entity_rotation_always_follows_head": {}
     }

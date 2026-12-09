@@ -1229,6 +1229,17 @@ class EntityRideable(JsonComponent):
         return self
 
 
+class EntityRotationAlwaysFollowsHead(JsonComponent):
+    """Keeps the entity's rotation aligned with its head after look behaviors run.
+    This overrides the yaw set by movement components, so it is intended for entities that turn
+    in place.
+
+    ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_entity_rotation_always_follows_head)
+    """
+
+    identifier = "minecraft:entity_rotation_always_follows_head"
+
+
 class EntityRotationAxisAligned(JsonComponent):
     """Causes the entity to automatically rotate to align with the nearest cardinal direction based on its current facing direction. Combining this with the "minecraft:body_rotation_blocked" component will cause the entity's body to align with the nearest cardinal direction and remain fixed in that orientation, regardless of changes in its facing direction.
 
