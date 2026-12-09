@@ -952,7 +952,7 @@ class TestQuery:
 
     def test_LastInputModeIsAny(self):
         assert (
-            str(Query.LastInputModeIsAny(InputModes.Gamepad))
+            str(Query.LastInputModeIsAny([InputModes.Gamepad]))
             == "q.last_input_mode_is_any('gamepad')"
         )
 
@@ -1511,9 +1511,12 @@ class TestQueryFixes:
     def test_single_string_is_not_split_into_characters(self):
         with pytest.raises(TypeError, match="takes a list"):
             Query.IsItemNameAny(Slots.Mainhand, 0, "minecraft:sword")
-        assert str(Query.EntityBiomeHasAnyIdentifier("minecraft:plains")) == (
-            "q.entity_biome_has_any_identifier('minecraft:plains')"
-        )
+        with pytest.raises(TypeError, match="takes a list"):
+            Query.EntityBiomeHasAnyIdentifier("minecraft:plains")
+        with pytest.raises(TypeError, match="takes a list"):
+            Query.All(Molang("q.x"), Molang("v.a"))
+        with pytest.raises(TypeError, match="takes a list"):
+            Query.Any(Molang("q.x"), "v.a")
         assert str(
             Query.EntityBiomeHasAnyIdentifier(["minecraft:plains", "minecraft:desert"])
         ) == (
@@ -1534,11 +1537,16 @@ class TestQueryFixes:
         )
 
     def test_last_input_mode_takes_several_modes(self):
-        one = str(Query.LastInputModeIsAny(InputModes.Gamepad))
-        assert one == "q.last_input_mode_is_any('gamepad')"
-        many = [str(Query.LastInputModeIsAny(InputModes.Gamepad, InputModes.Touch))]
-        many.append(str(Query.LastInputModeIsAny([InputModes.Gamepad, InputModes.Touch])))
-        assert many == ["q.last_input_mode_is_any('gamepad', 'touch')"] * 2
+        with pytest.raises(TypeError, match="takes a list"):
+            Query.LastInputModeIsAny(InputModes.Gamepad)
+        assert (
+            str(Query.LastInputModeIsAny([InputModes.Gamepad]))
+            == "q.last_input_mode_is_any('gamepad')"
+        )
+        assert (
+            str(Query.LastInputModeIsAny([InputModes.Gamepad, InputModes.Touch]))
+            == "q.last_input_mode_is_any('gamepad', 'touch')"
+        )
 
     def test_cooldown_time_remaining_overloads(self):
         assert str(Query.CooldownTimeRemaining()) == "q.cooldown_time_remaining"

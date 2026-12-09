@@ -62,6 +62,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(queries, str):
+            raise TypeError(
+                f"Query.All takes a list of queries, got the string {str(queries)!r}."
+            )
         if len(queries) < 2:
             raise ValueError("Query.All requires at least 3 arguments.")
 
@@ -119,6 +123,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(queries, str):
+            raise TypeError(
+                f"Query.Any takes a list of queries, got the string {str(queries)!r}."
+            )
         if len(queries) < 2:
             raise ValueError("Query.Any requires at least 3 arguments.")
 
@@ -2970,6 +2978,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(inputs, str):
+            raise TypeError(
+                f"Query.LastInputModeIsAny takes a list of input modes, got the string {str(inputs)!r}."
+            )
         return cls.__query__(cls, cls.handle, "last_input_mode_is_any", *inputs)
 
     @classmethod
@@ -3114,6 +3126,10 @@ class Query(Molang):
         Returns:
             Molang(Molang): A Molang Instance
         """
+        if isinstance(identifiers, str):
+            raise TypeError(
+                f"Query.EntityBiomeHasAnyIdentifier takes a list of biome identifiers, got the string {str(identifiers)!r}."
+            )
         return cls.__query__(
             cls,
             cls.handle,
