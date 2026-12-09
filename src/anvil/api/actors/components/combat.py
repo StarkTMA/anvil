@@ -510,10 +510,9 @@ class ProjectileOnExpire(JsonObject):
     spawn_chance: ProjectileSpawnChance | None = json_field(default=None)
 
 
-@preview
 class TrailPlacementCondition(JsonObject):
-    """[PREVIEW] A block requirement of `minecraft:trail`, checked at a vertical offset from
-    each placement position. All conditions must pass; the block types of one condition are
+    """A block requirement of `minecraft:trail`, checked at a vertical offset from each
+    placement position. All conditions must pass; the block types of one condition are
     alternatives.
 
     Args:
@@ -2491,12 +2490,14 @@ class EntityTrail(JsonComponent):
     """Makes the entity leave a trail of blocks as it moves. Obeys Mob Griefing rules.
 
     Args:
-        block_type (str | Block | BlockDescriptor, optional): The block spawned behind the entity. Game default air.
-        force_replace_matched_blocks (bool, optional): Replaces matching blocks even where placement rules prevent it. Game default false.
-        radius (int, optional): Spawns blocks over a (2 * radius + 1) square around the offset, from -1 to 16. -1 is the legacy four-corner placement. Game default -1.
-        replaceable_blocks (list[str | Block | BlockDescriptor], optional): Blocks the trail may replace. Game default air only.
-        spawn_filter (Filter, optional): Conditions for the block to spawn.
-        spawn_offset (tuple[float, float, float], optional): Offset from the entity where the block spawns, at most 16 blocks. Game default (0, 0, 0).
+        block_type (str | Block | BlockDescriptor, optional): The block placed behind the entity. Solid blocks cannot be placed at the entity's position when `offset` is `(0, 0, 0)`. Game default air.
+        extent (int, optional): Maximum horizontal distance from the center at which blocks can be placed, from 0 to 16. Game default 0.
+        offset (tuple[float, float, float], optional): Offset from the entity's position where trail blocks are placed and placement checks apply, capped at 16 blocks away. X and Z rotate to the entity's nearest cardinal facing; Y is vertical. Game default (0, 0, 0).
+        place_only_on_block_position_change (bool, optional): Only places blocks on ticks where the entity moves into a different block position or lands. Game default false.
+        placement_checks (Literal["none", "block", "standard"], optional): Controls validation at each placement position: `"none"` skips checks, `"block"` applies block placement conditions, and `"standard"` applies standard placement rules including entity clearance. Game default `"block"`.
+        placement_conditions (list[TrailPlacementCondition], optional): Block requirements checked at vertical `y_offset` values from each placement position. Entries combine with AND; `block_types` within an entry combine with OR. Add more with `add_placement_condition`. Game default `[{"y_offset": 0, "block_types": ["minecraft:air"]}]`.
+        placement_filter (Filter, optional): Entity conditions required before processing placement positions.
+        shape (Literal["corners", "square", "circle"], optional): Horizontal placement pattern: `"corners"`, `"square"`, or `"circle"`. Game default `"corners"`.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/entitycomponents/minecraftcomponent_trail)
     """
@@ -2506,30 +2507,17 @@ class EntityTrail(JsonComponent):
     block_type: Annotated[str | Block | BlockDescriptor, BlockId] | None = json_field(
         default=None
     )
-    force_replace_matched_blocks: bool | None = json_field(default=None)
-    radius: Annotated[int, InRange(-1, 16)] | None = json_field(default=None)
-    replaceable_blocks: (
-        list[Annotated[str | Block | BlockDescriptor, BlockId]] | None
-    ) = json_field(default=None)
-    spawn_filter: Filter | None = json_field(default=None)
-    spawn_offset: tuple[float, float, float] | None = json_field(default=None)
-    extent: Annotated[int, InRange(0, 16)] | None = json_field(
-        default=None, preview=True
-    )
-    offset: tuple[float, float, float] | None = json_field(default=None, preview=True)
-    place_only_on_block_position_change: bool | None = json_field(
-        default=None, preview=True
-    )
+    extent: Annotated[int, InRange(0, 16)] | None = json_field(default=None)
+    offset: tuple[float, float, float] | None = json_field(default=None)
+    place_only_on_block_position_change: bool | None = json_field(default=None)
     placement_checks: Literal["none", "block", "standard"] | None = json_field(
-        default=None, preview=True
+        default=None
     )
     placement_conditions: Annotated[list[TrailPlacementCondition], NonEmpty] | None = (
-        json_field(default=None, preview=True)
+        json_field(default=None)
     )
-    placement_filter: Filter | None = json_field(default=None, preview=True)
-    shape: Literal["corners", "square", "circle"] | None = json_field(
-        default=None, preview=True
-    )
+    placement_filter: Filter | None = json_field(default=None)
+    shape: Literal["corners", "square", "circle"] | None = json_field(default=None)
 
     def add_placement_condition(
         self,
@@ -2537,41 +2525,13 @@ class EntityTrail(JsonComponent):
         block_types: list[str | Block | BlockDescriptor],
         y_offset: int | None = None,
     ) -> "EntityTrail":
-        """[PREVIEW] Adds a block requirement checked at a vertical offset from each placement position."""
+        """Adds a block requirement checked at a vertical offset from each placement position."""
         if self.placement_conditions is None:
             self.placement_conditions = []
         self.placement_conditions.append(
             TrailPlacementCondition(block_types=block_types, y_offset=y_offset)
         )
         return self
-
-    def __validate__(self) -> None:
-        has_release = any(
-            v is not None
-            for v in (
-                self.force_replace_matched_blocks,
-                self.radius,
-                self.replaceable_blocks,
-                self.spawn_filter,
-                self.spawn_offset,
-            )
-        )
-        has_preview = any(
-            v is not None
-            for v in (
-                self.extent,
-                self.offset,
-                self.place_only_on_block_position_change,
-                self.placement_checks,
-                self.placement_conditions,
-                self.placement_filter,
-                self.shape,
-            )
-        )
-        if has_release and has_preview:
-            raise ValueError(
-                "EntityTrail cannot mix release options with preview options."
-            )
 
 
 class EntityTransformation(JsonComponent):

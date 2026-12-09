@@ -1233,27 +1233,6 @@ def test_economy_trade_table_cured_discounts_are_objects():
     assert body["max_cured_discount"] == {"min": -25, "max": -20}
 
 
-def test_entity_trail_radius_range():
-    from anvil.api.actors.components import EntityTrail
-
-    trail = EntityTrail(
-        block_type="minecraft:snow_layer",
-        radius=2,
-        replaceable_blocks=["minecraft:air", "minecraft:short_grass"],
-        force_replace_matched_blocks=True,
-    )
-    assert payload(trail) == {
-        "block_type": "minecraft:snow_layer",
-        "force_replace_matched_blocks": True,
-        "radius": 2,
-        "replaceable_blocks": ["minecraft:air", "minecraft:short_grass"],
-    }
-    with pytest.raises(ValueError):
-        payload(EntityTrail(radius=17))
-    with pytest.raises(ValueError):
-        payload(EntityTrail(radius=-2))
-
-
 @pytest.mark.parametrize("test", ["speed", "horizontal_speed", "vertical_speed"])
 def test_preview_speed_filters_need_preview(monkeypatch, test):
     from anvil.api.core.filters import Filter
@@ -1313,10 +1292,9 @@ def test_teleport_has_the_1_26_70_fields():
         payload(EntityTeleport(target_teleport_offset=(4, 33, 4)))
 
 
-def test_preview_trail_writes_the_1_26_70_form(monkeypatch):
+def test_entity_trail_writes_the_1_26_70_form():
     from anvil.api.actors.components import EntityTrail, TrailPlacementCondition
     from anvil.api.core.filters import Filter
-    from anvil.lib.config import CONFIG
 
     trail = (
         EntityTrail(
@@ -1333,10 +1311,6 @@ def test_preview_trail_writes_the_1_26_70_form(monkeypatch):
             block_types=["minecraft:grass_block", "minecraft:dirt"], y_offset=-1
         )
     )
-    monkeypatch.setattr(CONFIG, "_PREVIEW", False, raising=False)
-    with pytest.raises(ValueError, match="Preview"):
-        payload(trail)
-    monkeypatch.setattr(CONFIG, "_PREVIEW", True, raising=False)
     exported = AnvilIO._normalize_json_like(trail)["minecraft:trail"]
     assert exported["block_type"] == "minecraft:snow_layer"
     assert exported["extent"] == 2
@@ -1351,18 +1325,29 @@ def test_preview_trail_writes_the_1_26_70_form(monkeypatch):
     ]
     with pytest.raises(ValueError, match="from 0 to 16"):
         payload(EntityTrail(extent=17))
+    with pytest.raises(ValueError, match="from 0 to 16"):
+        payload(EntityTrail(extent=-1))
     with pytest.raises(ValueError):
         payload(EntityTrail(shape="ring"))
     with pytest.raises(ValueError):
         payload(EntityTrail(placement_checks="all"))
     with pytest.raises(ValueError, match="from -16 to 16"):
         payload(TrailPlacementCondition(block_types=["minecraft:air"], y_offset=17))
+    with pytest.raises(ValueError, match="from -16 to 16"):
+        payload(TrailPlacementCondition(block_types=["minecraft:air"], y_offset=-17))
     with pytest.raises(ValueError, match="at least 1 items"):
         payload(TrailPlacementCondition(block_types=[]))
     with pytest.raises(ValueError, match="at least 1 items"):
         payload(EntityTrail(placement_conditions=[]))
-    with pytest.raises(ValueError, match="cannot mix"):
-        payload(EntityTrail(radius=1, shape="square"))
+    for removed in (
+        {"radius": 1},
+        {"spawn_offset": (0, 0, 0)},
+        {"spawn_filter": Filter.is_daytime(True)},
+        {"replaceable_blocks": ["minecraft:air"]},
+        {"force_replace_matched_blocks": True},
+    ):
+        with pytest.raises(TypeError):
+            EntityTrail(**removed)
 
 
 @pytest.mark.parametrize("experimental", [False, True])
