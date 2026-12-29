@@ -1,6 +1,6 @@
 """The files `anvil init` and the build write next to a project's code: the npm, TypeScript,
-esbuild, VS Code and GitHub workflow files, the Python entry point and `.gitignore`. JSON
-files are returned as dicts, the others as text."""
+esbuild, VS Code and GitHub workflow files, the Python entry point, `.gitignore` and
+`.editorconfig`. JSON files are returned as dicts, the others as text."""
 
 from pathlib import Path, PurePosixPath
 
@@ -9,6 +9,7 @@ from anvil.lib.lib import PREVIEW_COM_MOJANG, RELEASE_COM_MOJANG
 
 __all__ = [
     "code_workspace",
+    "editorconfig",
     "esbuild_js",
     "github_workflows",
     "gitignore",
@@ -56,10 +57,15 @@ def tsconfig(out_dir: str | Path) -> dict:
             "target": "ESNext",
             "module": "es2020",
             "declaration": False,
-            "outDir": (Path(out_dir) / "scripts").as_posix(),
             "rootDir": "./scripts/javascript",
             "strict": True,
+            "isolatedModules": True,
+            "noUnusedLocals": True,
+            "noUnusedParameters": True,
+            "noImplicitReturns": True,
+            "noFallthroughCasesInSwitch": True,
             "pretty": True,
+            "noEmit": True,
             "esModuleInterop": True,
             "moduleResolution": "bundler",
             "resolveJsonModule": True,
@@ -163,6 +169,11 @@ def gitignore() -> str:
     return _GITIGNORE
 
 
+def editorconfig() -> str:
+    """The project's `.editorconfig`."""
+    return _EDITORCONFIG
+
+
 def esbuild_js() -> str:
     """The `esbuild.js` that bundles the TypeScript scripts. It reads `minify` and
     `scriptui` from `anvilconfig.json` and takes the output folder as `--outdir=`."""
@@ -204,7 +215,7 @@ def write_github_workflows(project_name: str) -> None:
     from anvil.lib.lib import AnvilIO
 
     for path, content in github_workflows(project_name).items():
-        AnvilIO.file(path.name, content, Path(path.parent), "w")
+        AnvilIO.file(path.name, content, Path(path.parent), "w", stamp=False)
 
 
 # region Texts
@@ -257,6 +268,22 @@ TODO.md
 copilot-instructions.md
 """
 
+_EDITORCONFIG = """\
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = tab
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
+"""
+
 _ESBUILD = """\
 import esbuild from "esbuild";
 import path from "path";
@@ -266,8 +293,10 @@ import { mkdirSync, writeFileSync, readFileSync } from "fs";
 // Read anvilconfig.json next to this file
 const configPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "anvilconfig.json");
 const anvilConfig = JSON.parse(readFileSync(configPath, "utf8"));
-const minify = anvilConfig.build?.minify ?? false;
+const minify = anvilConfig.build?.minify || process.argv.includes("--minify");
 const scriptui = anvilConfig.features?.scriptui ?? false;
+const namespace = anvilConfig.package.namespace;
+const project_name = anvilConfig.package.project_name;
 
 // Resolve outDir exclusively from the --outdir argument
 const outDir = process.argv
@@ -312,8 +341,6 @@ const removeFileSchemePlugin = {
 	},
 };
 
-const minifyArg = process.argv.includes("--minify");
-
 const external = ["@minecraft/server"];
 if (scriptui) {
 	external.push("@minecraft/server-ui");
@@ -324,12 +351,16 @@ const result = await esbuild.build({
 	bundle: true,
 	format: "esm",
 	sourcemap: true,
-	minify: minify || minifyArg,
+	minify: minify,
 	outdir: outDir,
 	external: external,
 	tsconfig: tsconfigPath,
 	write: false,
 	plugins: [removeFileSchemePlugin],
+	define: {
+		NAMESPACE: JSON.stringify(namespace),
+		PROJECT_NAME: JSON.stringify(project_name),
+	},
 });
 
 for (const f of result.outputFiles ?? []) {

@@ -6,8 +6,10 @@ import click
 from anvil.lib import scaffold
 from anvil.lib.config import CONFIG_FILE, Config, ConfigOption, ConfigSection
 from anvil.lib.lib import (
+    SCRIPT_API_DEV_PACKAGES,
     SCRIPT_API_PACKAGES,
     AnvilIO,
+    declared_npm_dev_packages,
     declared_npm_packages,
     process_subcommand,
     prompt_install_npm_packages,
@@ -155,7 +157,12 @@ def build(
         )
         if uses_scriptapi:
             declared = declared_npm_packages()
-            candidates = declared if declared else SCRIPT_API_PACKAGES
+            if declared:
+                candidates = declared
+                dev_packages = declared_npm_dev_packages()
+            else:
+                candidates = SCRIPT_API_PACKAGES
+                dev_packages = SCRIPT_API_DEV_PACKAGES
 
             def ensure_package_json() -> None:
                 if not Path("package.json").exists():
@@ -190,10 +197,14 @@ def build(
                         ),
                         "",
                         "w",
+                        stamp=False,
                     )
 
             prompt_install_npm_packages(
-                candidates, only_missing=True, before_install=ensure_package_json
+                candidates,
+                only_missing=True,
+                before_install=ensure_package_json,
+                dev_packages=dev_packages,
             )
 
     command: list[str] = [sys.executable, str(entry_point)]

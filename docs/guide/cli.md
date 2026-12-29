@@ -58,6 +58,7 @@ The following flags were previously available on the initialization CLI command 
 - A starter `scripts/python/main.py` entry point.
 - The project directories under `assets/`, `scripts/`, `world/`, `marketing/`, and `output/`.
 - `.gitignore`.
+- `.editorconfig`.
 - When `--workflow` is enabled, the release workflows: `.github/workflows/release.yml`, which runs `anvil-version.yml`, `anvil-package.yml`, `anvil-marketplace-zip.yml` and `anvil-publish.yml`, and the `.github/actions/anvil-setup` action they share.
 - When `--scriptapi` is enabled, `package.json`, `tsconfig.json`, `esbuild.js`, `scripts/javascript/constants.ts`, and `scripts/javascript/main.ts` are also created.
 - When `--vscode` is enabled, the project gets a `.code-workspace` file and a `.vscode/launch.json` file for debugging.
@@ -66,7 +67,7 @@ The following flags were previously available on the initialization CLI command 
 
 - The command validates the namespace and project name before creating anything.
 - After scaffolding, the command switches into the new project directory and saves the generated config.
-- If `--scriptapi` is enabled, Anvil installs `@minecraft/server`, `@minecraft/server-ui`, `@minecraft/vanilla-data`, `@starktma/minecraft-utils`, and `esbuild`.
+- If `--scriptapi` is enabled, Anvil installs `@starktma/minecraft-utils` as a dependency and `@minecraft/server`, `@minecraft/server-ui`, `@minecraft/vanilla-data`, `esbuild`, and `typescript` as dev dependencies.
 
 ## `run` / `build`
 
