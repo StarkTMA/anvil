@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -42,6 +42,13 @@ DESKTOP: Path = USERPROFILE / "Desktop"
 OUTPUT = Path("output")
 """The project's output folder, for packages and local exports."""
 IMAGE_EXTENSIONS_PRIORITY = [".tga", ".png", ".jpg", ".jpeg"]
+SCRIPT_API_DEV_PACKAGES: tuple[str, ...] = (
+    "@minecraft/server",
+    "@minecraft/server-ui",
+    "@minecraft/vanilla-data",
+    "esbuild",
+    "typescript",
+)
 SCRIPT_API_PACKAGES: tuple[str, ...] = (
     "@minecraft/server",
     "@minecraft/server-ui",
@@ -122,12 +129,26 @@ class AnvilIO:
     _FILE_TYPE_COMMENT = {
         "json": "//",
         "material": "//",
-        "code-workspace": "//",
         "py": "#",
         "mcfunction": "#",
         "lang": "##",
-        "gitignore": "#",
     }
+    _STAMP_EXCLUDE_FILES = frozenset(
+        {
+            "package.json",
+            "tsconfig.json",
+            "esbuild.js",
+            "launch.json",
+            ".gitignore",
+            ".editorconfig",
+        }
+    )
+    _STAMP_EXCLUDE_EXTENSIONS = frozenset(
+        {
+            "yml",
+            "code-workspace",
+        }
+    )
     _IDENTIFIER_NAMES = frozenset(
         {
             "Biome",
@@ -239,12 +260,24 @@ class AnvilIO:
         return cls._dump_json_like(content, minify=minify)
 
     @classmethod
+    def _should_stamp(cls, name: str, file_type: str, stamp: bool) -> bool:
+        if not stamp:
+            return False
+        if Path(name).name.lower() in cls._STAMP_EXCLUDE_FILES:
+            return False
+        if file_type.lower() in cls._STAMP_EXCLUDE_EXTENSIONS:
+            return False
+        return True
+
+    @classmethod
     def file(
         cls,
         name: str,
         content: str | bytes | dict | list,
         directory: str | Path,
         mode: str,
+        *,
+        stamp: bool = True,
     ):
         """
         Create or modify a file with the given content.
@@ -254,18 +287,15 @@ class AnvilIO:
             content (Any): The content of the file.
             directory (str | Path): The folder where the file is created or modified.
             mode (str): The file mode, either "w" (write) or "a" (append).
+            stamp (bool, optional): Whether to prepend the Anvil metadata comment
+                when `add_stamp` is enabled. Configuration files are never stamped.
+                Defaults to True.
 
         Note:
             The file content is converted to the appropriate format based on the file extension.
         """
 
         from anvil.lib.config import CONFIG
-
-        STAMP_EXCLUDE = [
-            "package.json",
-            "tsconfig.json",
-            ".gitignore",
-        ]
 
         path = Path(directory) / name
         type = name.split(".")[-1]
@@ -275,7 +305,7 @@ class AnvilIO:
                 content, minify=CONFIG._MINIFY or "--minify" in sys.argv
             )
 
-        if CONFIG._ADD_STAMP and not type == "yml" and name not in STAMP_EXCLUDE:
+        if CONFIG._ADD_STAMP and cls._should_stamp(name, type, stamp):
             file_stamp = cls._get_file_stamp(
                 name,
                 type,
@@ -1233,16 +1263,22 @@ def is_npm_package_installed(package: str, root: Path | None = None) -> bool:
     ).is_file()
 
 
-def declared_npm_packages(root: Path | None = None) -> list[str]:
-    """Returns deduplicated dependency names declared in `package.json`."""
+def _read_package_json(root: Path | None = None) -> dict[str, Any]:
+    """Reads and parses `package.json` as a dict, returning `{}` on failure."""
     pkg_path = (root or Path.cwd()) / "package.json"
     if not pkg_path.is_file():
-        return []
+        return {}
     try:
         data = orjson.loads(pkg_path.read_bytes())
     except OSError, orjson.JSONDecodeError:
-        return []
-    if not isinstance(data, dict):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def declared_npm_packages(root: Path | None = None) -> list[str]:
+    """Returns deduplicated dependency names declared in `package.json`."""
+    data = _read_package_json(root)
+    if not data:
         return []
     packages: list[str] = []
     seen: set[str] = set()
@@ -1257,12 +1293,30 @@ def declared_npm_packages(root: Path | None = None) -> list[str]:
     return packages
 
 
+def declared_npm_dev_packages(root: Path | None = None) -> set[str]:
+    """Returns package names declared only under `devDependencies` in `package.json`."""
+    data = _read_package_json(root)
+    if not data:
+        return set()
+    deps = data.get("dependencies")
+    regular = (
+        {name for name in deps if isinstance(name, str)}
+        if isinstance(deps, dict)
+        else set()
+    )
+    dev_deps = data.get("devDependencies")
+    if not isinstance(dev_deps, dict):
+        return set()
+    return {name for name in dev_deps if isinstance(name, str) and name not in regular}
+
+
 def prompt_install_npm_packages(
     packages: Sequence[str],
     *,
     only_missing: bool = False,
     root: Path | None = None,
     before_install: Callable[[], None] | None = None,
+    dev_packages: Collection[str] = (),
 ) -> list[str]:
     """Prompts the user for each npm package and installs the accepted ones."""
     candidates = (
@@ -1301,14 +1355,31 @@ def prompt_install_npm_packages(
         )
         return []
 
-    packages_list = ", ".join(click.style(pkg, fg="cyan") for pkg in selected)
-    click.echo(
-        f"{click.style('[INFO]:', fg='cyan')} Installing npm packages... [{packages_list}]"
-    )
-    process_subcommand(
-        [npm, "install", *selected],
-        f"Unable to install npm packages [{', '.join(selected)}].",
-    )
+    dev_set = set(dev_packages)
+    regular_selected = [pkg for pkg in selected if pkg not in dev_set]
+    dev_selected = [pkg for pkg in selected if pkg in dev_set]
+
+    if regular_selected:
+        packages_list = ", ".join(
+            click.style(pkg, fg="cyan") for pkg in regular_selected
+        )
+        click.echo(
+            f"{click.style('[INFO]:', fg='cyan')} Installing npm packages... [{packages_list}]"
+        )
+        process_subcommand(
+            [npm, "install", *regular_selected],
+            f"Unable to install npm packages [{', '.join(regular_selected)}].",
+        )
+
+    if dev_selected:
+        packages_list = ", ".join(click.style(pkg, fg="cyan") for pkg in dev_selected)
+        click.echo(
+            f"{click.style('[INFO]:', fg='cyan')} Installing npm dev packages... [{packages_list}]"
+        )
+        process_subcommand(
+            [npm, "install", "--save-dev", *dev_selected],
+            f"Unable to install npm dev packages [{', '.join(dev_selected)}].",
+        )
     return selected
 
 

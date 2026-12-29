@@ -938,16 +938,14 @@ class BlockEntityFallOn(JsonComponent):
     """Sets how far an entity must fall onto the block to trigger the `onEntityFallOn` event of its custom components.
 
     Args:
-        minimum_fall_distance (float, optional): The distance, in blocks. Game default 1.
+        min_fall_distance (float, optional): The distance, in blocks. Game default 1.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_entity_fall_on)
     """
 
     identifier = "minecraft:entity_fall_on"
 
-    minimum_fall_distance: Annotated[float, NonNegative] | None = json_field(
-        default=None
-    )
+    min_fall_distance: Annotated[float, NonNegative] | None = json_field(default=None)
 
 
 class BlockFlammable(JsonSwitchableComponent):
