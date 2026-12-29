@@ -15,9 +15,32 @@ from anvil.lib.jsonmodel import (
     Keyed,
     json_field,
 )
+from anvil.lib.jsonmodel.types import RGB, RGB255, RGBA, RGBA255, HexRGB, HexRGBA
+from anvil.lib.lib import AnvilFormatter
 
 if TYPE_CHECKING:
     from anvil.api.actors.client import _ActorClientDescription
+
+type RGBAMolang = tuple[Molang, Molang, Molang, Molang]
+
+
+def _render_color(
+    color: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | RGBAMolang,
+) -> "_RenderColor":
+    if isinstance(color, (tuple, list)) and any(isinstance(ch, Molang) for ch in color):
+        if len(color) != 4:
+            raise ValueError("RGBAMolang color must have 4 elements (r, g, b, a).")
+        for ch in color:
+            if not isinstance(ch, Molang):
+                raise TypeError(
+                    f"RGBAMolang color channels must be Molang, got {type(ch).__name__}."
+                )
+            if not ch.strip():
+                raise ValueError("RGBAMolang channel cannot be empty.")
+        r, g, b, a = str(color[0]), str(color[1]), str(color[2]), str(color[3])
+    else:
+        r, g, b, a = AnvilFormatter.convert_color(color, RGBA)
+    return _RenderColor(r=r, g=g, b=b, a=a)
 
 
 # region Parts
@@ -286,46 +309,34 @@ class _RenderController(JsonObject):
 
     def set_color(
         self,
-        r: float | Molang | str,
-        g: float | Molang | str,
-        b: float | Molang | str,
-        a: float | Molang | str = 1.0,
+        color: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | RGBAMolang,
     ) -> "_RenderController":
-        """Sets the tint color in RGBA order, each channel 0 to 1 or Molang."""
-        self.color = _RenderColor(r=r, g=g, b=b, a=a)
+        """Sets the tint color, converted to RGBA channels from 0 to 1 or Molang."""
+        self.color = _render_color(color)
         return self
 
     def set_overlay_color(
         self,
-        r: float | Molang | str,
-        g: float | Molang | str,
-        b: float | Molang | str,
-        a: float | Molang | str = 1.0,
+        color: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | RGBAMolang,
     ) -> "_RenderController":
-        """Sets the overlay color in RGBA order, each channel 0 to 1 or Molang."""
-        self.overlay_color = _RenderColor(r=r, g=g, b=b, a=a)
+        """Sets the overlay color, converted to RGBA channels from 0 to 1 or Molang."""
+        self.overlay_color = _render_color(color)
         return self
 
     def set_on_fire_color(
         self,
-        r: float | Molang | str,
-        g: float | Molang | str,
-        b: float | Molang | str,
-        a: float | Molang | str = 1.0,
+        color: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | RGBAMolang,
     ) -> "_RenderController":
-        """Sets the color while on fire in RGBA order, each channel 0 to 1 or Molang."""
-        self.on_fire_color = _RenderColor(r=r, g=g, b=b, a=a)
+        """Sets the color while on fire, converted to RGBA channels from 0 to 1 or Molang."""
+        self.on_fire_color = _render_color(color)
         return self
 
     def set_is_hurt_color(
         self,
-        r: float | Molang | str,
-        g: float | Molang | str,
-        b: float | Molang | str,
-        a: float | Molang | str = 1.0,
+        color: HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | RGBAMolang,
     ) -> "_RenderController":
-        """Sets the color while hurt in RGBA order, each channel 0 to 1 or Molang."""
-        self.is_hurt_color = _RenderColor(r=r, g=g, b=b, a=a)
+        """Sets the color while hurt, converted to RGBA channels from 0 to 1 or Molang."""
+        self.is_hurt_color = _render_color(color)
         return self
 
     def set_filter_lighting(self, enabled: bool = True) -> "_RenderController":
