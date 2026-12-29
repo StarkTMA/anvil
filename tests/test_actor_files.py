@@ -154,7 +154,7 @@ def test_render_controller_arrays_and_default_material():
     description = Entity("testns:ship").client.description
     rc = description.render_controller("root", "q.is_alive")
     rc.texture_array("skins", ["a", "b"], "q.variant").set_geometry("ship")
-    rc.add_part_visibility("sail", False).set_overlay_color(0, 0, 0, 1)
+    rc.add_part_visibility("sail", False).set_overlay_color((0, 0, 0, 1))
     assert description.render_controller("root") is rc
     file = RenderControllers(description)
     file.queue()
@@ -589,7 +589,7 @@ def test_render_controller_array_material_dotted_names_and_rgba_colors():
     rc = description.render_controller("root")
     rc.material("*", "Array.mats[q.variant]")
     rc.set_geometry("ship.v2").add_texture("hull.clean")
-    rc.set_color(0.2, 0.4, 0.6, 0.8)
+    rc.set_color((0.2, 0.4, 0.6, 0.8))
     rc._validate(["hull.clean"], ["ship.v2"], ["default"])
     exported = AnvilIO._normalize_json_like(rc)
     assert exported["materials"] == [{"*": "Array.mats[q.variant]"}]
@@ -646,3 +646,77 @@ def test_entity_queue_is_idempotent():
     added = ANVIL._objects_list[before:]
     assert added.count(entity) == 1
     del ANVIL._objects_list[before:]
+
+
+def test_render_controller_color_formats_and_validation():
+    from anvil.api.logic.molang import Molang, Query
+
+    description = Entity("testns:ship").client.description
+    rc = description.render_controller("colors")
+    file = RenderControllers(description)
+    file.queue()
+
+    cases = [
+        ("#ff0000", (1.0, 0.0, 0.0, 1.0)),
+        ("#f00", (1.0, 0.0, 0.0, 1.0)),
+        ("#ff000080", (1.0, 0.0, 0.0, 128 / 255.0)),
+        ("#f008", (1.0, 0.0, 0.0, 0x88 / 255.0)),
+        ((0.2, 0.4, 0.6), (0.2, 0.4, 0.6, 1.0)),
+        ((0.2, 0.4, 0.6, 0.8), (0.2, 0.4, 0.6, 0.8)),
+        ((255, 128, 0), (1.0, 128 / 255.0, 0.0, 1.0)),
+        ((255, 0, 0, 128), (1.0, 0.0, 0.0, 128 / 255.0)),
+        (
+            (
+                Query.Spellcolor().r,
+                Query.Spellcolor().g,
+                Query.Spellcolor().b,
+                Query.Spellcolor().a,
+            ),
+            (
+                "q.spellcolor.r",
+                "q.spellcolor.g",
+                "q.spellcolor.b",
+                "q.spellcolor.a",
+            ),
+        ),
+        (
+            (Query.LifeTime(), Molang("v.g"), Molang("v.b"), Molang("1.0")),
+            ("q.life_time", "v.g", "v.b", "1.0"),
+        ),
+    ]
+
+    setters = [
+        ("color", rc.set_color),
+        ("overlay_color", rc.set_overlay_color),
+        ("on_fire_color", rc.set_on_fire_color),
+        ("is_hurt_color", rc.set_is_hurt_color),
+    ]
+
+    for color_input, expected in cases:
+        for field_name, setter in setters:
+            setter(color_input)
+            exported = _check(file)["render_controllers"][rc.identifier][field_name]
+            assert exported["r"] == pytest.approx(expected[0])
+            assert exported["g"] == pytest.approx(expected[1])
+            assert exported["b"] == pytest.approx(expected[2])
+            assert exported["a"] == pytest.approx(expected[3])
+
+    for bad_value in (
+        "ff0000",
+        "#12",
+        (1.0, 0.0),
+        (Query.LifeTime(), Query.LifeTime(), Query.LifeTime()),
+        (Query.LifeTime(), Query.LifeTime(), Query.LifeTime(), Molang("   ")),
+        ("v.r", "v.g", "v.b", "v.a"),
+    ):
+        with pytest.raises(ValueError):
+            rc.set_color(bad_value)
+
+    for bad_type in (
+        (1.0, Query.LifeTime(), Query.LifeTime(), Query.LifeTime()),
+        (Query.LifeTime(), "v.g", "v.b", "v.a"),
+        (True, Query.LifeTime(), Query.LifeTime(), Query.LifeTime()),
+        12345,
+    ):
+        with pytest.raises(TypeError):
+            rc.set_color(bad_type)
