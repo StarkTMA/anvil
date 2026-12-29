@@ -189,10 +189,35 @@ class VanillaId(JsonType):
     def validate(self, name: str, value: Any) -> None:
         from anvil.api.blocks.descriptor import BlockDescriptor
 
-        if isinstance(value, BlockDescriptor):
-            value = value.name
+        value = value.name if isinstance(value, BlockDescriptor) else value
         if isinstance(value, Identifier):
             check_vanilla_object(self.kind, value, name)
+
+
+@dataclass(frozen=True, slots=True)
+class VanillaEffectsUnnamespaced(JsonType):
+    """A vanilla effect or list of effects written without the `minecraft:` namespace."""
+
+    def validate(self, name: str, value: Any) -> None:
+        from anvil.api.vanilla.effects import MinecraftEffects
+
+        for effect in value if isinstance(value, (list, tuple)) else (value,):
+            if not isinstance(effect, MinecraftEffects):
+                try:
+                    MinecraftEffects(effect)
+                except ValueError:
+                    raise ValueError(
+                        f"Invalid vanilla effect '{effect}'. Field [{name}]"
+                    ) from None
+
+    def encode(self, value: Any) -> list[str] | str:
+        if isinstance(value, (list, tuple)):
+            return [Identifier.resolve(effect).name for effect in value]
+
+        return Identifier.resolve(value).name
+
+    def schema(self, inner: dict[str, Any]) -> dict[str, Any]:
+        return {"anyOf": [STRING, {"type": "array", "items": STRING}]}
 
 
 # endregion
@@ -255,7 +280,7 @@ one that is not a valid identifier, is refused."""
 
 DespawnDistance = Bounds("min_distance", "max_distance")
 
-EffectName = Encoded(lambda value: str(value).removeprefix("minecraft:"), STRING)
+EffectName = VanillaEffectsUnnamespaced()
 """A name without its `minecraft:` namespace."""
 
 EntityId = VanillaId("entity")

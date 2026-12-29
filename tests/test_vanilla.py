@@ -96,9 +96,7 @@ def test_1_26_70_deep_freeze_vanilla_content_available_on_release():
         assert Filter.has_mob_effect(MinecraftEffects.Freezing).value == "freezing"
         assert EntityMobEffectImmunity().add_mob_effects(
             MinecraftEffects.Freezing
-        ).__json__() == {
-            "minecraft:mob_effect_immunity": {"mob_effects": ["minecraft:freezing"]}
-        }
+        ).__json__() == {"minecraft:mob_effect_immunity": {"mob_effects": ["freezing"]}}
         assert ItemTags(
             tags=[
                 MinecraftItemTags.Arrow,
@@ -149,4 +147,3 @@ def test_vanilla_factories_block_state_keys_validation_and_casing():
         _ = MinecraftEntityTypes.zombie
     with pytest.raises(AttributeError):
         _ = MinecraftItemTypes.apple
-
