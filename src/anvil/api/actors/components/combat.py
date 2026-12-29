@@ -1510,7 +1510,7 @@ class EntityMobEffectImmunity(JsonComponent):
 
     identifier = "minecraft:mob_effect_immunity"
 
-    mob_effects: list[MinecraftEffects] = json_field(
+    mob_effects: Annotated[list[MinecraftEffects], EffectName] = json_field(
         default_factory=list, omit_default=True
     )
 
