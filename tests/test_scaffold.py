@@ -51,9 +51,9 @@ def test_package_json():
 
 
 def test_tsconfig_and_vscode_paths_use_forward_slashes():
-    assert scaffold.tsconfig("C:\\packs\\BP")["compilerOptions"]["outDir"].endswith(
-        "BP/scripts"
-    )
+    compiler_options = scaffold.tsconfig("C:\\packs\\BP")["compilerOptions"]
+    assert "outDir" not in compiler_options
+    assert compiler_options["noEmit"] is True
     launch = scaffold.vscode_launch("out/scripts", "src/js", "script-uuid", "demo")
     configuration = launch["configurations"][0]
     assert configuration["name"] == "Debug demo"
@@ -86,6 +86,23 @@ def test_text_files():
     assert "export const PROJECT_NAME = config.package.project_name;" in constants
     assert "ANVIL.compile(" in scaffold.main_py()
     assert "__pycache__/" in scaffold.gitignore()
+    assert "editorconfig" in scaffold.__all__
+    editorconfig = scaffold.editorconfig()
+    assert editorconfig == (
+        "root = true\n"
+        "\n"
+        "[*]\n"
+        "charset = utf-8\n"
+        "end_of_line = lf\n"
+        "indent_style = tab\n"
+        "indent_size = 4\n"
+        "insert_final_newline = true\n"
+        "trim_trailing_whitespace = true\n"
+        "\n"
+        "[*.{yml,yaml}]\n"
+        "indent_style = space\n"
+        "indent_size = 2\n"
+    )
     esbuild = scaffold.esbuild_js()
     assert "anvilconfig.json" in esbuild and "tsconfig" in esbuild
 
@@ -111,7 +128,16 @@ def test_github_workflows():
 
 def test_scaffold_hardening_and_js_targets():
     tsconfig = scaffold.tsconfig("out/BP")
-    assert tsconfig["compilerOptions"]["lib"] == ["ESNext"]
+    compiler_options = tsconfig["compilerOptions"]
+    assert compiler_options["lib"] == ["ESNext"]
+    for option in (
+        "isolatedModules",
+        "noUnusedLocals",
+        "noUnusedParameters",
+        "noImplicitReturns",
+        "noFallthroughCasesInSwitch",
+    ):
+        assert compiler_options[option] is True
 
     gitignore = scaffold.gitignore()
     assert "package-lock.json" not in gitignore
@@ -138,3 +164,34 @@ def test_scaffold_hardening_and_js_targets():
 
     setup_yml = files[".github/actions/anvil-setup/action.yml"]
     assert "npm ci" in setup_yml
+
+
+def test_anvil_io_skips_stamps_on_config_files(tmp_path):
+    with config.override(_ADD_STAMP=True):
+        config_files = [
+            ("package.json", {"name": "demo"}),
+            ("tsconfig.json", {"compilerOptions": {}}),
+            (".gitignore", "node_modules/\n"),
+            (".editorconfig", "root = true\n"),
+            ("esbuild.js", "console.log('ok');\n"),
+            ("launch.json", {"configurations": []}),
+            ("demo.code-workspace", {"folders": []}),
+            ("ci.yml", "name: CI\n"),
+        ]
+        for filename, content in config_files:
+            AnvilIO.file(filename, content, tmp_path, "w")
+            text = (tmp_path / filename).read_text(encoding="utf-8")
+            assert "Generated with StarkTMA/Anvil" not in text, filename
+            assert not text.lstrip().startswith("//"), filename
+
+        AnvilIO.file("custom.json", {"ok": True}, tmp_path, "w", stamp=False)
+        custom = (tmp_path / "custom.json").read_text(encoding="utf-8")
+        assert "Generated with StarkTMA/Anvil" not in custom
+
+        AnvilIO.file("thing.entity.json", {"ok": True}, tmp_path, "w")
+        entity = (tmp_path / "thing.entity.json").read_text(encoding="utf-8")
+        assert "Generated with StarkTMA/Anvil" in entity
+
+        AnvilIO.file("en_US.lang", "a=b", tmp_path, "w")
+        lang = (tmp_path / "en_US.lang").read_text(encoding="utf-8")
+        assert "Generated with StarkTMA/Anvil" in lang

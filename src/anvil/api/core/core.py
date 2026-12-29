@@ -197,6 +197,7 @@ def scriptapi():
                 scaffold.tsconfig(CONFIG.BP_PATH),
                 "",
                 "w",
+                stamp=False,
             )
         if (
             not Path("esbuild.js").exists()
@@ -207,6 +208,7 @@ def scriptapi():
                 scaffold.esbuild_js(),
                 "",
                 "w",
+                stamp=False,
             )
         if not Path("package.json").exists():
             AnvilIO.file(
@@ -219,6 +221,7 @@ def scriptapi():
                 ),
                 "",
                 "w",
+                stamp=False,
             )
 
 

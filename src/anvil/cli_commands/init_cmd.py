@@ -19,6 +19,7 @@ from anvil.lib.config import (
 )
 from anvil.lib.format_versions import MANIFEST_BUILD
 from anvil.lib.lib import (
+    SCRIPT_API_DEV_PACKAGES,
     SCRIPT_API_PACKAGES,
     AnvilDisplay,
     AnvilIO,
@@ -227,13 +228,15 @@ def handle_script(
         ),
         "",
         "w",
+        stamp=False,
     )
-    AnvilIO.file("tsconfig.json", scaffold.tsconfig(DEV_BEH_DIR), "", "w")
+    AnvilIO.file("tsconfig.json", scaffold.tsconfig(DEV_BEH_DIR), "", "w", stamp=False)
     AnvilIO.file(
         "esbuild.js",
         scaffold.esbuild_js(),
         "",
         "w",
+        stamp=False,
     )
     AnvilIO.file(
         "constants.ts",
@@ -258,9 +261,12 @@ def handle_script(
             ),
             ".vscode",
             "w",
+            stamp=False,
         )
 
-    prompt_install_npm_packages(SCRIPT_API_PACKAGES)
+    prompt_install_npm_packages(
+        SCRIPT_API_PACKAGES, dev_packages=SCRIPT_API_DEV_PACKAGES
+    )
 
 
 @click.command(help="Initiate an Anvil project")
@@ -351,7 +357,8 @@ def init(
     DEV_BEH_DIR = COM_MOJANG / "development_behavior_packs"
 
     AnvilIO.file("main.py", scaffold.main_py(), Path("scripts", "python"), "w")
-    AnvilIO.file(".gitignore", scaffold.gitignore(), "", "w")
+    AnvilIO.file(".gitignore", scaffold.gitignore(), "", "w", stamp=False)
+    AnvilIO.file(".editorconfig", scaffold.editorconfig(), "", "w", stamp=False)
     if workflow:
         scaffold.write_github_workflows(project_name)
     if scriptapi:
@@ -370,6 +377,7 @@ def init(
             ),
             workspace_dir,
             "w",
+            stamp=False,
         )
         workspace_full_path = workspace_dir / workspace_file
         if sys.platform == "win32":

@@ -20,7 +20,7 @@ from anvil.cli_commands import (
     process_sounds,
     profile_cmd,
 )
-from anvil.lib import config, lib
+from anvil.lib import config, lib, scaffold
 
 
 def _write_project_config(
@@ -202,6 +202,52 @@ def test_build_prompts_only_missing_declared_npm_packages(tmp_path, monkeypatch)
     assert subcommands[1] == [sys.executable, "scripts/python/main.py"]
 
 
+def test_build_installs_missing_deps_and_dev_deps_separately(tmp_path, monkeypatch):
+    _write_project_config(tmp_path, scriptapi=True)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "package.json").write_bytes(
+        orjson.dumps(
+            {
+                "dependencies": {
+                    "@minecraft/server": "1.0.0",
+                    "@starktma/minecraft-utils": "1.0.0",
+                },
+                "devDependencies": {
+                    "esbuild": "0.24.0",
+                    "@minecraft/server": "1.0.0",
+                },
+            }
+        )
+    )
+
+    monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: True)
+
+    subcommands: list[object] = []
+    monkeypatch.setattr(
+        lib, "process_subcommand", lambda cmd, *a, **k: subcommands.append(cmd)
+    )
+    monkeypatch.setattr(
+        build_cmd, "process_subcommand", lambda cmd, *a, **k: subcommands.append(cmd)
+    )
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None
+    )
+
+    result = CliRunner().invoke(build_cmd.build, [])
+
+    assert result.exit_code == 0, result.output
+    assert subcommands == [
+        [
+            "/usr/bin/npm",
+            "install",
+            "@minecraft/server",
+            "@starktma/minecraft-utils",
+        ],
+        ["/usr/bin/npm", "install", "--save-dev", "esbuild"],
+        [sys.executable, "scripts/python/main.py"],
+    ]
+
+
 def test_build_skips_npm_prompt_when_all_declared_packages_present(
     tmp_path, monkeypatch
 ):
@@ -268,7 +314,7 @@ def test_build_missing_package_json_falls_back_and_only_writes_if_accepted(
     assert len(prompted_pkgs) == len(lib.SCRIPT_API_PACKAGES)
     assert all(p.startswith("[WARN]:") for p in prompted_pkgs)
     assert (tmp_path / "package.json").is_file()
-    assert npm_calls == [["/usr/bin/npm", "install", "esbuild"]]
+    assert npm_calls == [["/usr/bin/npm", "install", "--save-dev", "esbuild"]]
 
 
 # ---------------------------------------------------------------------------
@@ -310,7 +356,49 @@ def test_init_handle_script_prompts_per_package_without_npm_init(tmp_path, monke
 
     assert len(prompts) == len(lib.SCRIPT_API_PACKAGES)
     assert all(p.startswith("[INFO]:") for p in prompts)
-    assert calls == [["/usr/bin/npm", "install", "@minecraft/server", "esbuild"]]
+    assert calls == [
+        ["/usr/bin/npm", "install", "--save-dev", "@minecraft/server", "esbuild"]
+    ]
+
+
+def test_init_handle_script_installs_utils_as_dep_and_others_as_dev_deps(
+    tmp_path, monkeypatch
+):
+    _write_project_config(tmp_path, scriptapi=True)
+    monkeypatch.chdir(tmp_path)
+    cfg = config.Config()
+
+    monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: True)
+    calls: list[object] = []
+    monkeypatch.setattr(
+        lib, "process_subcommand", lambda cmd, *a, **k: calls.append(cmd)
+    )
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None
+    )
+
+    init_cmd.handle_script(
+        cfg,
+        "test",
+        "test_proj",
+        tmp_path / "dev_bp",
+        tmp_path,
+        vscode=False,
+    )
+
+    assert calls == [
+        ["/usr/bin/npm", "install", "@starktma/minecraft-utils"],
+        [
+            "/usr/bin/npm",
+            "install",
+            "--save-dev",
+            "@minecraft/server",
+            "@minecraft/server-ui",
+            "@minecraft/vanilla-data",
+            "esbuild",
+            "typescript",
+        ],
+    ]
 
 
 def test_init_handle_script_skips_npm_when_all_declined(tmp_path, monkeypatch):
@@ -520,6 +608,50 @@ def test_init_does_not_write_parent_config_or_stamp_gitignore(tmp_path, monkeypa
     gitignore = (tmp_path / "myproj" / ".gitignore").read_text(encoding="utf-8")
     assert not gitignore.lstrip().startswith("//")
     assert "__pycache__/" in gitignore
+
+    editorconfig = (tmp_path / "myproj" / ".editorconfig").read_text(encoding="utf-8")
+    assert not editorconfig.lstrip().startswith("//")
+    assert editorconfig == scaffold.editorconfig()
+
+
+def test_init_does_not_stamp_any_config_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(lib.click, "confirm", lambda text, default=True: False)
+    monkeypatch.setattr(os, "startfile", lambda p: None, raising=False)
+    monkeypatch.setattr(init_cmd, "process_subcommand", lambda *a, **k: None)
+
+    with config.override(_ADD_STAMP=True):
+        result = CliRunner().invoke(
+            init_cmd.init, ["myns", "myproj", "--scriptapi", "--vscode", "--workflow"]
+        )
+
+    assert result.exit_code == 0, result.output
+    proj = tmp_path / "myproj"
+
+    for rel_path in (
+        ".gitignore",
+        ".editorconfig",
+        "package.json",
+        "tsconfig.json",
+        "esbuild.js",
+        ".vscode/launch.json",
+        "myproj.code-workspace",
+        ".github/workflows/release.yml",
+    ):
+        text = (proj / rel_path).read_text(encoding="utf-8")
+        assert "Generated with StarkTMA/Anvil" not in text, rel_path
+        assert not text.lstrip().startswith("//"), rel_path
+
+    for json_path in (
+        "package.json",
+        "tsconfig.json",
+        ".vscode/launch.json",
+        "myproj.code-workspace",
+    ):
+        parsed = orjson.loads((proj / json_path).read_bytes())
+        assert isinstance(parsed, dict), json_path
+
+    assert (proj / "esbuild.js").read_text(encoding="utf-8") == scaffold.esbuild_js()
 
 
 def test_cli_help_texts_and_missing_project_exit_codes(tmp_path, monkeypatch):
