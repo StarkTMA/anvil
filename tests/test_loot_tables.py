@@ -334,9 +334,7 @@ def test_alternatives_entry(monkeypatch):
 
     nested = pool.alternatives()
     nested.alternatives().entry(None)
-    assert _json(nested)["children"][0]["children"] == [
-        {"type": "empty", "weight": 1}
-    ]
+    assert _json(nested)["children"][0]["children"] == [{"type": "empty", "weight": 1}]
     with pytest.raises(ValueError, match="at least one child"):
         _json(pool.alternatives())
 

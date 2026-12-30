@@ -103,7 +103,9 @@ def test_particle_refuses_an_unknown_component(particles):
         Particle("smoke", color="smoke")
 
 
-def test_particle_nested_events_namespaced_id_and_queue_lifecycle(particles, monkeypatch):
+def test_particle_nested_events_namespaced_id_and_queue_lifecycle(
+    particles, monkeypatch
+):
     from anvil.api.core.core import ANVIL
     from anvil.api.pbr.texture_set import TextureSet
 

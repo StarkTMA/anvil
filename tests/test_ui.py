@@ -42,15 +42,17 @@ def test_empty_element_skips_shortening():
 def test_property_bag_keeps_empty_strings_and_set_texture_handles_tiled_and_vars():
     elem = _UIElement("title_binding")
     elem.set_property_bag(title_text="", subtitle_text="")
-    assert _json(elem) == {
-        "property_bag": {"#title_text": "", "#subtitle_text": ""}
-    }
+    assert _json(elem) == {"property_bag": {"#title_text": "", "#subtitle_text": ""}}
 
-    img = _UIElement("img").set_texture("$icon", scale_factor=2, tiled=True, tiled_scale=0.5)
+    img = _UIElement("img").set_texture(
+        "$icon", scale_factor=2, tiled=True, tiled_scale=0.5
+    )
     assert _json(img) == {"texture": "$icon", "tiled": True, "tiled_scale": [0.5, 0.5]}
 
 
-def test_ui_queue_expressions_actionbar_namespace_and_credits_chaining(tmp_path, monkeypatch):
+def test_ui_queue_expressions_actionbar_namespace_and_credits_chaining(
+    tmp_path, monkeypatch
+):
     from PIL import Image
 
     from anvil.api.core.core import ANVIL
@@ -78,7 +80,10 @@ def test_ui_queue_expressions_actionbar_namespace_and_credits_chaining(tmp_path,
     assert vars_json["$anvil.title_visible.bool"].count("$anvil.show.text") == 1
     assert vars_json["$anvil.actionbar_visible.bool"].count("$anvil.hide.text") == 1
     assert "$anvil.black_bars_in.text" in vars_json["$anvil.actionbar_visible.bool"]
-    assert "($text = $anvil.black_bars_in.text)" not in vars_json["$anvil.actionbar_visible.bool"]
+    assert (
+        "($text = $anvil.black_bars_in.text)"
+        not in vars_json["$anvil.actionbar_visible.bool"]
+    )
     # Default NPC screen emits valid boolean True instead of malformed expression
     assert vars_json["$anvil.npc_screen.vanilla"] is True
     # Actionbar trigger uses custom screen's namespace

@@ -271,10 +271,14 @@ def test_structure_edge_cases(structures, monkeypatch):
     monkeypatch.setattr(ANVIL, "_objects_list", [])
     # separation < spacing is valid even when >= spacing / 2
     valid_set = JigsawStructureSet("dense", separation=6, spacing=12)
-    assert _exported(valid_set)["minecraft:structure_set"]["placement"]["separation"] == 6
+    assert (
+        _exported(valid_set)["minecraft:structure_set"]["placement"]["separation"] == 6
+    )
 
     # _PositionPredicate handles partial None bounds without TypeError
-    pred = _PositionPredicate(predicate_type="minecraft:axis_aligned_linear_pos", min_dist=5, max_dist=2)
+    pred = _PositionPredicate(
+        predicate_type="minecraft:axis_aligned_linear_pos", min_dist=5, max_dist=2
+    )
     with pytest.raises(ValueError, match="max_dist"):
         pred.__validate__()
 
