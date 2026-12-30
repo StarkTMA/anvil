@@ -1,7 +1,7 @@
 """The brewing recipes: `minecraft:recipe_brewing_container` and `minecraft:recipe_brewing_mix`."""
 
 from collections.abc import Sequence
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -61,7 +61,7 @@ class _BrewingMixRecipeFile(JsonObject):
     )
 
 
-class _PotionRecipe[D: JsonObject](_BaseRecipe[D]):
+class _PotionRecipe[D: JsonObject](_BaseRecipe[D, _BrewingRecipe]):
     """The base of the brewing recipe file classes."""
 
     def __init__(self, name: str, tags: Sequence[str] = ("brewing_stand",)) -> None:
@@ -79,7 +79,7 @@ class _PotionRecipe[D: JsonObject](_BaseRecipe[D]):
         item: Item | str | Block | BlockDescriptor,
         reagent: Item | str | Block | BlockDescriptor,
         output: Item | str | Block | BlockDescriptor,
-    ) -> "_PotionRecipe":
+    ) -> Self:
         """Sets the brewing.
 
         Args:
@@ -102,9 +102,6 @@ class PotionBrewingRecipe(_PotionRecipe[_BrewingContainerRecipeFile]):
 
     _object_type = "Potion Brewing Recipe"
 
-    def queue(self) -> "PotionBrewingRecipe":
-        return super().queue()
-
 
 class PotionMixingRecipe(_PotionRecipe[_BrewingMixRecipeFile]):
     """A brewing mix recipe: changes the potion type, such as awkward into strength.
@@ -113,6 +110,3 @@ class PotionMixingRecipe(_PotionRecipe[_BrewingMixRecipeFile]):
     """
 
     _object_type = "Potion Mixing Recipe"
-
-    def queue(self) -> "PotionMixingRecipe":
-        return super().queue()

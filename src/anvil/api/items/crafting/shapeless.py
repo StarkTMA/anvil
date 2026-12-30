@@ -1,7 +1,7 @@
 """The `minecraft:recipe_shapeless`, also used by the stonecutter."""
 
 from collections.abc import Sequence
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -50,7 +50,7 @@ class _ShapelessRecipeFile(JsonObject):
     )
 
 
-class ShapelessRecipe(_BaseRecipe[_ShapelessRecipeFile]):
+class ShapelessRecipe(_BaseRecipe[_ShapelessRecipeFile, _ShapelessRecipe]):
     """A shapeless crafting recipe: ingredients placed anywhere on the crafting grid.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/recipe_shapeless)
@@ -75,11 +75,10 @@ class ShapelessRecipe(_BaseRecipe[_ShapelessRecipeFile]):
             | str
             | Block
             | BlockDescriptor
-            | str
             | tuple[Item | str | Block | BlockDescriptor, int]
             | None
         ],
-    ) -> "ShapelessRecipe":
+    ) -> Self:
         """Adds the ingredients, at most 9. None entries are skipped.
 
         Args:
@@ -95,7 +94,7 @@ class ShapelessRecipe(_BaseRecipe[_ShapelessRecipeFile]):
         item: Item | str | Block | BlockDescriptor,
         count: int = 1,
         data: int = 0,
-    ) -> "ShapelessRecipe":
+    ) -> Self:
         """Sets the item produced.
 
         Args:
@@ -105,9 +104,6 @@ class ShapelessRecipe(_BaseRecipe[_ShapelessRecipeFile]):
         """
         self._recipe.set_result(_item(item, data, count))
         return self
-
-    def queue(self) -> "ShapelessRecipe":
-        return super().queue()
 
 
 class StoneCutterRecipe(ShapelessRecipe):
@@ -132,7 +128,7 @@ class StoneCutterRecipe(ShapelessRecipe):
         self,
         item: Item | str | Block | BlockDescriptor,
         data: int = 0,
-    ) -> "StoneCutterRecipe":
+    ) -> Self:
         """Sets the ingredient.
 
         Args:
@@ -141,6 +137,3 @@ class StoneCutterRecipe(ShapelessRecipe):
         """
         self.ingredients([(item, data)])
         return self
-
-    def queue(self) -> "StoneCutterRecipe":
-        return super().queue()

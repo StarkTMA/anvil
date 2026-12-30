@@ -1,6 +1,7 @@
 """Tests for the typed recipe files and the crafting item catalog."""
 
 from types import SimpleNamespace
+from typing import Self, get_type_hints
 
 import pytest
 
@@ -261,3 +262,62 @@ def test_block_descriptor_stringification_and_furnace_vanilla_validation():
     ).output("testns:out")
     with pytest.raises(ValueError):
         bad_furnace._document.__json__()
+
+
+def test_recipe_builder_methods_return_self():
+    from anvil.api.items.crafting.brewing import _PotionRecipe
+    from anvil.api.items.crafting.recipe import _BaseRecipe
+
+    expected = [
+        (_BaseRecipe, ("priority", "unlock_context", "unlock_items", "queue")),
+        (_PotionRecipe, ("recipe",)),
+        (ShapedCraftingRecipe, ("ingredients", "result")),
+        (ShapelessRecipe, ("ingredients", "result")),
+        (StoneCutterRecipe, ("ingredient",)),
+        (SmeltingRecipe, ("input", "output")),
+        (SmithingRecipe, ("template", "base", "addition", "result")),
+        (SmithingTrimRecipe, ("template", "base", "addition")),
+        (CraftingItemCatalog, ("add_group", "add_loose_items", "queue")),
+    ]
+    for cls, methods in expected:
+        for method in methods:
+            hints = get_type_hints(getattr(cls, method))
+            assert hints["return"] is Self, f"{cls.__name__}.{method} must return Self"
+
+    assert get_type_hints(CraftingItemCatalog.__new__)["return"] is CraftingItemCatalog
+
+
+def test_fluent_chaining_after_base_methods_and_abstract_bases():
+    from anvil.api.items.crafting.brewing import _PotionRecipe
+    from anvil.api.items.crafting.recipe import _BaseRecipe
+
+    shaped = (
+        ShapedCraftingRecipe("chained")
+        .unlock_items(["a:plank"])
+        .ingredients([["a:plank"]])
+        .result("testns:chained")
+    )
+    assert isinstance(shaped, ShapedCraftingRecipe)
+    assert _body(shaped, "minecraft:recipe_shaped")["pattern"] == ["a"]
+
+    stonecutter = (
+        StoneCutterRecipe("chained_slab")
+        .unlock_context(RecipeUnlockContext.AlwaysUnlocked)
+        .result("testns:slab")
+        .ingredient("a:stone")
+    )
+    assert isinstance(stonecutter, StoneCutterRecipe)
+    assert _body(stonecutter, "minecraft:recipe_shapeless")["tags"] == ["stonecutter"]
+
+    brewing = (
+        PotionBrewingRecipe("chained_brew")
+        .unlock_items(["a:dust"])
+        .recipe("a:potion", "a:dust", "a:splash")
+    )
+    assert isinstance(brewing, PotionBrewingRecipe)
+    assert _body(brewing, "minecraft:recipe_brewing_container")["input"] == "a:potion"
+
+    with pytest.raises(TypeError):
+        _BaseRecipe("base", ["crafting_table"])
+    with pytest.raises(TypeError):
+        _PotionRecipe("brew")
