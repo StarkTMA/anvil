@@ -79,11 +79,12 @@ def test_code_workspace_defaults_to_game_folders():
 
 
 def test_text_files():
-    constants = scaffold.ts_constants()
-    assert isinstance(constants, str)
-    assert 'import config from "../../anvilconfig.json";' in constants
-    assert "export const NAMESPACE = config.package.namespace;" in constants
-    assert "export const PROJECT_NAME = config.package.project_name;" in constants
+    assert "globals_ts" in scaffold.__all__
+    globals_ts = scaffold.globals_ts()
+    assert isinstance(globals_ts, str)
+    assert "declare const NAMESPACE: string;" in globals_ts
+    assert "declare const PROJECT_NAME: string;" in globals_ts
+    assert "declare const DEBUG: boolean;" in globals_ts
     assert "ANVIL.compile(" in scaffold.main_py()
     assert "__pycache__/" in scaffold.gitignore()
     assert "editorconfig" in scaffold.__all__

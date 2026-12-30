@@ -599,6 +599,8 @@ def compile_objects(
         args.append(f"--outdir={(CONFIG.BP_PATH / 'scripts').as_posix()}")
         if CONFIG._MINIFY or "--minify" in sys.argv:
             args.append("--minify")
+        if CONFIG._DEBUG:
+            args.append("--debug")
 
         process_subcommand(
             args,

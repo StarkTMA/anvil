@@ -315,4 +315,3 @@ def test_animation_script_whitespace_sound_locator_and_delays():
 def test_voxel_shape_validates_identifier(bad_name):
     with pytest.raises(ValueError):
         VoxelShape(bad_name)
-
