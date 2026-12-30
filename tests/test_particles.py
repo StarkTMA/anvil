@@ -153,3 +153,86 @@ def test_particle_nested_events_namespaced_id_and_queue_lifecycle(
 
     with pytest.raises(ValueError, match="ember spark"):
         smoke.__check_errors__()
+
+
+def test_particle_without_color_keeps_json_texture(particles, monkeypatch):
+    from anvil.api.core.core import ANVIL
+    from anvil.api.pbr.texture_set import TextureSet
+
+    monkeypatch.setattr(ANVIL, "_objects_list", [])
+    drop_sugar = orjson.loads(orjson.dumps(_SMOKE))
+    drop_sugar["particle_effect"]["description"]["identifier"] = "drop_sugar"
+    del drop_sugar["particle_effect"]["events"]
+    particles("drop_sugar", drop_sugar)
+
+    with config.override(NAMESPACE="testns"):
+        particle = Particle("drop_sugar").queue()
+        exported = AnvilIO._normalize_json_like(particle._document)
+
+    description = exported["particle_effect"]["description"]
+    assert description["identifier"] == "testns:drop_sugar"
+    assert description["basic_render_parameters"]["texture"] == (
+        "textures/particle/particles"
+    )
+    assert particle._texture_set is None
+    assert not any(isinstance(o, TextureSet) for o in ANVIL._objects_list)
+    assert ANVIL._objects_list.count(particle) == 1
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"normal": "n"}, {"height": "h"}, {"mer": "m"}, {"mers": "ms"}],
+)
+def test_particle_without_color_rejects_pbr_maps(kwargs):
+    with pytest.raises(ValueError, match="Particle PBR maps require a custom"):
+        Particle("drop_sugar", **kwargs)
+
+
+@pytest.mark.parametrize("texture", ["", "   "])
+def test_particle_without_color_rejects_blank_texture(particles, texture):
+    blank = orjson.loads(orjson.dumps(_SMOKE))
+    blank["particle_effect"]["description"]["basic_render_parameters"]["texture"] = (
+        texture
+    )
+    del blank["particle_effect"]["events"]
+    particles("smoke", blank)
+
+    with config.override(NAMESPACE="testns"):
+        with pytest.raises(ValueError, match="basic_render_parameters.texture"):
+            Particle("smoke")
+
+        smoke = Particle("smoke", color="smoke")
+        exported = AnvilIO._normalize_json_like(smoke._document)
+
+    assert (
+        exported["particle_effect"]["description"]["basic_render_parameters"]["texture"]
+        == "textures/testns/test/particle/smoke"
+    )
+
+
+@pytest.mark.parametrize("color", ["", "   "])
+def test_particle_rejects_blank_color(color):
+    with pytest.raises(ValueError, match="cannot be empty"):
+        Particle("smoke", color=color)
+
+
+def test_client_particle_effect_without_color(particles, monkeypatch):
+    from anvil.api.actors.entity import Entity
+    from anvil.api.core.core import ANVIL
+    from anvil.api.pbr.texture_set import TextureSet
+    from anvil.lib.translator import AnvilTranslator
+
+    monkeypatch.setattr(ANVIL, "_objects_list", [])
+    monkeypatch.setattr(AnvilTranslator, "add_localization_entry", lambda *a: None)
+    drop_sugar = orjson.loads(orjson.dumps(_SMOKE))
+    drop_sugar["particle_effect"]["description"]["identifier"] = "drop_sugar"
+    del drop_sugar["particle_effect"]["events"]
+    particles("drop_sugar", drop_sugar)
+
+    with config.override(NAMESPACE="testns", PROJECT_NAME="proj"):
+        description = Entity("testns:ghost").client.description
+        description.particle_effect("drop_sugar")
+
+    assert description.particle_effects["drop_sugar"] == "testns:drop_sugar"
+    assert any(isinstance(o, Particle) for o in ANVIL._objects_list)
+    assert not any(isinstance(o, TextureSet) for o in ANVIL._objects_list)
