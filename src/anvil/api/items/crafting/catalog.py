@@ -2,7 +2,7 @@
 the recipe book."""
 
 from collections.abc import Sequence
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -90,13 +90,14 @@ class CraftingItemCatalog(JsonFile[_CraftingItemsCatalogFile]):
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/documents/craftingitemcatalogdocumentation)
     """
 
-    _instance = None
+    _instance: ClassVar["CraftingItemCatalog | None"] = None
+    _initialized: bool
     _extension = ".json"
     _pack = Pack.BP
     _folder = "item_catalog"
     _object_type = "Crafting Item Catalog"
 
-    def __new__(cls):
+    def __new__(cls) -> "CraftingItemCatalog":
         if cls._instance is None:
             cls._instance = super(CraftingItemCatalog, cls).__new__(cls)
             cls._instance._initialized = False
@@ -114,7 +115,7 @@ class CraftingItemCatalog(JsonFile[_CraftingItemsCatalogFile]):
         name: str,
         icon: Item | Identifier | Block | BlockDescriptor,
         items: Sequence[Item | Block] = (),
-    ) -> "CraftingItemCatalog":
+    ) -> Self:
         """Adds a group to a category, or adds the items to the group when it is already
         there. The items' menu category is set to the category and group.
 
@@ -157,7 +158,7 @@ class CraftingItemCatalog(JsonFile[_CraftingItemsCatalogFile]):
         self,
         category: ItemCategory,
         items: Sequence[Item | Block],
-    ) -> "CraftingItemCatalog":
+    ) -> Self:
         """Adds items to a category outside of any collapsible group. The items' menu
         category is set to the category.
 
@@ -176,6 +177,6 @@ class CraftingItemCatalog(JsonFile[_CraftingItemsCatalogFile]):
         )
         return self
 
-    def queue(self) -> "CraftingItemCatalog":
+    def queue(self) -> Self:
         """Queues the catalog for export."""
         return super().queue()

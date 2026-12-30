@@ -1,7 +1,7 @@
 """The `minecraft:recipe_shaped`."""
 
 from collections.abc import Sequence
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -77,7 +77,7 @@ class _ShapedRecipeFile(JsonObject):
 _KEY_SYMBOLS = "abcdefghi"
 
 
-class ShapedCraftingRecipe(_BaseRecipe[_ShapedRecipeFile]):
+class ShapedCraftingRecipe(_BaseRecipe[_ShapedRecipeFile, _ShapedRecipe]):
     """A shaped crafting recipe: ingredients placed in a pattern on the crafting grid.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/recipe_shaped)
@@ -111,13 +111,12 @@ class ShapedCraftingRecipe(_BaseRecipe[_ShapedRecipeFile]):
                 | str
                 | Block
                 | BlockDescriptor
-                | str
                 | tuple[Item | str | Block | BlockDescriptor, int]
                 | None
             ]
         ],
         keep_empty_slots: bool = False,
-    ) -> "ShapedCraftingRecipe":
+    ) -> Self:
         """Sets the grid: up to 3 rows of up to 3 items, None for an empty slot. Each
         different item gets its own pattern symbol.
 
@@ -178,7 +177,7 @@ class ShapedCraftingRecipe(_BaseRecipe[_ShapedRecipeFile]):
         item: Item | str | Block | BlockDescriptor,
         count: int = 1,
         data: int = 0,
-    ) -> "ShapedCraftingRecipe":
+    ) -> Self:
         """Sets the item produced.
 
         Args:
@@ -188,6 +187,3 @@ class ShapedCraftingRecipe(_BaseRecipe[_ShapedRecipeFile]):
         """
         self._recipe.set_result(_item(item, data, count))
         return self
-
-    def queue(self) -> "ShapedCraftingRecipe":
-        return super().queue()
