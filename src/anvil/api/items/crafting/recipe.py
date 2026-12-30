@@ -4,7 +4,7 @@ Each recipe type has its own module with a body (`_XRecipe`), the document writt
 file (`_XRecipeFile`) and the file class you create and build."""
 
 from collections.abc import Sequence
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self, cast
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -46,7 +46,17 @@ class _RecipeUnlock(JsonObject):
             raise ValueError("A recipe unlock needs exactly one of item or context.")
 
 
-def _item(item: object, data: int = 0, count: int | None = None) -> _RecipeItem:
+def _item(
+    item: (
+        Item
+        | str
+        | Block
+        | BlockDescriptor
+        | tuple[Item | str | Block | BlockDescriptor, int]
+    ),
+    data: int = 0,
+    count: int | None = None,
+) -> _RecipeItem:
     """A recipe item from an identifier, a descriptor or an `(item, data)` tuple."""
     if isinstance(item, tuple):
         item, data = item
@@ -84,7 +94,7 @@ class _Recipe(JsonObject, abstract=True):
             raise ValueError("The recipe has no identifier.")
 
 
-class _BaseRecipe[D: JsonObject](JsonFile[D]):
+class _BaseRecipe[D: JsonObject, R: _Recipe](JsonFile[D]):
     """The base of the recipe file classes."""
 
     _extension = ".recipe.json"
@@ -98,11 +108,11 @@ class _BaseRecipe[D: JsonObject](JsonFile[D]):
         self._recipe.set_tags(tags)
 
     @property
-    def _recipe(self) -> _Recipe:
+    def _recipe(self) -> R:
         """The recipe body in the file."""
-        return self._document.recipe
+        return cast(R, getattr(self._document, "recipe"))
 
-    def priority(self, priority: int) -> "_BaseRecipe":
+    def priority(self, priority: int) -> Self:
         """Sets the priority of the recipe when several recipes match.
 
         Args:
@@ -111,7 +121,7 @@ class _BaseRecipe[D: JsonObject](JsonFile[D]):
         self._recipe.set_priority(priority)
         return self
 
-    def unlock_context(self, unlock_context: RecipeUnlockContext) -> "_BaseRecipe":
+    def unlock_context(self, unlock_context: RecipeUnlockContext) -> Self:
         """Unlocks the recipe in the recipe book in a context.
 
         Args:
@@ -123,7 +133,7 @@ class _BaseRecipe[D: JsonObject](JsonFile[D]):
     def unlock_items(
         self,
         unlock_items: Sequence[Item | str | Block | BlockDescriptor],
-    ) -> "_BaseRecipe":
+    ) -> Self:
         """Unlocks the recipe in the recipe book when the player gets one of the items.
 
         Args:
@@ -135,6 +145,6 @@ class _BaseRecipe[D: JsonObject](JsonFile[D]):
         )
         return self
 
-    def queue(self) -> "_BaseRecipe":
+    def queue(self) -> Self:
         """Queues the recipe for export."""
         return super().queue()

@@ -580,7 +580,7 @@ class Particle(JsonFile[_ParticleDocument]):
                 f"{self._object_type}[{self.name}]"
             ) from error
 
-    def _set_particle_id_texture(self, texture_name: str):
+    def _set_particle_texture(self, texture_name: str) -> None:
         texture_path = PurePosixPath(
             "textures",
             CONFIG.NAMESPACE,
@@ -588,15 +588,15 @@ class Particle(JsonFile[_ParticleDocument]):
             "particle",
             texture_name,
         )
-        description = self._document.particle_effect.description
-        description.basic_render_parameters.set_texture(texture_path.as_posix())
-        description.set_identifier(f"{CONFIG.NAMESPACE}:{self.name}")
+        self._document.particle_effect.description.basic_render_parameters.set_texture(
+            texture_path.as_posix()
+        )
 
     def __init__(
         self,
         particle: str,
         *,
-        color: str,
+        color: str | None = None,
         normal: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None,
         height: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None,
         mer: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None,
@@ -604,36 +604,60 @@ class Particle(JsonFile[_ParticleDocument]):
     ) -> None:
         """A particle of the project, with its texture in `assets/particles` and its PBR
         maps. Each map is the name of an image in the same folder, or a color.
+        Omit `color` to keep the texture path already set in the particle JSON (such as
+        a vanilla texture).
 
         ```python
         Particle("sparks", color="sparks", mer="sparks_mer").queue()
+        Particle("drop_sugar").queue()
         ```
 
         Args:
             particle (str): Name of the particle.
-            color (str): The texture's file name, without `.png`.
-            normal (optional): The normal map. Not with `height`.
-            height (optional): The height map. Not with `normal`.
-            mer (optional): The metalness, emissive and roughness map. Not with `mers`.
-            mers (optional): The MER map with subsurface scattering. Not with `mer`.
+            color (str, optional): The texture's file name, without `.png`.
+            normal (optional): The normal map. Not with `height`. Requires `color`.
+            height (optional): The height map. Not with `normal`. Requires `color`.
+            mer (optional): The metalness, emissive and roughness map. Not with `mers`. Requires `color`.
+            mers (optional): The MER map with subsurface scattering. Not with `mer`. Requires `color`.
         """
-        component = TextureComponents(
-            color=color, normal=normal, height=height, mer=mer, mers=mers
-        )
+        if color is None:
+            if any(map_val is not None for map_val in (normal, height, mer, mers)):
+                raise ValueError(
+                    "Particle PBR maps require a custom `color` texture. "
+                    f"{self._object_type}[{particle}]"
+                )
+        elif not color.strip():
+            raise ValueError(
+                f"Particle `color` texture name cannot be empty. {self._object_type}[{particle}]"
+            )
+
         source_path = _source_path(particle)
         self._check_file_exists(source_path, particle)
 
         super().__init__(particle)
         self._load_file_content(source_path)
 
-        source_id = self._document.particle_effect.description.identifier
+        description = self._document.particle_effect.description
+        source_id = description.identifier
         if source_id not in (particle, f"{CONFIG.NAMESPACE}:{particle}"):
             raise ParticleNameMismatch(particle, source_id)
+        description.set_identifier(f"{CONFIG.NAMESPACE}:{self.name}")
 
-        self._texture_set = TextureSet(component.color, "particle")
-        self._texture_set.set_particle_textures(component)
+        self._texture_set: TextureSet | None = None
+        if color is None:
+            if not description.basic_render_parameters.texture.strip():
+                raise ValueError(
+                    "Particles without a custom `color` texture require a non-empty "
+                    f"`basic_render_parameters.texture` path. {self._object_type}[{self.name}]"
+                )
+        else:
+            component = TextureComponents(
+                color=color, normal=normal, height=height, mer=mer, mers=mers
+            )
+            self._texture_set = TextureSet(component.color, "particle")
+            self._texture_set.set_particle_textures(component)
+            self._set_particle_texture(component.color)
 
-        self._set_particle_id_texture(component.color)
         self._check_event_particles()
 
     def queue(self) -> "Particle":

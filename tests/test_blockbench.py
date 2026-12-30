@@ -360,7 +360,9 @@ def test_animations_manager_values_step_catmullrom_delays_and_multiline_timeline
                             {
                                 "channel": "sound",
                                 "time": 0.5,
-                                "data_points": [{"effect": "hit\n", "locator": "hand\n"}],
+                                "data_points": [
+                                    {"effect": "hit\n", "locator": "hand\n"}
+                                ],
                             },
                         ],
                     },
@@ -394,7 +396,9 @@ def test_animations_manager_values_step_catmullrom_delays_and_multiline_timeline
     assert all_exported["animation.test.test_model.idle_loop"]["loop_delay"] == "1.5"
 
 
-def _png_data_url(color: tuple[int, int, int, int], size: tuple[int, int] = (4, 4)) -> str:
+def _png_data_url(
+    color: tuple[int, int, int, int], size: tuple[int, int] = (4, 4)
+) -> str:
     buf = io.BytesIO()
     Image.new("RGBA", size, color).save(buf, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
@@ -506,4 +510,3 @@ def test_mesh_process_cubes_handles_empty_vertices_and_uv():
     )
     cubes = mesh_with_empty_uv.process_cubes()
     assert len(cubes) == 1
-

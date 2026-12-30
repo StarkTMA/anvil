@@ -1,7 +1,7 @@
 """The `minecraft:recipe_smithing_transform`."""
 
 from collections.abc import Sequence
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -60,7 +60,7 @@ class _SmithingTransformRecipeFile(JsonObject):
     )
 
 
-class SmithingRecipe(_BaseRecipe[_SmithingTransformRecipeFile]):
+class SmithingRecipe(_BaseRecipe[_SmithingTransformRecipeFile, _SmithingTransformRecipe]):
     """A smithing table transform recipe: a base item upgraded with a template and a material.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/recipe_smithing_transform)
@@ -78,9 +78,7 @@ class SmithingRecipe(_BaseRecipe[_SmithingTransformRecipeFile]):
         """
         super().__init__(name, tags)
 
-    def template(
-        self, identifier: Item | str | Block | BlockDescriptor
-    ) -> "SmithingRecipe":
+    def template(self, identifier: Item | str | Block | BlockDescriptor) -> Self:
         """Sets the smithing template item.
 
         Args:
@@ -89,9 +87,7 @@ class SmithingRecipe(_BaseRecipe[_SmithingTransformRecipeFile]):
         self._recipe.set_template(str(identifier))
         return self
 
-    def base(
-        self, identifier: Item | str | Block | BlockDescriptor
-    ) -> "SmithingRecipe":
+    def base(self, identifier: Item | str | Block | BlockDescriptor) -> Self:
         """Sets the item transformed.
 
         Args:
@@ -100,9 +96,7 @@ class SmithingRecipe(_BaseRecipe[_SmithingTransformRecipeFile]):
         self._recipe.set_base(str(identifier))
         return self
 
-    def addition(
-        self, identifier: Item | str | Block | BlockDescriptor
-    ) -> "SmithingRecipe":
+    def addition(self, identifier: Item | str | Block | BlockDescriptor) -> Self:
         """Sets the material added.
 
         Args:
@@ -111,9 +105,7 @@ class SmithingRecipe(_BaseRecipe[_SmithingTransformRecipeFile]):
         self._recipe.set_addition(str(identifier))
         return self
 
-    def result(
-        self, identifier: Item | str | Block | BlockDescriptor
-    ) -> "SmithingRecipe":
+    def result(self, identifier: Item | str | Block | BlockDescriptor) -> Self:
         """Sets the item produced.
 
         Args:
@@ -121,6 +113,3 @@ class SmithingRecipe(_BaseRecipe[_SmithingTransformRecipeFile]):
         """
         self._recipe.set_result(str(identifier))
         return self
-
-    def queue(self) -> "SmithingRecipe":
-        return super().queue()

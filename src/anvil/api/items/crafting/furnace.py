@@ -1,7 +1,7 @@
 """The `minecraft:recipe_furnace`."""
 
 from collections.abc import Sequence
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -41,7 +41,7 @@ class _FurnaceRecipeFile(JsonObject):
     )
 
 
-class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile]):
+class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile, _FurnaceRecipe]):
     """A furnace recipe: an item smelted in furnaces, smokers, blast furnaces or campfires.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/recipe_furnace)
@@ -72,9 +72,7 @@ class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile]):
             return identifier
         return str(identifier)
 
-    def input(
-        self, identifier: Item | str | Block | BlockDescriptor
-    ) -> "SmeltingRecipe":
+    def input(self, identifier: Item | str | Block | BlockDescriptor) -> Self:
         """Sets the item smelted.
 
         Args:
@@ -83,9 +81,7 @@ class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile]):
         self._recipe.set_input(self._resolve_item(identifier))
         return self
 
-    def output(
-        self, identifier: Item | str | Block | BlockDescriptor
-    ) -> "SmeltingRecipe":
+    def output(self, identifier: Item | str | Block | BlockDescriptor) -> Self:
         """Sets the item produced.
 
         Args:
@@ -93,6 +89,3 @@ class SmeltingRecipe(_BaseRecipe[_FurnaceRecipeFile]):
         """
         self._recipe.set_output(self._resolve_item(identifier))
         return self
-
-    def queue(self) -> "SmeltingRecipe":
-        return super().queue()

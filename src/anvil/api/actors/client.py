@@ -476,7 +476,7 @@ class _ActorClientDescription(JsonObject, abstract=True):
         self,
         particle: str,
         *,
-        color: str,
+        color: str | None = None,
         normal: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None,
         height: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None,
         mer: str | HexRGB | HexRGBA | RGB | RGBA | RGB255 | RGBA255 | None = None,
@@ -484,19 +484,21 @@ class _ActorClientDescription(JsonObject, abstract=True):
     ) -> "_ActorClientDescription":
         """Adds a particle effect of the project, by its short name, with its texture in
         `assets/particles` and its PBR maps. Each map is the name of an image in the same
-        folder, or a color.
+        folder, or a color. Omit `color` to keep the texture path already set in the
+        particle JSON (such as a vanilla texture).
 
         ```python
         description.particle_effect("sparks", color="sparks", mer="sparks_mer")
+        description.particle_effect("drop_sugar")
         ```
 
         Args:
             particle (str): The particle's name.
-            color (str): The texture's file name, without `.png`.
-            normal (optional): The normal map. Not with `height`.
-            height (optional): The height map. Not with `normal`.
-            mer (optional): The metalness, emissive and roughness map. Not with `mers`.
-            mers (optional): The MER map with subsurface scattering. Not with `mer`.
+            color (str, optional): The texture's file name, without `.png`.
+            normal (optional): The normal map. Not with `height`. Requires `color`.
+            height (optional): The height map. Not with `normal`. Requires `color`.
+            mer (optional): The metalness, emissive and roughness map. Not with `mers`. Requires `color`.
+            mers (optional): The MER map with subsurface scattering. Not with `mer`. Requires `color`.
         """
         from anvil.api.world.particles import Particle
 

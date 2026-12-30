@@ -1,7 +1,7 @@
 """The `minecraft:recipe_smithing_trim`."""
 
 from collections.abc import Sequence
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from anvil.api.blocks.blocks import Block
 from anvil.api.blocks.descriptor import BlockDescriptor
@@ -62,7 +62,7 @@ def _item_or_tag(
     return str(item) if tag is None else _RecipeItem(tag=tag)
 
 
-class SmithingTrimRecipe(_BaseRecipe[_SmithingTrimRecipeFile]):
+class SmithingTrimRecipe(_BaseRecipe[_SmithingTrimRecipeFile, _SmithingTrimRecipe]):
     """A smithing table trim recipe: armor decorated with a trim template and a material.
 
     ## [Documentation reference](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/recipe_smithing_trim)
@@ -84,7 +84,7 @@ class SmithingTrimRecipe(_BaseRecipe[_SmithingTrimRecipeFile]):
         self,
         item: Item | str | Block | BlockDescriptor | None = None,
         tag: str | None = None,
-    ) -> "SmithingTrimRecipe":
+    ) -> Self:
         """Sets the trim template: an item, or any item of a tag.
 
         Args:
@@ -98,7 +98,7 @@ class SmithingTrimRecipe(_BaseRecipe[_SmithingTrimRecipeFile]):
         self,
         item: Item | str | Block | BlockDescriptor | None = None,
         tag: str | None = None,
-    ) -> "SmithingTrimRecipe":
+    ) -> Self:
         """Sets the armor trimmed: an item, or any item of a tag.
 
         Args:
@@ -112,7 +112,7 @@ class SmithingTrimRecipe(_BaseRecipe[_SmithingTrimRecipeFile]):
         self,
         item: Item | str | Block | BlockDescriptor | None = None,
         tag: str | None = None,
-    ) -> "SmithingTrimRecipe":
+    ) -> Self:
         """Sets the trim material: an item, or any item of a tag.
 
         Args:
@@ -121,6 +121,3 @@ class SmithingTrimRecipe(_BaseRecipe[_SmithingTrimRecipeFile]):
         """
         self._recipe.set_addition(_item_or_tag(item, tag))
         return self
-
-    def queue(self) -> "SmithingTrimRecipe":
-        return super().queue()
