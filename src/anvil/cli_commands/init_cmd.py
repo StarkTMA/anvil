@@ -240,7 +240,7 @@ def handle_script(
     )
     AnvilIO.file(
         "constants.ts",
-        scaffold.ts_constants(),
+        scaffold.globals_ts(),
         Path("scripts", "javascript"),
         "w",
     )

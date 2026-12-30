@@ -145,12 +145,12 @@ def code_workspace(
     }
 
 
-def ts_constants() -> str:
+def globals_ts() -> str:
     """The `constants.ts` that gives the scripts the project's namespace and name."""
     return (
-        'import config from "../../anvilconfig.json";\n'
-        "export const NAMESPACE = config.package.namespace;\n"
-        "export const PROJECT_NAME = config.package.project_name;\n"
+        "declare const NAMESPACE: string;\n"
+        "declare const PROJECT_NAME: string;\n"
+        "declare const DEBUG: boolean;\n"
     )
 
 
@@ -295,6 +295,7 @@ const configPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "a
 const anvilConfig = JSON.parse(readFileSync(configPath, "utf8"));
 const minify = anvilConfig.build?.minify || process.argv.includes("--minify");
 const scriptui = anvilConfig.features?.scriptui ?? false;
+const debug = process.argv.includes("--debug");
 const namespace = anvilConfig.package.namespace;
 const project_name = anvilConfig.package.project_name;
 
@@ -360,6 +361,7 @@ const result = await esbuild.build({
 	define: {
 		NAMESPACE: JSON.stringify(namespace),
 		PROJECT_NAME: JSON.stringify(project_name),
+		DEBUG: JSON.stringify(debug),
 	},
 });
 
