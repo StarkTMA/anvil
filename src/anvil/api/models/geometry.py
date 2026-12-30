@@ -146,6 +146,12 @@ class _Cube(JsonObject):
     def is_rotated(self) -> bool:
         return self.rotation != (0, 0, 0)
 
+    def __json__(self) -> dict[str, Any]:
+        payload = super().__json__()
+        if self.is_rotated and "pivot" not in payload:
+            payload["pivot"] = list(self.pivot)
+        return payload
+
     def set_origin(self, x: float, y: float, z: float) -> "_Cube":
         """Sets the unrotated lower corner."""
         self.origin = (x, y, z)
